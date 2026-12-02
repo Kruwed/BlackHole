@@ -65,7 +65,7 @@ public partial class CoinJoinBoxViewModel : ViewModelBase
 	private const string NotLoadedDetail = "It is processing the blocks";
 	private const string NotAvailableYetText = "Not available yet";
 	private const string PayjoinDetail = "Send and Receive work without it";
-	private const string MakerDetail = "Offers and bonds work all the same";
+	private const string MakerDetail = "Offers work all the same";
 	private const string TakerDetail = "A transaction can be planned all the same";
 
 	private readonly IWalletModel _walletModel;

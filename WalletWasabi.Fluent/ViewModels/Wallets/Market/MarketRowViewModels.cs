@@ -151,7 +151,7 @@ public partial class MakerCoinRowViewModel : ReactiveObject
 	}
 }
 
-/// <summary>An offer that the wallet has on the market, as a card on the List Offers tab.</summary>
+/// <summary>An offer that the wallet has on the market, as a card under the form of the Maker tab.</summary>
 public class OfferCardViewModel
 {
 	public OfferCardViewModel(MarketOfferInfo offer, ICommand cancelCommand)
@@ -203,7 +203,7 @@ public class OfferCardViewModel
 	public ICommand CancelCommand { get; }
 }
 
-/// <summary>A fidelity bond of the wallet, as the Lock Coins tab tells it.</summary>
+/// <summary>A fidelity bond of the wallet, as the page behind "Create a Bond" tells it.</summary>
 public class BondCardViewModel
 {
 	public BondCardViewModel(MarketBondInfo bond, BondStanding standing, ICommand redeemCommand)

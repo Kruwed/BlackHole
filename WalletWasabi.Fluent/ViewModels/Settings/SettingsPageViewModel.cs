@@ -28,8 +28,8 @@ namespace WalletWasabi.Fluent.ViewModels.Settings;
 /// a check mark while a bond of the wallet is locked.
 /// </para>
 /// <para>
-/// A bond is created where coins are locked, which is not a page of the settings: the settings close for it, and
-/// tell whoever opened them where the user wants to go, see <see cref="SettingsExit"/>.
+/// A bond is created on the page that the box of the bond opens, see <see cref="CreateBondViewModel"/>, and nowhere
+/// else.
 /// </para>
 /// <para>
 /// The "Connect to" box of a connection that the user has configured tells whether it works at the moment: it has a
@@ -38,7 +38,7 @@ namespace WalletWasabi.Fluent.ViewModels.Settings;
 /// relay, a Bitcoin node or a coordinator holds its place and does nothing yet, so these three boxes cannot be used.
 /// </para>
 /// </remarks>
-public partial class SettingsPageViewModel : DialogViewModelBase<SettingsExit>, ISettingsPage
+public partial class SettingsPageViewModel : DialogViewModelBase<Unit>, ISettingsPage
 {
 	public const string SettingsTitle = "Settings";
 	public const string SettingsCaption = "Tor, your node, Nostr, the coordinator and the wallet";
@@ -106,8 +106,7 @@ public partial class SettingsPageViewModel : DialogViewModelBase<SettingsExit>, 
 		CreateWalletCommand = ReactiveCommand.Create(OnCreateWallet, canAddWallet);
 		ConfigureWalletCommand = ReactiveCommand.Create(OnConfigureWallet, this.WhenAnyValue(x => x.HasWallet));
 
-		// A bond is created where coins are locked. The settings make way for that.
-		CreateBondCommand = ReactiveCommand.Create(() => Close(result: SettingsExit.CreateBond), this.WhenAnyValue(x => x.CanCreateBond));
+		CreateBondCommand = ReactiveCommand.Create(OnCreateBond, this.WhenAnyValue(x => x.CanCreateBond));
 
 		RestartCommand = ReactiveCommand.Create(() => AppLifetimeHelper.Shutdown(withShutdownPrevention: true, restart: true));
 		NextCommand = ReactiveCommand.Create(() => Close());
@@ -151,7 +150,7 @@ public partial class SettingsPageViewModel : DialogViewModelBase<SettingsExit>, 
 
 	public ICommand ConfigureWalletCommand { get; }
 
-	/// <summary>Closes the settings and tells that the user wants to create a fidelity bond.</summary>
+	/// <summary>Opens the page on which coins of the wallet are locked in a fidelity bond.</summary>
 	public ICommand CreateBondCommand { get; }
 
 	public ICommand RestartCommand { get; }
@@ -221,6 +220,15 @@ public partial class SettingsPageViewModel : DialogViewModelBase<SettingsExit>, 
 		if (UiContext.WalletRepository.Wallet is { } wallet)
 		{
 			Navigate().To().ConfigureWallet(wallet);
+		}
+	}
+
+	private void OnCreateBond()
+	{
+		// The box cannot be pressed before the wallet is decrypted, so the wallet is open, with its coins and its market.
+		if (UiContext.MainViewModel?.WalletPage?.WalletViewModel is { } wallet)
+		{
+			Navigate().To().CreateBond(wallet.Coins.CoinJoin.Market);
 		}
 	}
 

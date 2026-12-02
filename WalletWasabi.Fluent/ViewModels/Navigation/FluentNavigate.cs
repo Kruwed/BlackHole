@@ -118,6 +118,13 @@ public partial class FluentNavigate
 		UiContext.Navigate(navigationTarget).To(new ConfigureWalletViewModel(UiContext, wallet), navigationMode);
 	}
 
+	/// <summary>Shows the page on which coins of the wallet are locked in a fidelity bond.</summary>
+	/// <param name="market">The market of the wallet, which has the screen of the bond.</param>
+	public void CreateBond(MarketViewModel market, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
+	{
+		UiContext.Navigate(navigationTarget).To(new CreateBondViewModel(UiContext, market), navigationMode);
+	}
+
 	public FluentDialog<IEnumerable<SmartCoin>> SelectCoinsDialog(IWalletModel wallet, IList<CoinModel> selectedCoins, SendFlowModel sendFlow, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
 	{
 		var dialog = new SelectCoinsDialogViewModel(UiContext, wallet, selectedCoins, sendFlow);
@@ -197,17 +204,14 @@ public partial class FluentNavigate
 		return new FluentDialog<ResyncWalletDialogResult?>(target.NavigateDialogAsync(dialog, navigationMode));
 	}
 
-	/// <summary>
-	/// Shows the settings. As long as there is no wallet they are the welcome. The result tells how they were left:
-	/// they close for what is not one of their pages.
-	/// </summary>
-	public FluentDialog<SettingsExit> SettingsPage(NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
+	/// <summary>Shows the settings. As long as there is no wallet they are the welcome.</summary>
+	public FluentDialog<System.Reactive.Unit> SettingsPage(NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
 	{
 		var dialog = new SettingsPageViewModel(UiContext);
 		var target = UiContext.Navigate(navigationTarget);
 		target.To(dialog, navigationMode);
 
-		return new FluentDialog<SettingsExit>(target.NavigateDialogAsync(dialog, navigationMode));
+		return new FluentDialog<System.Reactive.Unit>(target.NavigateDialogAsync(dialog, navigationMode));
 	}
 
 	public void ConfirmMultiShare(WalletCreationOptions.AddNewWallet options, Dictionary<int, List<RecoveryWordViewModel>> wordsDictionary, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)

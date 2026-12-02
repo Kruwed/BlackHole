@@ -10,62 +10,15 @@ using Xunit;
 namespace WalletWasabi.Tests.UnitTests.JoinMarket;
 
 /// <summary>
-/// The maker's side of the market on the sample book and the sample wallet: what the strategy triangle of a maker
-/// sets, which coins are picked, what a selection is worth as an offer and what is told about a fidelity bond. The
-/// expected results were read off the prototype of the design.
+/// The maker's side of the market on the sample book and the sample wallet: which coins are picked, what a selection
+/// is worth as an offer and what is told about a fidelity bond. The expected results were read off the prototype of
+/// the design.
 /// </summary>
 public class MakerSideRulesTests
 {
-	public static TheoryData<int> StrategyCases => MarketVectors.CaseIndexes("maker", "strategy.json");
-
 	public static TheoryData<int> OfferFigureCases => MarketVectors.CaseIndexes("maker", "offer-figures.json");
 
 	private static MarketCoin[] SampleCoins => [.. SampleMarket.Coins.Select(coin => coin.ToMarketCoin())];
-
-	/// <summary>The rates of the offer, the share of the bond, the coins that are picked and the amount that a tab starts with, for a point of the triangle.</summary>
-	[Theory]
-	[MemberData(nameof(StrategyCases))]
-	public void MakerStrategySetsTheOfferAndPicksTheCoinsAsInTheDesign(int index)
-	{
-		using var document = MarketVectors.Open("maker", "strategy.json");
-		var testCase = document.RootElement.GetProperty("cases")[index];
-
-		var weights = testCase.GetProperty("weights").EnumerateArray().Select(weight => weight.GetDouble()).ToArray();
-		var terms = MakerStrategy.GetTerms(SampleMarket.Makers, new TriangleWeights(weights[0], weights[1], weights[2]));
-
-		Assert.Equal(testCase.GetProperty("feeRate").GetDecimal(), terms.FeeRate);
-		Assert.Equal(testCase.GetProperty("sellRate").GetDecimal(), terms.SellRate);
-		Assert.Equal(testCase.GetProperty("buyRate").GetDecimal(), terms.BuyRate);
-
-		var (sortKey, ascending) = ReadSort(testCase.GetProperty("coinSort"));
-		var tab = testCase.GetProperty("tab").GetString() == "bond" ? MakerTab.Bond : MakerTab.Offers;
-		var allocation = MakerCoins.Allocate(SampleCoins, new HashSet<string>(), offered: 0, terms.BondShare, tab, sortKey, ascending);
-
-		MarketVectors.AssertClose(testCase.GetProperty("bondShare").GetDouble(), allocation.BondShare, "The share of the bond");
-		Assert.Equal(ReadIds(testCase.GetProperty("pickedCoinIds")), allocation.CoinIds.Order(StringComparer.Ordinal));
-
-		var amount = testCase.GetProperty("amountBtc");
-		Assert.Equal(amount.ValueKind == JsonValueKind.Null ? null : amount.GetString(), allocation.Amount is { } sats ? MarketFormat.Btc(sats) : null);
-	}
-
-	/// <summary>The share of the book, in whole percent, that a typed rate beats.</summary>
-	[Fact]
-	public void RateBeatsTheShareOfTheBookThatTheDesignSays()
-	{
-		using var document = MarketVectors.Open("maker", "strategy.json");
-		var cases = document.RootElement.GetProperty("ratePositions").GetProperty("cases").EnumerateArray().ToArray();
-
-		Assert.Equal(7, cases.Length);
-
-		foreach (var testCase in cases)
-		{
-			var rate = MarketVectors.ReadCriterion(testCase.GetProperty("rate").GetString()!);
-
-			Assert.Equal(
-				testCase.GetProperty("beatsPercentOfBook").GetInt32(),
-				MakerStrategy.GetBeatenPercent(SampleMarket.Makers, rate, testCase.GetProperty("value").GetDecimal()));
-		}
-	}
 
 	/// <summary>What a hand-made selection of coins is worth as an offer: its points, its amount, and which rows are marked.</summary>
 	[Theory]
@@ -195,39 +148,27 @@ public class MakerSideRulesTests
 		Assert.Equal("0.7", mixed.PointsText);
 		Assert.True(mixed.HasPoints);
 
-		// The strategy picks for an offer among all coins: half of the 13.5 BTC, which the three largest cover.
-		var offer = MakerCoins.Allocate(coins, new HashSet<string>(), 0, bondShare: 0.5, MakerTab.Offers, CoinSortKey.Amount, ascending: false);
-		Assert.Equal(["none", "half", "unknown"], offer.CoinIds);
-		Assert.Equal(675_000_000, offer.Amount);
-
-		// And for a bond among the private ones.
-		var bond = MakerCoins.Allocate(coins, new HashSet<string>(), 0, bondShare: 0.5, MakerTab.Bond, CoinSortKey.Amount, ascending: false);
-		Assert.Equal(["one", "many"], bond.CoinIds);
+		// A bond starts with the first private coin of the list: the largest one, or the one of the most points.
+		Assert.Equal(["one"], MakerCoins.GetDefaultBondCoins(coins, new HashSet<string>(), CoinSortKey.Amount, ascending: false));
+		Assert.Equal(["many"], MakerCoins.GetDefaultBondCoins(coins, new HashSet<string>(), CoinSortKey.Points, ascending: false));
+		Assert.Equal(["many"], MakerCoins.GetDefaultBondCoins(coins, new HashSet<string>(), CoinSortKey.Amount, ascending: true));
 	}
 
-	/// <summary>A bond that exists fixes how the wallet is split, whatever the triangle says, and nothing more is to be locked.</summary>
+	/// <summary>A coin that an offer holds, or that is locked already, is not what a bond starts with. Without a private coin there is none.</summary>
 	[Fact]
-	public void ExistingBondFixesTheSplit()
+	public void BondStartsWithAPrivateCoinThatIsFree()
 	{
 		MarketCoin[] coins =
 		[
 			new("bond", "a", 300_000_000, 0, IsBond: true),
 			new("x", "b", 500_000_000, 4),
-			new("y", "c", 200_000_000, 2)
+			new("y", "c", 200_000_000, 2),
+			new("z", "d", 900_000_000, 0.5m)
 		];
 
-		var allocation = MakerCoins.Allocate(coins, new HashSet<string>(), 0, bondShare: 0.7, MakerTab.Offers, CoinSortKey.Amount, ascending: false);
-
-		Assert.Equal(0.3, allocation.BondShare, 12);
-		Assert.Equal(0, allocation.BondTarget, 6);
-		Assert.Equal(700_000_000, allocation.OfferTarget, 3);
-		Assert.Equal(["x", "y"], allocation.CoinIds);
-		Assert.Equal(700_000_000, allocation.Amount);
-
-		// What is offered already comes off what is still to be offered.
-		var afterAnOffer = MakerCoins.Allocate(coins, new HashSet<string> { "x" }, offered: 500_000_000, bondShare: 0.7, MakerTab.Offers, CoinSortKey.Amount, ascending: false);
-		Assert.Equal(["y"], afterAnOffer.CoinIds);
-		Assert.Equal(200_000_000, afterAnOffer.Amount);
+		Assert.Equal(["x"], MakerCoins.GetDefaultBondCoins(coins, new HashSet<string>(), CoinSortKey.Amount, ascending: false));
+		Assert.Equal(["y"], MakerCoins.GetDefaultBondCoins(coins, new HashSet<string> { "x" }, CoinSortKey.Amount, ascending: false));
+		Assert.Empty(MakerCoins.GetDefaultBondCoins(coins, new HashSet<string> { "x", "y" }, CoinSortKey.Amount, ascending: false));
 	}
 
 	/// <summary>The sample data is the one of the design: the cases of the design are read off it, so not a byte of it may change.</summary>

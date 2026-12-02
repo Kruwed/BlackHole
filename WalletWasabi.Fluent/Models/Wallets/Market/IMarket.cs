@@ -21,7 +21,7 @@ public sealed record MarketCoinInfo(MarketCoin Coin, string TransactionId, uint 
 	public string AddressText => Address.Length > 20 ? $"{Address[..12]}…{Address[^8..]}" : Address;
 }
 
-/// <summary>A fidelity bond of the wallet as the Lock Coins tab tells it.</summary>
+/// <summary>A fidelity bond of the wallet as the page behind "Create a Bond" tells it.</summary>
 /// <param name="CoinId">The name that the bond has in the coin list.</param>
 /// <param name="Amount">What the bond holds, in sats.</param>
 /// <param name="LockedFor">For how many blocks the coins were locked, if that is known.</param>
@@ -30,7 +30,7 @@ public sealed record MarketCoinInfo(MarketCoin Coin, string TransactionId, uint 
 /// <param name="Status">What there is to tell about the bond besides its numbers, if anything: that it waits for its confirmation, for instance.</param>
 public sealed record MarketBondInfo(string CoinId, long Amount, long? LockedFor, long? BlocksLeft, bool CanRedeem, string? Status);
 
-/// <summary>An offer that the wallet has on the market, as its card on the List Offers tab tells it.</summary>
+/// <summary>An offer that the wallet has on the market, as its card on the Maker tab tells it.</summary>
 /// <param name="BookId">The number that the offer has as a row of the order book.</param>
 /// <param name="CoinIds">The coins that the offer holds.</param>
 /// <param name="CoinsTotal">What those coins hold together, in sats.</param>

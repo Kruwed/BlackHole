@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:market="using:WalletWasabi.Fluent.ViewModels.Wallets.Market"
+             xmlns:v="using:WalletWasabi.Fluent.Views.Wallets.Market"
+             x:DataType="market:BondScreenViewModel"
+             x:CompileBindings="True"
+             x:Class="WalletWasabi.Fluent.Views.Wallets.Market.BondScreenView">
+
+  <!-- A bond is a thing of the maker's side, and has its accent: blue. -->
+  <UserControl.Resources>
+    <SolidColorBrush x:Key="MarketAccentBrush" Color="#4d8dff" />
+    <SolidColorBrush x:Key="MarketAccentFillBrush" Color="#0f2652" />
+    <SolidColorBrush x:Key="MarketDividerBrush" Color="#524d8dff" />
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <StyleInclude Source="avares://WalletWasabi.Fluent/Views/Wallets/Market/MarketStyles.axaml" />
+    <!-- A field of a form: its name, the box, and its unit. -->
+    <Style Selector="Grid.marketField > TextBlock.marketLabel">
+      <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+    <!-- A line of a card: a name on the left and what it is on the right. -->
+    <Style Selector="Grid.marketLine > TextBlock.value">
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+  </UserControl.Styles>
+
+  <!-- Two columns: the coins of the wallet, and the form that locks the picked ones, or the bond while there is one.
+       Below a width that the two need, the screen scrolls sideways. -->
+  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+    <Grid MinWidth="961" Width="{Binding $parent[ScrollViewer].Bounds.Width}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2*" MinWidth="620" />
+        <ColumnDefinition Width="1" />
+        <ColumnDefinition Width="*" MinWidth="340" MaxWidth="380" />
+      </Grid.ColumnDefinitions>
+
+      <!-- The coins of the wallet. Only the ones with at least one anonymity point can be picked for a bond. -->
+      <v:MakerCoinListView Grid.Column="0" />
+
+      <Border Grid.Column="1" Classes="marketDivider" />
+
+      <!-- With a bond, what there is to tell about it. Without one, the form that locks one. -->
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Panel Margin="20 18 20 18">
+          <ItemsControl ItemsSource="{Binding Bonds}" IsVisible="{Binding HasBond}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Spacing="22" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="market:BondCardViewModel">
+                <StackPanel Spacing="12">
+                  <Grid Classes="marketLine" ColumnDefinitions="96,*">
+                    <TextBlock Classes="marketLabel" Text="AMOUNT" />
+                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding Amount}" />
+                  </Grid>
+                  <Grid Classes="marketLine" ColumnDefinitions="96,*">
+                    <TextBlock Classes="marketLabel" Text="LOCKED FOR" />
+                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding LockedFor}" />
+                  </Grid>
+                  <Grid Classes="marketLine" ColumnDefinitions="96,*">
+                    <TextBlock Classes="marketLabel" Text="UNLOCK TIME" />
+                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding UnlockTime}" />
+                  </Grid>
+                  <Grid Classes="marketLine" ColumnDefinitions="96,*">
+                    <TextBlock Classes="marketLabel" Text="RANK" />
+                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding Rank}" />
+                  </Grid>
+                  <Grid Classes="marketLine" ColumnDefinitions="96,*">
+                    <TextBlock Classes="marketLabel" Text="PERCENTILE" />
+                    <TextBlock Grid.Column="1" Classes="value" Text="{Binding Percentile}" />
+                  </Grid>
+                  <TextBlock Classes="marketMuted" FontSize="12" TextWrapping="Wrap" Text="{Binding Status}" IsVisible="{Binding HasStatus}" />
+                  <Button Theme="{StaticResource MarketPrimaryButton}" Content="Redeem" HorizontalAlignment="Stretch"
+                          Command="{Binding RedeemCommand}" CommandParameter="{Binding Bond}" IsVisible="{Binding CanRedeem}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <StackPanel Spacing="12" IsVisible="{Binding !HasBond}">
+            <Grid Classes="marketField" ColumnDefinitions="72,*,60">
+              <TextBlock Classes="marketLabel" Text="AMOUNT" />
+              <TextBox Grid.Column="1" Classes="marketInput" Text="{Binding BondAmount}" MaxLength="20" />
+              <TextBlock Grid.Column="2" Classes="marketUnit" Text="BTC" Margin="12 0 0 0" />
+            </Grid>
+            <Grid Classes="marketField" ColumnDefinitions="72,*,60">
+              <TextBlock Classes="marketLabel" Text="LOCK TIME" />
+              <TextBox Grid.Column="1" Classes="marketInput" Text="{Binding BondBlocks}" MaxLength="9" />
+              <TextBlock Grid.Column="2" Classes="marketUnit" Text="blocks" Margin="12 0 0 0" />
+            </Grid>
+            <Grid Classes="marketField" ColumnDefinitions="72,*,60">
+              <TextBlock Classes="marketLabel" Text="FEE RATE" />
+              <TextBox Grid.Column="1" Classes="marketInput" Text="{Binding BondFeeRate}" MaxLength="12" />
+              <TextBlock Grid.Column="2" Classes="marketUnit" Text="sat/vByte" Margin="12 0 0 0" />
+            </Grid>
+            <Button Theme="{StaticResource MarketPrimaryButton}" Content="Bond" HorizontalAlignment="Stretch" Command="{Binding BondCommand}" />
+            <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource MarketSellBrush}"
+                       Text="{Binding BondError}" IsVisible="{Binding HasBondError}" />
+          </StackPanel>
+        </Panel>
+      </ScrollViewer>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

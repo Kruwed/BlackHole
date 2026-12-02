@@ -171,17 +171,6 @@ public class SettingsScreenTests
 		Assert.False(SettingsOrder.HasLockedBond(isWalletDecrypted: false, []));
 	}
 
-	/// <summary>
-	/// A bond is created where coins are locked, which is no page of the settings: they close for it and tell so.
-	/// Put away in any other way, with "Done", Escape or a click beside them, they tell nothing of the kind.
-	/// </summary>
-	[Fact]
-	public void SettingsThatWerePutAwayDoNotAskForABond()
-	{
-		Assert.Equal(SettingsExit.Closed, default(SettingsExit));
-		Assert.NotEqual(SettingsExit.Closed, SettingsExit.CreateBond);
-	}
-
 	[Fact]
 	public void ConnectionIsConfiguredOnceTheUserConnectedToIt()
 	{

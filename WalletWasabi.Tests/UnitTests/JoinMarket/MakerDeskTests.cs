@@ -7,13 +7,12 @@ using Xunit;
 namespace WalletWasabi.Tests.UnitTests.JoinMarket;
 
 /// <summary>
-/// What a maker does with its coins: it splits the wallet between a bond and offers with the triangle or by hand,
-/// picks coins, names its rates, and locks a bond or posts an offer. The wallet of these tests is the sample wallet
-/// of the design, 16 coins that hold 5.82541186 BTC, and the book is its sample book.
+/// What a maker does with its coins: it picks coins in a list, names its rates and posts an offer, or names a lock time
+/// and locks a fidelity bond. Each of the two has a list of its own. The wallet of these tests is the sample wallet of
+/// the design, 16 coins that hold 5.82541186 BTC.
 /// </summary>
 public class MakerDeskTests
 {
-	private static readonly IReadOnlyList<BookMaker> Book = SampleMarket.Makers;
 	private static readonly IReadOnlyList<MarketCoin> Wallet = [.. SampleMarket.Coins.Select(coin => coin.ToMarketCoin())];
 
 	// The coins of the sample wallet by their ids, the largest first: 62a5f470:2 (1.99759426 BTC, 4 points),
@@ -25,66 +24,83 @@ public class MakerDeskTests
 	private const string FifthOfTheFourthsOrigin = "9";
 	private const string Sixth = "3";
 
-	private readonly MakerDesk _desk = new(Book, Wallet, new HashSet<string>(), offered: 0);
+	private readonly MakerDesk _offers = new(MakerForm.Offers, Wallet, new HashSet<string>());
+	private readonly MakerDesk _bond = new(MakerForm.Bond, Wallet, new HashSet<string>());
+
+	/// <summary>The form of an offer with the three rates that an offer needs, which nothing fills in by itself.</summary>
+	private static MakerDeskState WithRates(MakerDeskState state) =>
+		state with { OfferFeeRate = "0.6", OfferSellRate = "2.6", OfferBuyRate = "1.3" };
 
 	/// <summary>
-	/// Without a bond the screen opens on Lock Coins, with the marker in the middle of the triangle: half of the wallet
-	/// for the bond, and the largest coins picked until they cover it.
+	/// The list of a bond opens with the first private coin picked, which is the largest one, and the amount of the
+	/// bond is what that coin holds.
 	/// </summary>
 	[Fact]
-	public void DeskOpensOnLockCoinsWithHalfOfTheWalletForTheBond()
+	public void ListOfABondOpensWithTheLargestPrivateCoin()
 	{
-		var state = _desk.Open();
-		var view = _desk.GetView(state);
+		var state = _bond.Open();
+		var view = _bond.GetView(state);
 
-		Assert.False(_desk.HasBond);
-		Assert.Equal(MakerTab.Bond, state.Tab);
-		Assert.Equal(TriangleWeights.Centre, state.Strategy);
-		Assert.Equal(0.5, state.BondShare, 9);
+		Assert.Equal(MakerForm.Bond, _bond.Form);
+		Assert.False(_bond.HasBond);
 
-		// 1.99759426 does not cover 2.91270593, and 1.20382563 more does.
-		Assert.Equal([SecondOfTheSameOrigin, Largest], state.Selected.Order());
-		Assert.Equal("2.91270593", view.BondAmount);
+		Assert.Equal([Largest], state.Selected);
+		Assert.Equal("1.99759426", view.BondAmount);
 		Assert.Equal("2016", state.BondBlocks);
 		Assert.Equal("1", state.BondFeeRate);
+		Assert.Null(state.BondError);
+		Assert.Equal(SelectAllState.Some, view.SelectAll);
 
-		Assert.True(view.IsAllocationEnabled);
-		Assert.False(view.AreRatesEnabled);
+		// Every coin of the sample wallet has a point or more, so none is greyed out.
+		Assert.All(view.Coins, row => Assert.False(row.IsBarred));
+		Assert.All(view.Coins, row => Assert.Equal(CoinMark.None, row.Mark));
+	}
 
-		Assert.Equal(
-			[
-				new MakerBarRow("liq", "Liquidity", 50, "50% of 5.8254 BTC", "2.9127 BTC", "2.9127"),
-				new MakerBarRow("bond", "Bond", 50, "50% of 5.8254 BTC", "2.9127 BTC", "2.9127")
-			],
-			view.AllocationRows);
+	/// <summary>
+	/// The list of offers opens with the three largest coins that come from three different transactions, and the
+	/// amount of the offer is what they hold. The rates are the maker's to type: nothing proposes them.
+	/// </summary>
+	[Fact]
+	public void ListOfOffersOpensWithThreeCoinsOfDifferentOrigins()
+	{
+		var state = _offers.Open();
+		var view = _offers.GetView(state);
 
-		// The rates that the middle of the triangle gives on the sample book.
-		Assert.Equal(("0.6", "2.6", "1.3"), (state.OfferFeeRate, state.OfferSellRate, state.OfferBuyRate));
-		Assert.Equal(
-			[
-				new MakerBarRow("minFee", "Fee rate", 44, "beats 44% of the book", "0.6 sat/vB", "0.6"),
-				new MakerBarRow("sell", "Sell rate", 48, "beats 48% of the book", "2.6 sats / AP", "2.6"),
-				new MakerBarRow("buy", "Buy rate", 45, "beats 45% of the book", "1.3 sats / AP", "1.3")
-			],
-			view.RateRows);
+		Assert.Equal(MakerForm.Offers, _offers.Form);
+
+		// The second largest coin comes from the transaction of the largest, and is left out.
+		Assert.Equal([Third, Largest, Fourth], state.Selected.Order(System.StringComparer.Ordinal));
+
+		// 1.99759426 + 0.74256326 + 0.49768835
+		Assert.Equal("3.23784587", view.OfferAmount);
+
+		// (4 × 1.99759426 + 22 × 0.74256326 + 6 × 0.49768835) ÷ 3.23784587 = 8.44
+		Assert.Equal("8.4", view.OfferPoints);
+
+		Assert.Equal(("", "", ""), (state.OfferFeeRate, state.OfferSellRate, state.OfferBuyRate));
+		Assert.False(view.IsSellRateFixed);
+		Assert.Equal("", view.OfferSellRate);
+
+		Assert.All(view.Coins, row => Assert.Equal(CoinMark.None, row.Mark));
+		Assert.All(view.Coins, row => Assert.False(row.IsBarred));
 	}
 
 	/// <summary>The list has the largest coin on top, and between coins of one amount the one of more points.</summary>
 	[Fact]
 	public void ListIsSortedByAmountAndCanBeSortedByPoints()
 	{
-		var state = _desk.Open();
-		var rows = _desk.GetView(state).Coins;
+		var state = _offers.Open();
+		var rows = _offers.GetView(state).Coins;
 
 		Assert.Equal(16, rows.Count);
 		Assert.Equal([Largest, SecondOfTheSameOrigin, Third, Fourth, FifthOfTheFourthsOrigin, Sixth], rows.Take(6).Select(row => row.Coin.Id));
 		Assert.Equal(rows.Select(row => row.Coin.Amount).OrderDescending(), rows.Select(row => row.Coin.Amount));
 
 		// The first click on the other column: the most points first. The second: the fewest.
-		state = _desk.SortBy(state, CoinSortKey.Points);
+		state = _offers.SortBy(state, CoinSortKey.Points);
 		Assert.Equal((CoinSortKey.Points, false), (state.SortKey, state.SortAscending));
 
-		rows = _desk.GetView(state).Coins;
+		rows = _offers.GetView(state).Coins;
 		Assert.Equal(22m, rows[0].Coin.Points);
 		Assert.Equal(rows.Select(row => row.Coin.Points).OrderDescending(), rows.Select(row => row.Coin.Points));
 
@@ -92,77 +108,61 @@ public class MakerDeskTests
 		var twentyOne = rows.Where(row => row.Coin.Points == 21m).Select(row => row.Coin.Amount).ToArray();
 		Assert.Equal([9_573_512L, 4_070_621L], twentyOne);
 
-		state = _desk.SortBy(state, CoinSortKey.Points);
+		state = _offers.SortBy(state, CoinSortKey.Points);
 		Assert.True(state.SortAscending);
-		Assert.Equal(1m, _desk.GetView(state).Coins[0].Coin.Points);
-
-		// The strategy picks along the order of the list. With the most points first, the bond takes the coins of 22 to
-		// 6 points, 2.42 BTC in twelve coins, and then the larger of the two largest coins, which have 4 points each.
-		state = _desk.SortBy(_desk.Open(), CoinSortKey.Points);
-
-		Assert.Equal(13, state.Selected.Count);
-		Assert.Contains(Third, state.Selected);
-		Assert.Contains(Largest, state.Selected);
-		Assert.DoesNotContain(SecondOfTheSameOrigin, state.Selected);
+		Assert.Equal(1m, _offers.GetView(state).Coins[0].Coin.Points);
 	}
 
-	/// <summary>List Offers picks the three largest private coins that come from three different transactions.</summary>
+	/// <summary>A click on a head of the list picks the coins anew, along the new order, and the amount follows them.</summary>
 	[Fact]
-	public void ListOffersPicksThreeCoinsOfDifferentOrigins()
+	public void SortingPicksTheCoinsAnew()
 	{
-		var state = _desk.SetTab(_desk.Open(), MakerTab.Offers);
-		var view = _desk.GetView(state);
+		// An offer: the three coins of the most points that come from different transactions.
+		var offer = _offers.SortBy(_offers.Open() with { OfferAmount = "1", OfferError = "old" }, CoinSortKey.Points);
 
-		Assert.Equal(MakerTab.Offers, state.Tab);
+		Assert.Equal(["10", "14", "8"], offer.Selected.Order(System.StringComparer.Ordinal));
+		Assert.Null(offer.OfferAmount);
+		Assert.Null(offer.OfferError);
 
-		// The second largest coin comes from the transaction of the largest, and is left out.
-		Assert.Equal([Third, Largest, Fourth], state.Selected.Order(System.StringComparer.Ordinal));
+		// A bond: the coin of the most points, which has 22.
+		var bond = _bond.SortBy(_bond.Open() with { BondAmount = "1", BondError = "old" }, CoinSortKey.Points);
 
-		// The half of the wallet that is not for the bond: 2.91270593 of the 3.23784587 that the three coins hold.
-		Assert.Equal("2.91270593", view.OfferAmount);
+		Assert.Equal([Third], bond.Selected);
+		Assert.Equal("0.74256326", _bond.GetView(bond).BondAmount);
+		Assert.Null(bond.BondError);
 
-		// (4 × 1.99759426 + 22 × 0.74256326 + 6 × 0.49768835) ÷ 3.23784587 = 8.44
-		Assert.Equal("8.4", view.OfferPoints);
-
-		Assert.False(view.IsAllocationEnabled);
-		Assert.True(view.AreRatesEnabled);
-		Assert.All(view.Coins, row => Assert.Equal(CoinMark.None, row.Mark));
-		Assert.All(view.Coins, row => Assert.False(row.IsBarred));
-
-		// Back on Lock Coins the largest coin is picked, and more until the bond is covered.
-		state = _desk.SetTab(state, MakerTab.Bond);
-		Assert.Equal([SecondOfTheSameOrigin, Largest], state.Selected.Order());
-		Assert.Same(state, _desk.SetTab(state, MakerTab.Bond));
+		// What was typed into the other boxes stays.
+		Assert.Equal("7", _bond.SortBy(_bond.Open() with { BondFeeRate = "7" }, CoinSortKey.Amount).BondFeeRate);
 	}
 
 	[Fact]
 	public void AmountFollowsTheCoinsThatArePicked()
 	{
-		var state = _desk.SetTab(_desk.Open(), MakerTab.Offers);
-
-		state = _desk.Toggle(state, Largest);
+		var state = _offers.Toggle(_offers.Open(), Largest);
 
 		Assert.Equal([Third, Fourth], state.Selected.Order(System.StringComparer.Ordinal));
-		Assert.Equal("1.24025161", _desk.GetView(state).OfferAmount);
+		Assert.Equal("1.24025161", _offers.GetView(state).OfferAmount);
 
 		// (22 × 0.74256326 + 6 × 0.49768835) ÷ 1.24025161 = 15.58
-		Assert.Equal("15.6", _desk.GetView(state).OfferPoints);
+		Assert.Equal("15.6", _offers.GetView(state).OfferPoints);
 
-		state = _desk.Toggle(_desk.Toggle(state, Third), Fourth);
+		state = _offers.Toggle(_offers.Toggle(state, Third), Fourth);
 
 		Assert.Empty(state.Selected);
-		Assert.Equal("", _desk.GetView(state).OfferAmount);
-		Assert.Equal(SelectAllState.None, _desk.GetView(state).SelectAll);
+		Assert.Equal("", _offers.GetView(state).OfferAmount);
+		Assert.Equal(SelectAllState.None, _offers.GetView(state).SelectAll);
 
-		// On Lock Coins the strategy picks its coins again. Once one is ticked by hand, the amount is what the picked coins hold.
-		state = _desk.SetTab(state, MakerTab.Bond);
-		Assert.Equal("2.91270593", _desk.GetView(state).BondAmount);
+		// A typed amount gives way when a coin is ticked.
+		state = _offers.Toggle(state with { OfferAmount = "0.1" }, Fourth);
+		Assert.Equal("0.49768835", _offers.GetView(state).OfferAmount);
 
-		state = _desk.Toggle(state, Third);
-		Assert.Equal("3.94398315", _desk.GetView(state).BondAmount);
+		// The bond: what the picked coins hold together.
+		var bond = _bond.Toggle(_bond.Open(), Third);
+		Assert.Equal("2.74015752", _bond.GetView(bond).BondAmount);
 
-		state = _desk.Toggle(state, SecondOfTheSameOrigin);
-		Assert.Equal("2.74015752", _desk.GetView(state).BondAmount);
+		bond = _bond.Toggle(_bond.Toggle(bond, Third), Largest);
+		Assert.Empty(bond.Selected);
+		Assert.Equal("", _bond.GetView(bond).BondAmount);
 	}
 
 	/// <summary>
@@ -173,12 +173,12 @@ public class MakerDeskTests
 	[Fact]
 	public void PickedCoinsThatDoNotCountAreMarked()
 	{
-		var state = _desk.SetTab(_desk.Open(), MakerTab.Offers);
+		var state = _offers.Open();
 
-		state = _desk.Toggle(state, SecondOfTheSameOrigin);
-		state = _desk.Toggle(state, Sixth);
+		state = _offers.Toggle(state, SecondOfTheSameOrigin);
+		state = _offers.Toggle(state, Sixth);
 
-		var marks = _desk.GetView(state).Coins.Where(row => row.IsSelected).ToDictionary(row => row.Coin.Id, row => row.Mark);
+		var marks = _offers.GetView(state).Coins.Where(row => row.IsSelected).ToDictionary(row => row.Coin.Id, row => row.Mark);
 
 		Assert.Equal(5, marks.Count);
 		Assert.Equal(CoinMark.None, marks[Largest]);
@@ -189,7 +189,12 @@ public class MakerDeskTests
 
 		// What the offer can hold is the three largest of different origins, whatever else is picked:
 		// 1.99759426 + 0.74256326 + 0.49768835.
-		Assert.Equal(323_784_587, _desk.GetOfferFigures(state).Amount);
+		Assert.Equal(323_784_587, _offers.GetOfferFigures(state).Amount);
+
+		// In the list of a bond nothing of that is told: every picked coin goes into the bond.
+		var bond = _bond.Toggle(_bond.Toggle(_bond.Toggle(_bond.Toggle(_bond.Open(), SecondOfTheSameOrigin), Third), Fourth), Sixth);
+		Assert.Equal(5, bond.Selected.Count);
+		Assert.All(_bond.GetView(bond).Coins, row => Assert.Equal(CoinMark.None, row.Mark));
 	}
 
 	/// <summary>
@@ -206,23 +211,25 @@ public class MakerDeskTests
 			new("c", "t3", 30_000_000, 0.5m),
 			new("d", "t4", 20_000_000, null)
 		];
-		var desk = new MakerDesk(Book, wallet, new HashSet<string>(), 0);
 
-		// Lock Coins: only the coin with a point or more can be picked.
-		var state = desk.Open();
-		var rows = desk.GetView(state).Coins.ToDictionary(row => row.Coin.Id);
+		// The list of a bond: only the coin with a point or more can be picked.
+		var bondDesk = new MakerDesk(MakerForm.Bond, wallet, new HashSet<string>());
+		var bond = bondDesk.Open();
+		var rows = bondDesk.GetView(bond).Coins.ToDictionary(row => row.Coin.Id);
 
-		Assert.Equal(["a"], state.Selected);
+		Assert.Equal(["a"], bond.Selected);
 		Assert.False(rows["a"].IsBarred);
 		Assert.True(rows["a"].CanToggle);
 		Assert.All(new[] { "b", "c", "d" }, id => Assert.True(rows[id].IsBarred));
 		Assert.All(new[] { "b", "c", "d" }, id => Assert.False(rows[id].CanToggle));
-		Assert.Same(state, desk.Toggle(state, "b"));
+		Assert.Same(bond, bondDesk.Toggle(bond, "b"));
 
-		Assert.Equal(["a"], desk.ToggleAll(desk.Toggle(state, "a")).Selected);
+		Assert.Equal(["a"], bondDesk.ToggleAll(bondDesk.Toggle(bond, "a")).Selected);
+		Assert.Equal(SelectAllState.All, bondDesk.GetView(bond).SelectAll);
 
-		// List Offers: the three largest coins are picked, with points or without.
-		state = desk.SetTab(state, MakerTab.Offers);
+		// The list of offers: the three largest coins are picked, with points or without.
+		var desk = new MakerDesk(MakerForm.Offers, wallet, new HashSet<string>());
+		var state = WithRates(desk.Open());
 		var view = desk.GetView(state);
 		rows = view.Coins.ToDictionary(row => row.Coin.Id);
 
@@ -235,9 +242,9 @@ public class MakerDeskTests
 		Assert.Equal(CoinMark.NoPoints, rows["b"].Mark);
 		Assert.Equal(CoinMark.None, rows["c"].Mark);
 
-		// All three make the amount, 1.2 BTC, of which the half of the wallet that is for offers is 0.7 BTC.
+		// All three make the amount: 0.5 + 0.4 + 0.3 BTC.
 		Assert.Equal(120_000_000, desk.GetOfferFigures(state).Amount);
-		Assert.Equal("0.70000000", view.OfferAmount);
+		Assert.Equal("1.20000000", view.OfferAmount);
 
 		// (3 × 0.5 + 0 × 0.4 + 0.5 × 0.3) ÷ 1.2 = 1.375
 		Assert.Equal("1.4", view.OfferPoints);
@@ -270,8 +277,8 @@ public class MakerDeskTests
 			new("c", "t3", 30_000_000, 0.5m),
 			new("d", "t4", 20_000_000, null)
 		];
-		var desk = new MakerDesk(Book, wallet, new HashSet<string>(), 0);
-		var state = desk.SetTab(desk.Open(), MakerTab.Offers);
+		var desk = new MakerDesk(MakerForm.Offers, wallet, new HashSet<string>());
+		var state = WithRates(desk.Open());
 
 		// Only the two coins without points are picked.
 		state = desk.Toggle(desk.Toggle(desk.Toggle(state, "a"), "c"), "d");
@@ -283,12 +290,8 @@ public class MakerDeskTests
 		Assert.True(view.IsSellRateFixed);
 		Assert.Equal("0", view.OfferSellRate);
 
-		// The rate that the strategy had set is kept for when there are points again, and the other rates are as they were.
+		// The rate that was typed is kept for when there are points again, and the other rates are as they were.
 		Assert.Equal(("0.6", "2.6", "1.3"), (state.OfferFeeRate, state.OfferSellRate, state.OfferBuyRate));
-
-		var sell = view.RateRows.Single(row => row.Key == "sell");
-		Assert.Equal(("0 sats / AP", "0"), (sell.ValueText, sell.InputText));
-		Assert.Equal("1.3 sats / AP", view.RateRows.Single(row => row.Key == "buy").ValueText);
 
 		var (draft, checkedState) = desk.ValidateOffer(state);
 
@@ -314,8 +317,9 @@ public class MakerDeskTests
 		Assert.Equal(2.6m, desk.ValidateOffer(state).Draft!.SellRate);
 		Assert.Equal("Enter a sell rate.", desk.ValidateOffer(state with { OfferSellRate = "" }).State.OfferError);
 
-		// On Lock Coins nothing is offered, and no rate is fixed.
-		Assert.False(desk.GetView(desk.SetTab(state, MakerTab.Bond)).IsSellRateFixed);
+		// In the list of a bond nothing is offered, and no rate is fixed.
+		var bondDesk = new MakerDesk(MakerForm.Bond, wallet, new HashSet<string>());
+		Assert.False(bondDesk.GetView(bondDesk.Open()).IsSellRateFixed);
 
 		// With nothing picked there is no offer to list.
 		Assert.False(desk.GetView(state with { Selected = [] }).IsSellRateFixed);
@@ -324,25 +328,31 @@ public class MakerDeskTests
 	[Fact]
 	public void BoxInTheHeadOfTheListPicksEveryCoinThatCanBePicked()
 	{
-		var state = _desk.SetTab(_desk.Open(), MakerTab.Offers);
+		var state = _offers.Open();
 
-		Assert.Equal(SelectAllState.Some, _desk.GetView(state).SelectAll);
+		Assert.Equal(SelectAllState.Some, _offers.GetView(state).SelectAll);
 
-		state = _desk.ToggleAll(state);
+		state = _offers.ToggleAll(state);
 		Assert.Equal(16, state.Selected.Count);
-		Assert.Equal(SelectAllState.All, _desk.GetView(state).SelectAll);
+		Assert.Equal(SelectAllState.All, _offers.GetView(state).SelectAll);
 
-		state = _desk.ToggleAll(state);
+		state = _offers.ToggleAll(state);
 		Assert.Empty(state.Selected);
-		Assert.Equal(SelectAllState.None, _desk.GetView(state).SelectAll);
+		Assert.Equal(SelectAllState.None, _offers.GetView(state).SelectAll);
+
+		// The list of a bond: every private coin, which in the sample wallet is every coin.
+		var bond = _bond.ToggleAll(_bond.Open());
+		Assert.Equal(16, bond.Selected.Count);
+		Assert.Equal("5.82541186", _bond.GetView(bond).BondAmount);
+		Assert.Empty(_bond.ToggleAll(bond).Selected);
 	}
 
-	/// <summary>A coin that is in an offer already cannot be picked for another, and the strategy passes it over.</summary>
+	/// <summary>A coin that is in an offer already cannot be picked for another, nor for a bond, and is passed over.</summary>
 	[Fact]
 	public void CoinOfAnOfferIsNotPickedAgain()
 	{
-		var desk = new MakerDesk(Book, Wallet, new HashSet<string> { Largest, Third }, offered: 250_000_000);
-		var state = desk.SetTab(desk.Open(), MakerTab.Offers);
+		var desk = new MakerDesk(MakerForm.Offers, Wallet, new HashSet<string> { Largest, Third });
+		var state = desk.Open();
 		var rows = desk.GetView(state).Coins.ToDictionary(row => row.Coin.Id);
 
 		Assert.True(rows[Largest].IsTaken);
@@ -355,76 +365,34 @@ public class MakerDeskTests
 		state = desk.ToggleAll(state);
 		Assert.Equal(14, state.Selected.Count);
 		Assert.Equal(SelectAllState.All, desk.GetView(state).SelectAll);
-	}
 
-	/// <summary>The bars of the split can be moved and typed into. That takes the marker out of the triangle.</summary>
-	[Fact]
-	public void SplitOfTheWalletCanBeSetByHand()
-	{
-		var state = _desk.SetBondShare(_desk.Open(), 0.25);
-		var view = _desk.GetView(state);
+		// The bond starts with the largest coin that no offer holds.
+		var bondDesk = new MakerDesk(MakerForm.Bond, Wallet, new HashSet<string> { Largest, Third });
+		var bond = bondDesk.Open();
 
-		Assert.Null(state.Strategy);
-		Assert.Equal(0.25, state.BondShare, 9);
-		Assert.Equal(("75% of 5.8254 BTC", "4.3691 BTC"), (view.AllocationRows[0].Caption, view.AllocationRows[0].ValueText));
-		Assert.Equal(("25% of 5.8254 BTC", "1.4564 BTC"), (view.AllocationRows[1].Caption, view.AllocationRows[1].ValueText));
-
-		// A quarter of the wallet, 1.45635297 BTC, is covered by the largest coin alone.
-		Assert.Equal([Largest], state.Selected);
-		Assert.Equal("1.45635297", view.BondAmount);
-
-		// An amount that is typed into a bar is a share of the wallet.
-		state = _desk.SetAllocationAmount(state, isBond: true, "2.91270593");
-		Assert.Equal(0.5, state.BondShare, 6);
-
-		state = _desk.SetAllocationAmount(state, isBond: false, "5.82541186");
-		Assert.Equal(0, state.BondShare, 6);
-
-		Assert.Equal(1, _desk.SetBondShare(state, 7).BondShare);
-		Assert.Same(state, _desk.SetAllocationAmount(state, isBond: true, "a lot"));
-	}
-
-	[Fact]
-	public void RatesCanBeSetByHand()
-	{
-		var state = _desk.SetTab(_desk.Open(), MakerTab.Offers);
-
-		state = _desk.SetRateText(state, BookCriterion.FeeRate, "0.7");
-
-		Assert.Null(state.Strategy);
-		Assert.Equal("0.7", state.OfferFeeRate);
-		Assert.Equal(("2.6", "1.3"), (state.OfferSellRate, state.OfferBuyRate));
-		Assert.Same(state, _desk.SetRateText(state, BookCriterion.FeeRate, "cheap"));
-
-		// A bar stands for a place in the book: the rate that undercuts that share of the makers.
-		state = _desk.SetRatePosition(state, BookCriterion.SellRate, 70);
-		Assert.Equal(MarketFormat.Rate(MakerStrategy.GetRateAt(Book, BookCriterion.SellRate, 0.7)), state.OfferSellRate);
-
-		var row = _desk.GetView(state).RateRows.Single(candidate => candidate.Key == "sell");
-		Assert.InRange(row.Percent, 65, 75);
-		Assert.Equal($"beats {row.Percent}% of the book", row.Caption);
-
-		Assert.Equal("0", _desk.SetRate(state, BookCriterion.BuyRate, -3m).OfferBuyRate);
-
-		// The picked coins and the amount are not touched by the rates.
-		Assert.Equal(3, state.Selected.Count);
+		Assert.Equal([SecondOfTheSameOrigin], bond.Selected);
+		Assert.Same(bond, bondDesk.Toggle(bond, Largest));
+		Assert.False(bondDesk.GetView(bond).Coins.Single(row => row.Coin.Id == Third).CanToggle);
 	}
 
 	[Fact]
 	public void ListCanNameTheCoinsByTheirAddresses()
 	{
-		var state = _desk.Open();
+		var state = _offers.Open();
 
 		Assert.False(state.ShowsAddresses);
-		Assert.True(_desk.ToggleAddresses(state).ShowsAddresses);
-		Assert.False(_desk.ToggleAddresses(_desk.ToggleAddresses(state)).ShowsAddresses);
+		Assert.True(_offers.ToggleAddresses(state).ShowsAddresses);
+		Assert.False(_offers.ToggleAddresses(_offers.ToggleAddresses(state)).ShowsAddresses);
+
+		// Naming the coins otherwise picks nothing anew.
+		Assert.Equal(state.Selected, _offers.ToggleAddresses(state).Selected);
 	}
 
 	/// <summary>What the form of an offer says when it cannot be posted, one message at a time, in the order of the design.</summary>
 	[Fact]
 	public void OfferIsCheckedBeforeItIsPosted()
 	{
-		var open = _desk.SetTab(_desk.Open(), MakerTab.Offers);
+		var open = WithRates(_offers.Open());
 
 		Assert.Equal("Select the coins to offer.", ErrorOfOffer(open with { Selected = [] }));
 		Assert.Equal("Enter an amount to offer.", ErrorOfOffer(open with { OfferAmount = "" }));
@@ -443,38 +411,45 @@ public class MakerDeskTests
 
 		// The first thing that is wrong is the one that is told.
 		Assert.Equal("Select the coins to offer.", ErrorOfOffer(open with { Selected = [], OfferAmount = "", OfferFeeRate = "" }));
+
+		// The form as it opens has no rates yet: that is what it asks for first.
+		Assert.Equal("Enter a minimum fee rate.", ErrorOfOffer(_offers.Open()));
 	}
 
 	[Fact]
 	public void OfferThatCanBePostedTellsItsCoinsItsAmountItsRatesAndItsPoints()
 	{
-		var state = _desk.SetTab(_desk.Open(), MakerTab.Offers) with { OfferError = "old" };
+		var state = WithRates(_offers.Open()) with { OfferError = "old" };
 
-		var (draft, checkedState) = _desk.ValidateOffer(state);
+		var (draft, checkedState) = _offers.ValidateOffer(state);
 
 		Assert.NotNull(draft);
 		Assert.Null(checkedState.OfferError);
 		Assert.Equal([Third, Largest, Fourth], draft.CoinIds.Order(System.StringComparer.Ordinal));
-		Assert.Equal(291_270_593, draft.Amount);
+		Assert.Equal(323_784_587, draft.Amount);
 		Assert.Equal((0.6m, 2.6m, 1.3m), (draft.FeeRate, draft.SellRate, draft.BuyRate));
 		Assert.Equal(3, draft.MatchedInputs);
 		Assert.Equal(8.44m, decimal.Round(draft.Points, 2));
 
+		// A part of what the coins hold can be offered.
+		(draft, _) = _offers.ValidateOffer(state with { OfferAmount = "2.5" });
+		Assert.Equal(250_000_000, draft!.Amount);
+
 		// A zero rate is a rate.
-		(draft, _) = _desk.ValidateOffer(state with { OfferSellRate = "0", OfferBuyRate = "0" });
+		(draft, _) = _offers.ValidateOffer(state with { OfferSellRate = "0", OfferBuyRate = "0" });
 		Assert.NotNull(draft);
 	}
 
 	[Fact]
 	public void BondIsCheckedBeforeItIsLocked()
 	{
-		var open = _desk.Open();
+		var open = _bond.Open();
 
 		Assert.Equal("Enter an amount to lock.", ErrorOfBond(open with { Selected = [], BondAmount = null }));
 		Assert.Equal("Enter an amount to lock.", ErrorOfBond(open with { BondAmount = "" }));
 		Assert.Equal("Enter an amount to lock.", ErrorOfBond(open with { BondAmount = "0" }));
 		Assert.Equal(
-			"Amount exceeds the selected coins: 9.00000000 BTC requested, 3.20141989 BTC selected.",
+			"Amount exceeds the selected coins: 9.00000000 BTC requested, 1.99759426 BTC selected.",
 			ErrorOfBond(open with { BondAmount = "9" }));
 		Assert.Equal("Enter a lock time in blocks.", ErrorOfBond(open with { BondBlocks = "" }));
 		Assert.Equal("Enter a lock time in blocks.", ErrorOfBond(open with { BondBlocks = "0" }));
@@ -486,33 +461,41 @@ public class MakerDeskTests
 	[Fact]
 	public void BondThatCanBeLockedTellsWhatTheConfirmationSays()
 	{
-		var (draft, state) = _desk.ValidateBond(_desk.Open());
+		// The form as it opens: the largest coin, all of it. One input and no rest: 11 + 57 + 43 virtual bytes.
+		var (draft, state) = _bond.ValidateBond(_bond.Open());
 
 		Assert.NotNull(draft);
 		Assert.Null(state.BondError);
-		Assert.Equal([SecondOfTheSameOrigin, Largest], draft.CoinIds.Order());
-		Assert.Equal(320_141_989, draft.SelectedTotal);
-		Assert.Equal(291_270_593, draft.Amount);
+		Assert.Equal([Largest], draft.CoinIds);
+		Assert.Equal(199_759_426, draft.SelectedTotal);
+		Assert.Equal(199_759_426, draft.Amount);
 		Assert.Equal(2016, draft.Blocks);
 		Assert.Equal(1m, draft.FeeRate);
 
-		Assert.Equal("Confirm Bond for 2.91270593 BTC", draft.Title);
+		Assert.Equal("Confirm Bond for 1.99759426 BTC", draft.Title);
 		Assert.Equal("Locked for 2,016 blocks (2 weeks)", draft.LockText);
+		Assert.Equal("Fee rate 1 sat/vByte (111 sats)", draft.FeeText);
 
-		// Two inputs, the bond and the rest: 11 + 2 × 57 + 2 × 43 virtual bytes.
-		Assert.Equal("Fee rate 1 sat/vByte (211 sats)", draft.FeeText);
-
-		// One input and no rest: 11 + 57 + 43 virtual bytes, at 2.5 sat/vB 277.5 sats.
-		(draft, _) = _desk.ValidateBond(_desk.Toggle(_desk.Open(), SecondOfTheSameOrigin) with { BondBlocks = "144", BondFeeRate = "2.5" });
+		// A part of two coins. Two inputs, the bond and the rest: 11 + 2 × 57 + 2 × 43 virtual bytes.
+		(draft, _) = _bond.ValidateBond(_bond.Toggle(_bond.Open(), SecondOfTheSameOrigin) with { BondAmount = "2.91270593" });
 
 		Assert.NotNull(draft);
-		Assert.Equal(199_759_426, draft.Amount);
+		Assert.Equal([SecondOfTheSameOrigin, Largest], draft.CoinIds.Order());
+		Assert.Equal(320_141_989, draft.SelectedTotal);
+		Assert.Equal(291_270_593, draft.Amount);
+		Assert.Equal("Confirm Bond for 2.91270593 BTC", draft.Title);
+		Assert.Equal("Fee rate 1 sat/vByte (211 sats)", draft.FeeText);
+
+		// At 2.5 sat/vB the one input without a rest costs 277.5 sats.
+		(draft, _) = _bond.ValidateBond(_bond.Open() with { BondBlocks = "144", BondFeeRate = "2.5" });
+
+		Assert.NotNull(draft);
 		Assert.Equal(277.5m, draft.Estimate.Fee);
 		Assert.Equal("Locked for 144 blocks (1 day)", draft.LockText);
 		Assert.Equal("Fee rate 2.5 sat/vByte (278 sats)", draft.FeeText);
 
 		// The wording of a lock of one block is the one of the design.
-		(draft, _) = _desk.ValidateBond(_desk.Open() with { BondBlocks = "1" });
+		(draft, _) = _bond.ValidateBond(_bond.Open() with { BondBlocks = "1" });
 		Assert.Equal("Locked for 1 block (0.2 hours)", draft!.LockText);
 	}
 
@@ -520,105 +503,92 @@ public class MakerDeskTests
 	[Fact]
 	public void NextCoinsArePickedAfterAnOffer()
 	{
-		var state = _desk.SetTab(_desk.Open(), MakerTab.Offers);
-		state = _desk.SetRateText(state, BookCriterion.FeeRate, "0.7") with { OfferError = "old" };
+		var state = _offers.Open() with { OfferFeeRate = "0.7", OfferSellRate = "2.6", OfferBuyRate = "1.3", OfferAmount = "1", OfferError = "old" };
 
-		var after = new MakerDesk(Book, Wallet, new HashSet<string> { Largest, Third, Fourth }, offered: 291_270_593);
+		var after = new MakerDesk(MakerForm.Offers, Wallet, new HashSet<string> { Largest, Third, Fourth });
 		state = after.AfterOfferPosted(state);
 
-		Assert.Equal(MakerTab.Offers, state.Tab);
 		Assert.Equal([SecondOfTheSameOrigin, Sixth, FifthOfTheFourthsOrigin], state.Selected.Order(System.StringComparer.Ordinal));
-		Assert.Equal("0.7", state.OfferFeeRate);
+		Assert.Equal(("0.7", "2.6", "1.3"), (state.OfferFeeRate, state.OfferSellRate, state.OfferBuyRate));
 		Assert.Null(state.OfferError);
-		Assert.Null(state.Strategy);
 
 		// 1.20382563 + 0.30929659 + 0.24766418
 		Assert.Equal("1.76078640", after.GetView(state).OfferAmount);
+
+		// An offer that is taken back gives its coins back to the list: what is picked stays picked.
+		Assert.Equal(state.Selected, _offers.AfterOfferCancelled(state with { OfferError = "old" }).Selected);
+		Assert.Null(_offers.AfterOfferCancelled(state with { OfferError = "old" }).OfferError);
 	}
 
+	/// <summary>
+	/// After a bond was locked nothing is picked, and the form would start from its defaults. While the bond stands
+	/// the list of a bond picks nothing by itself: no second bond is locked next to it.
+	/// </summary>
 	[Fact]
-	public void ScreenMovesOnToListOffersAfterABond()
+	public void NothingIsPickedForABondWhileABondStands()
 	{
-		MarketCoin[] wallet = [new("bond", "b", 291_270_593, 0m, IsBond: true), .. Wallet.Where(coin => coin.Id != Largest && coin.Id != SecondOfTheSameOrigin)];
-		var after = new MakerDesk(Book, wallet, new HashSet<string>(), 0);
-		var state = after.AfterBondLocked(_desk.Open() with { BondBlocks = "5000", BondFeeRate = "3", BondError = "old" });
+		MarketCoin[] wallet = [new("bond", "b", 199_759_426, 0m, IsBond: true), .. Wallet.Where(coin => coin.Id != Largest)];
+		var after = new MakerDesk(MakerForm.Bond, wallet, new HashSet<string>());
+		var state = after.AfterBondLocked(_bond.Open() with { BondBlocks = "5000", BondFeeRate = "3", BondError = "old" });
 
 		Assert.True(after.HasBond);
-		Assert.Equal(MakerTab.Offers, state.Tab);
+		Assert.Empty(state.Selected);
 		Assert.Equal(("2016", "1"), (state.BondBlocks, state.BondFeeRate));
 		Assert.Null(state.BondError);
-		Assert.Equal([Third, Fourth, Sixth], state.Selected.Order(System.StringComparer.Ordinal));
+		Assert.Null(state.BondAmount);
 
 		var view = after.GetView(state);
 
 		// The bond is on top of the list, and nothing picks it.
 		Assert.Equal("bond", view.Coins[0].Coin.Id);
 		Assert.False(view.Coins[0].CanToggle);
+		Assert.False(view.Coins[0].IsBarred);
 		Assert.Same(state, after.Toggle(state, "bond"));
+		Assert.Equal("", view.BondAmount);
 
-		// A bond that exists is the split: the bars do not move it.
-		Assert.False(view.IsAllocationEnabled);
-		Assert.Same(state, after.SetBondShare(state, 0.9));
-		Assert.Same(state, after.SetAllocationAmount(state, isBond: true, "1"));
+		Assert.Empty(after.Open().Selected);
+		Assert.Empty(after.SortBy(state, CoinSortKey.Points).Selected);
 
-		// With a bond the screen opens on List Offers.
-		Assert.Equal(MakerTab.Offers, after.Open().Tab);
+		// The list of offers has the bond on top as well, and offers the other coins as before.
+		var offers = new MakerDesk(MakerForm.Offers, wallet, new HashSet<string>());
+		var offer = offers.Open();
+
+		Assert.True(offers.HasBond);
+		Assert.Equal("bond", offers.GetView(offer).Coins[0].Coin.Id);
+		Assert.False(offers.GetView(offer).Coins[0].CanToggle);
+		Assert.Equal([SecondOfTheSameOrigin, Third, Fourth], offer.Selected.Order(System.StringComparer.Ordinal));
 	}
 
 	/// <summary>
-	/// The wallet changes under the screen. When a picked coin is gone, the strategy picks again. Without the marker in
-	/// the triangle, what is left stays picked and the amount follows it.
+	/// The wallet changes under the list. A picked coin that is gone is not picked any more: what is left stays
+	/// picked, and the amount follows it.
 	/// </summary>
 	[Fact]
 	public void SelectionFollowsTheCoinsOfTheWallet()
 	{
-		var state = _desk.SetTab(_desk.Open(), MakerTab.Offers);
+		var state = _offers.Open() with { OfferFeeRate = "0.7", OfferAmount = "2" };
 		MarketCoin[] without = [.. Wallet.Where(coin => coin.Id != Largest)];
-		var later = new MakerDesk(Book, without, new HashSet<string>(), 0);
+		var later = new MakerDesk(MakerForm.Offers, without, new HashSet<string>());
 
 		// Nothing that was picked is gone: nothing changes.
-		var same = new MakerDesk(Book, [.. Wallet, new MarketCoin("new", "t", 1_000, 0m)], new HashSet<string>(), 0);
+		var same = new MakerDesk(MakerForm.Offers, [.. Wallet, new MarketCoin("new", "t", 1_000, 0m)], new HashSet<string>());
 		Assert.Same(state, same.Rebase(state));
 
-		// With the marker: the three largest of different origins among what is left.
 		var rebased = later.Rebase(state);
-		Assert.Equal(TriangleWeights.Centre, rebased.Strategy);
-		Assert.Equal([SecondOfTheSameOrigin, Third, Fourth], rebased.Selected.Order(System.StringComparer.Ordinal));
 
-		// Half of the 3.82781760 BTC that are left.
-		Assert.Equal("1.91390880", later.GetView(rebased).OfferAmount);
-
-		// Without the marker.
-		var byHand = _desk.SetRateText(state, BookCriterion.FeeRate, "0.7") with { OfferAmount = "2" };
-		rebased = later.Rebase(byHand);
-
-		Assert.Null(rebased.Strategy);
 		Assert.Equal([Third, Fourth], rebased.Selected.Order(System.StringComparer.Ordinal));
 		Assert.Equal("1.24025161", later.GetView(rebased).OfferAmount);
 		Assert.Equal("0.7", rebased.OfferFeeRate);
 
 		// A coin that went into an offer meanwhile is not picked any more either.
-		var taken = new MakerDesk(Book, Wallet, new HashSet<string> { Third }, 0);
-		Assert.DoesNotContain(Third, taken.Rebase(byHand).Selected);
-	}
+		var taken = new MakerDesk(MakerForm.Offers, Wallet, new HashSet<string> { Third });
+		Assert.DoesNotContain(Third, taken.Rebase(state).Selected);
 
-	/// <summary>Without a book the triangle has no rates to give: it sets the split, and the rates are typed.</summary>
-	[Fact]
-	public void WithoutABookTheTriangleSetsTheSplitOnly()
-	{
-		var desk = new MakerDesk([], Wallet, new HashSet<string>(), 0);
-		var state = desk.SetTab(desk.Open(), MakerTab.Offers);
+		// The list of a bond: the coin that was picked is locked by now, in a bond that another list made.
+		MarketCoin[] bonded = [new("bond", "b", 199_759_426, 0m, IsBond: true), .. without];
+		var afterBond = new MakerDesk(MakerForm.Bond, bonded, new HashSet<string>());
 
-		Assert.Equal(("", "", ""), (state.OfferFeeRate, state.OfferSellRate, state.OfferBuyRate));
-		Assert.Equal(3, state.Selected.Count);
-		Assert.Equal("Enter a minimum fee rate.", desk.ValidateOffer(state).State.OfferError);
-
-		state = desk.SetRateText(desk.SetRateText(desk.SetRateText(state, BookCriterion.FeeRate, "1.5"), BookCriterion.SellRate, "300"), BookCriterion.BuyRate, "120");
-
-		// What was typed stays when the marker is moved.
-		state = desk.ApplyStrategy(state, new TriangleWeights(1, 0, 0));
-		Assert.Equal(("1.5", "300", "120"), (state.OfferFeeRate, state.OfferSellRate, state.OfferBuyRate));
-		Assert.NotNull(desk.ValidateOffer(state).Draft);
+		Assert.Empty(afterBond.Rebase(_bond.Open()).Selected);
 	}
 
 	[Theory]
@@ -638,7 +608,7 @@ public class MakerDeskTests
 
 	private string? ErrorOfOffer(MakerDeskState state)
 	{
-		var (draft, checkedState) = _desk.ValidateOffer(state);
+		var (draft, checkedState) = _offers.ValidateOffer(state);
 
 		Assert.Null(draft);
 		return checkedState.OfferError;
@@ -646,7 +616,7 @@ public class MakerDeskTests
 
 	private string? ErrorOfBond(MakerDeskState state)
 	{
-		var (draft, checkedState) = _desk.ValidateBond(state);
+		var (draft, checkedState) = _bond.ValidateBond(state);
 
 		Assert.Null(draft);
 		return checkedState.BondError;

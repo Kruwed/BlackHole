@@ -13,7 +13,7 @@ folder above replay them: `MarketRulesTests`, `DecomposerTests`, `TransactionPla
 | `planner/` | 70 whole plans of a taker's coinjoin, from no maker to the whole sample book of 250, and `INDEX.json` with a line for each. |
 | `search/` | 180 cases for the three searches that the planner is made of. |
 | `order-book/` | The ranking of the sample book, what the filters cut, and what the taker's strategy triangle sets. |
-| `maker/` | What the maker's strategy triangle sets, what a selection of coins is worth as an offer, and the figures of a fidelity bond. |
+| `maker/` | What a selection of coins is worth as an offer, and the figures of a fidelity bond. The cases of the maker's strategy triangle left with the triangle on 2026-12-02. |
 
 Amounts are satoshis in every field whose name ends in `Sats` and for every bare output value, and BTC with decimals
 in fields whose names end in `Btc`. Fee rates are in sat/vB and the rates of a point in sats per point. Whole numbers

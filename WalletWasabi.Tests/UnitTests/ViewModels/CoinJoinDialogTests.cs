@@ -215,18 +215,18 @@ public class CoinJoinDialogTests
 	}
 
 	/// <summary>
-	/// The main screen of Maker locks coins in a fidelity bond and posts offers. What there is not yet is the coinjoin
-	/// that takes an offer, so the box has nothing to play.
+	/// The main screen of Maker posts offers. What there is not yet is the coinjoin that takes an offer, so the box has
+	/// nothing to play. A fidelity bond is not locked there: that is done behind "Create a Bond" of the settings.
 	/// </summary>
 	[Fact]
-	public void MakerLocksAndOffersWithoutACoinjoinToStart()
+	public void MakerOffersWithoutACoinjoinToStart()
 	{
 		Assert.Null(CoinJoinBoxViewModel.GetProtocol(CoinJoinTab.Maker));
 
 		foreach (var isCoordinatorSet in new[] { true, false })
 		{
 			Assert.Equal(
-				("Not available yet", "Offers and bonds work all the same", "Maker coinjoins are not available yet."),
+				("Not available yet", "Offers work all the same", "Maker coinjoins are not available yet."),
 				CoinJoinBoxViewModel.DescribeUnavailable(CoinJoinTab.Maker, isCoordinatorSet));
 		}
 	}
@@ -254,24 +254,44 @@ public class CoinJoinDialogTests
 			new[] { CoinJoinTab.Payjoin, CoinJoinTab.WabiSabi, CoinJoinTab.ZeroLink, CoinJoinTab.Taker },
 			tab => Assert.Equal(Ticked, CoinJoinViewModel.DescribeCoins(tab)));
 
-		Assert.Equal("The coins of a bond or of an offer are ticked in the list on this tab.", CoinJoinViewModel.DescribeCoins(CoinJoinTab.Maker));
+		Assert.Equal("The coins of an offer are ticked in the list on this tab.", CoinJoinViewModel.DescribeCoins(CoinJoinTab.Maker));
 
 		Assert.All(
 			new[] { CoinJoinTab.Taker, CoinJoinTab.Maker },
 			tab => Assert.StartsWith("Sample data: the 250 Makers and the 16 coins", CoinJoinViewModel.DescribeCoins(tab, isSample: true)));
+
+		// No bond is made on these tabs any more, with the sample data or without.
+		Assert.EndsWith("Offers that you make with them stay on this screen.", CoinJoinViewModel.DescribeCoins(CoinJoinTab.Maker, isSample: true));
 
 		Assert.All(
 			new[] { CoinJoinTab.Payjoin, CoinJoinTab.WabiSabi, CoinJoinTab.ZeroLink },
 			tab => Assert.Equal(Ticked, CoinJoinViewModel.DescribeCoins(tab, isSample: true)));
 	}
 
-	/// <summary>The three columns of the market take more room than a form does: the dialog may grow for them.</summary>
+	/// <summary>The columns of the market take more room than a form does: the dialog may grow for them.</summary>
 	[Fact]
 	public void DialogMayGrowForTheMarket()
 	{
 		Assert.True(CoinJoinViewModel.MarketDialogMaxWidth > RoutableViewModel.DefaultDialogMaxWidth);
 		Assert.True(CoinJoinViewModel.MarketDialogMaxHeight > RoutableViewModel.DefaultDialogMaxHeight);
 		Assert.Equal((800d, 700d), (RoutableViewModel.DefaultDialogMaxWidth, RoutableViewModel.DefaultDialogMaxHeight));
+	}
+
+	/// <summary>
+	/// The taker's side has three columns: its strategy triangle with the filters, the order book, and the planned
+	/// transaction. The maker's side has two, the coins and the offers, since its triangle is gone: its dialog is
+	/// narrower by that column, which was up to 380 wide, and by the line beside it.
+	/// </summary>
+	[Fact]
+	public void DialogOfTheMakerIsNarrowerByTheColumnOfTheTriangle()
+	{
+		Assert.Equal(1680d, CoinJoinViewModel.GetDialogMaxWidth(CoinJoinTab.Taker));
+		Assert.Equal(1299d, CoinJoinViewModel.GetDialogMaxWidth(CoinJoinTab.Maker));
+		Assert.Equal(381d, CoinJoinViewModel.MarketDialogMaxWidth - CoinJoinViewModel.MakerDialogMaxWidth);
+
+		Assert.All(
+			new[] { CoinJoinTab.Payjoin, CoinJoinTab.WabiSabi, CoinJoinTab.ZeroLink },
+			tab => Assert.Equal(RoutableViewModel.DefaultDialogMaxWidth, CoinJoinViewModel.GetDialogMaxWidth(tab)));
 	}
 
 	[Theory]

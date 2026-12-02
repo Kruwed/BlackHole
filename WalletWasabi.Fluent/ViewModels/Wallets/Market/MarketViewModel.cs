@@ -17,9 +17,16 @@ namespace WalletWasabi.Fluent.ViewModels.Wallets.Market;
 /// the sample data of the design of the market, which is nothing real and leaves nothing behind.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The screens are the same ones for as long as the wallet is open: what was set on them is still there when the
 /// dialog is opened again. Each of the two kinds of data has screens of its own, so what was set with the sample data
 /// is not carried over to the wallet.
+/// </para>
+/// <para>
+/// The screen that locks coins of the wallet in a fidelity bond belongs to the market as well, as the bond stands
+/// behind the offers of the wallet and is ranked among the bonds of the book. It is not a part of the dialog: the
+/// page that "Create a Bond" of the settings opens shows it, and it works with the wallet only.
+/// </para>
 /// </remarks>
 [AppLifetime]
 public partial class MarketViewModel : ViewModelBase
@@ -28,7 +35,10 @@ public partial class MarketViewModel : ViewModelBase
 	public static readonly TimeSpan BookRefreshPeriod = TimeSpan.FromSeconds(60);
 
 	public const string SampleNotice =
-		"Sample data: the 250 Makers and the 16 coins on these two tabs are examples, not yours. Offers and bonds that you make with them stay on this screen.";
+		"Sample data: the 250 Makers and the 16 coins on these two tabs are examples, not yours. Offers that you make with them stay on this screen.";
+
+	/// <summary>What the dialog that asks for the password is called when a bond is about to be locked: the name of the box that leads to it.</summary>
+	public const string BondTitle = "Create a Bond";
 
 	private readonly IWalletModel _walletModel;
 	private readonly LiveMarketModel _live;
@@ -50,8 +60,9 @@ public partial class MarketViewModel : ViewModelBase
 	{
 		_walletModel = walletModel;
 		_live = new LiveMarketModel(uiContext, walletModel, wallet, coins);
-		_liveMaker = new MakerScreenViewModel(_live, ConfirmBondAsync, AuthorizeAsync);
+		_liveMaker = new MakerScreenViewModel(_live);
 		_liveTaker = new TakerScreenViewModel(_live);
+		Bond = new BondScreenViewModel(_live, ConfirmBondAsync, AuthorizeAsync);
 		_maker = _liveMaker;
 		_taker = _liveTaker;
 
@@ -59,6 +70,12 @@ public partial class MarketViewModel : ViewModelBase
 			.Skip(1)
 			.Subscribe(_ => SwitchData());
 	}
+
+	/// <summary>
+	/// The screen that locks coins of the wallet in a fidelity bond, and tells about the bond that the wallet has. It
+	/// works with the wallet, never with the sample data.
+	/// </summary>
+	public BondScreenViewModel Bond { get; }
 
 	/// <summary>
 	/// Makes the screens follow the market, and has the order book read, from now until <see cref="Deactivate"/>: while
@@ -75,25 +92,20 @@ public partial class MarketViewModel : ViewModelBase
 
 		if (!IsSample)
 		{
-			// The relays are asked at once and then every minute. Nothing is sent to them but the question.
-			Observable.Timer(TimeSpan.Zero, BookRefreshPeriod)
-				.Select(_ => Observable.FromAsync(async cancellationToken =>
-				{
-					try
-					{
-						await _live.RefreshBookAsync(cancellationToken);
-					}
-					catch (Exception ex) when (ex is not OperationCanceledException)
-					{
-						Logger.LogDebug(ex);
-					}
-				}))
-				.Concat()
-				.Subscribe()
-				.DisposeWith(disposables);
+			ReadBook(disposables);
 		}
 
 		_activation.Disposable = disposables;
+	}
+
+	/// <summary>
+	/// Makes the screen of the bond follow the wallet, and has the order book read, for as long as the page that shows
+	/// it is in sight: a bond is ranked among the bonds of the book.
+	/// </summary>
+	public void ActivateBond(CompositeDisposable disposables)
+	{
+		Bond.Activate(disposables);
+		ReadBook(disposables);
 	}
 
 	/// <summary>The screens do not show any more: nothing is followed, and the relays are not asked.</summary>
@@ -103,14 +115,24 @@ public partial class MarketViewModel : ViewModelBase
 		_activation.Disposable = null;
 	}
 
-	/// <summary>
-	/// Sets the maker's side to where coins of the wallet are locked in a fidelity bond: the wallet in place of the
-	/// sample data, and Lock Coins in place of List Offers. A wallet with a bond is told about its bond there.
-	/// </summary>
-	public void ShowLockCoins()
+	/// <summary>The relays are asked for the order book at once and then every minute. Nothing is sent to them but the question.</summary>
+	private void ReadBook(CompositeDisposable disposables)
 	{
-		IsSample = false;
-		_liveMaker.ShowLockCoins();
+		Observable.Timer(TimeSpan.Zero, BookRefreshPeriod)
+			.Select(_ => Observable.FromAsync(async cancellationToken =>
+			{
+				try
+				{
+					await _live.RefreshBookAsync(cancellationToken);
+				}
+				catch (Exception ex) when (ex is not OperationCanceledException)
+				{
+					Logger.LogDebug(ex);
+				}
+			}))
+			.Concat()
+			.Subscribe()
+			.DisposeWith(disposables);
 	}
 
 	private void SwitchData()
@@ -118,7 +140,7 @@ public partial class MarketViewModel : ViewModelBase
 		if (IsSample)
 		{
 			_sample ??= new SampleMarketModel();
-			_sampleMaker ??= new MakerScreenViewModel(_sample, ConfirmBondAsync, () => Task.FromResult(true));
+			_sampleMaker ??= new MakerScreenViewModel(_sample);
 			_sampleTaker ??= new TakerScreenViewModel(_sample);
 
 			Maker = _sampleMaker;
@@ -142,6 +164,6 @@ public partial class MarketViewModel : ViewModelBase
 	/// <summary>A wallet with a password asks for it once more before it signs, as it does before a payment.</summary>
 	private Task<bool> AuthorizeAsync() =>
 		_walletModel.Auth.HasPassword
-			? UiContext.Navigate().To().PasswordAuthDialog(_walletModel, "Lock Coins").GetResultAsync()
+			? UiContext.Navigate().To().PasswordAuthDialog(_walletModel, BondTitle).GetResultAsync()
 			: Task.FromResult(true);
 }

@@ -27,23 +27,15 @@ public enum CoinSortKey
 	Points
 }
 
-/// <summary>The tab of the maker's side that coins are picked for.</summary>
-public enum MakerTab
+/// <summary>What the coins of a maker's list are picked for. Each of the two has a list of its own.</summary>
+public enum MakerForm
 {
-	/// <summary>Lock Coins: the fidelity bond.</summary>
+	/// <summary>A fidelity bond. Its list and its form are on the page that "Create a Bond" of the settings opens.</summary>
 	Bond,
 
-	/// <summary>List Offers.</summary>
+	/// <summary>An offer. Its list and its form are the Maker tab of the Coinjoin dialog.</summary>
 	Offers
 }
-
-/// <summary>How the wallet is split between the fidelity bond and the liquidity, and the coins that are picked for a tab.</summary>
-/// <param name="BondShare">The share of the wallet that goes into the bond. A bond that exists fixes it.</param>
-/// <param name="BondTarget">What is still to be locked, in sats. A fraction of a sat is possible, as the share is a fraction.</param>
-/// <param name="OfferTarget">What is still to be offered, in sats.</param>
-/// <param name="CoinIds">The coins that are picked for the tab.</param>
-/// <param name="Amount">The amount that the tab starts with, in sats: its target, but not more than the picked coins hold. Null if that is nothing.</param>
-public sealed record CoinAllocation(double BondShare, double BondTarget, double OfferTarget, IReadOnlyList<string> CoinIds, long? Amount);
 
 /// <summary>What a selection of coins is worth as an offer.</summary>
 /// <param name="Points">
@@ -115,79 +107,12 @@ public static class MakerCoins
 	}
 
 	/// <summary>
-	/// Splits the wallet between the fidelity bond and the liquidity, and picks coins for a tab. For a bond: the first
-	/// private coin, and more only while the amount of the bond is not covered. For an offer: the first three coins of
-	/// different transactions, with or without anonymity points.
+	/// The coin that a fidelity bond starts with: the first private coin in the order of the list that is neither
+	/// locked nor in an offer. A bond takes private coins only.
 	/// </summary>
 	/// <param name="taken">The coins that posted offers hold.</param>
-	/// <param name="offered">The amount that posted offers are for together, in sats.</param>
-	/// <param name="bondShare">The share of the wallet that is to go into the bond.</param>
-	public static CoinAllocation Allocate(
-		IReadOnlyList<MarketCoin> coins,
-		IReadOnlySet<string> taken,
-		long offered,
-		double bondShare,
-		MakerTab tab,
-		CoinSortKey sortKey,
-		bool ascending)
-	{
-		var total = coins.Sum(coin => coin.Amount);
-		var bonded = coins.Where(coin => coin.IsBond).Sum(coin => coin.Amount);
-
-		// A bond that exists fixes the split until it is over.
-		if (bonded > 0 && total > 0)
-		{
-			bondShare = (double)bonded / total;
-		}
-
-		var bondTarget = Math.Max(0, bondShare * total - bonded);
-		var offerTarget = Math.Max(0, (1 - bondShare) * total - offered);
-
-		// A bond takes private coins only. An offer takes any coin.
-		var free = Sort(coins.Where(coin => !coin.IsBond && !taken.Contains(coin.Id) && (tab == MakerTab.Offers || coin.IsPrivate)), sortKey, ascending);
-		var ids = new List<string>();
-		long sum = 0;
-
-		if (tab == MakerTab.Bond)
-		{
-			foreach (var coin in free)
-			{
-				// A tenth of a sat is the margin of the comparison: the target is a fraction, the coins are not.
-				if (sum > 0 && sum >= bondTarget - 0.1)
-				{
-					break;
-				}
-
-				ids.Add(coin.Id);
-				sum += coin.Amount;
-			}
-		}
-		else
-		{
-			var origins = new HashSet<string>();
-
-			foreach (var coin in free)
-			{
-				if (ids.Count >= CountedCoins)
-				{
-					break;
-				}
-
-				if (!origins.Add(coin.Origin))
-				{
-					continue;
-				}
-
-				ids.Add(coin.Id);
-				sum += coin.Amount;
-			}
-		}
-
-		var target = tab == MakerTab.Bond ? bondTarget : offerTarget;
-		var amount = (long)BookRules.RoundHalfUp(Math.Min(target, sum));
-
-		return new CoinAllocation(bondShare, bondTarget, offerTarget, ids, amount > 0 ? amount : null);
-	}
+	public static IReadOnlyList<string> GetDefaultBondCoins(IEnumerable<MarketCoin> coins, IReadOnlySet<string> taken, CoinSortKey sortKey, bool ascending) =>
+		[.. Sort(coins.Where(coin => !coin.IsBond && !taken.Contains(coin.Id) && coin.IsPrivate), sortKey, ascending).Take(1).Select(coin => coin.Id)];
 
 	/// <summary>What the selected coins are worth as an offer.</summary>
 	public static OfferFigures GetOfferFigures(IReadOnlyList<MarketCoin> coins, IReadOnlySet<string> selected, CoinSortKey sortKey, bool ascending)

@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:WalletWasabi.Fluent.ViewModels.Settings"
+             xmlns:market="using:WalletWasabi.Fluent.Views.Wallets.Market"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
+             x:DataType="vm:CreateBondViewModel"
+             x:CompileBindings="True"
+             x:Class="WalletWasabi.Fluent.Views.Settings.CreateBondView">
+  <!-- The page behind "Create a Bond": the coins of the wallet, and the form that locks the picked ones in a fidelity
+       bond, or the bond while the wallet has one. -->
+  <ContentArea Title="{Binding Title}"
+               Caption="{Binding Caption}"
+               EnableCancel="{Binding EnableCancel}"
+               EnableBack="{Binding EnableBack}"
+               EnableNext="False"
+               IsBusy="{Binding IsBusy}"
+               ScrollViewer.VerticalScrollBarVisibility="Disabled"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+    <market:BondScreenView DataContext="{Binding Bond}" Margin="0 0 20 0" />
+  </ContentArea>
+</UserControl>

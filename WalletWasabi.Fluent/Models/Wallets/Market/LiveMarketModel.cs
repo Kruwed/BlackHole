@@ -28,7 +28,8 @@ namespace WalletWasabi.Fluent.Models.Wallets.Market;
 /// </summary>
 /// <remarks>
 /// What a taker brings to a transaction are the coins that are ticked on the Coins tab, like everything else that the
-/// Coinjoin dialog does with coins. The coins of an offer or of a bond are picked on the maker's side itself.
+/// Coinjoin dialog does with coins. The coins of an offer are picked in the list of the Maker tab, and the coins of a
+/// bond in the list of the page that "Create a Bond" of the settings opens.
 /// </remarks>
 public sealed class LiveMarketModel : IMarket
 {

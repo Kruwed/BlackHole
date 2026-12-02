@@ -428,8 +428,12 @@ public class TakerScreenTests
 		var screen = new TakerScreenViewModel(_market);
 		screen.Activate(disposables);
 
-		var maker = new MakerScreenViewModel(_market, _ => Task.FromResult(true), () => Task.FromResult(true));
-		maker.ShowOffersCommand.Execute(null);
+		// An offer of half of the sample wallet, at rates in the middle of the book.
+		var maker = new MakerScreenViewModel(_market);
+		maker.OfferAmount = "2.91270593";
+		maker.OfferFeeRate = "0.6";
+		maker.OfferSellRate = "2.6";
+		maker.OfferBuyRate = "1.3";
 		await maker.PostOfferAsync();
 
 		// The screen follows the market: the offer is in the book without being asked for.

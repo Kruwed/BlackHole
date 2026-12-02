@@ -46,8 +46,9 @@ namespace WalletWasabi.Fluent.ViewModels.Wallets;
 /// <item>ZeroLink: nothing but what the tab says about itself.</item>
 /// <item>Taker: the order book of the market for anonymity points, with its filters, and the transaction that the
 /// picked makers would make with the ticked coins.</item>
-/// <item>Maker: the coins of the wallet, of which some are locked in a fidelity bond and others are offered to takers.
-/// The coins of a bond or of an offer are picked on that tab itself.</item>
+/// <item>Maker: the coins of the wallet, and the offers that offer some of them to takers. The coins of an offer are
+/// picked on that tab itself. A fidelity bond is not locked here, but on the page that "Create a Bond" of the settings
+/// opens.</item>
 /// </list>
 /// The box of the coinjoins is at the bottom of the dialog, below every tab.
 /// </summary>
@@ -68,6 +69,12 @@ public partial class CoinJoinViewModel : RoutableViewModel
 	public const double MarketDialogMaxWidth = 1680;
 
 	public const double MarketDialogMaxHeight = 1300;
+
+	/// <summary>
+	/// How wide the dialog may get while it shows the maker's side, which has two columns where the taker's side has
+	/// three: narrower by the column of a strategy triangle and its divider.
+	/// </summary>
+	public const double MakerDialogMaxWidth = MarketDialogMaxWidth - 381;
 
 	private readonly Wallet _wallet;
 	private readonly IWalletModel _walletModel;
@@ -264,8 +271,8 @@ public partial class CoinJoinViewModel : RoutableViewModel
 	/// <summary>The market for anonymity points. Its two sides are the main screens of Taker and Maker.</summary>
 	public MarketViewModel Market { get; }
 
-	/// <summary>How wide the dialog may get. The three columns of the market take more than a form does.</summary>
-	public override double DialogMaxWidth => IsMarket(GetTab(SelectedTab)) ? MarketDialogMaxWidth : base.DialogMaxWidth;
+	/// <summary>How wide the dialog may get. The columns of the market take more than a form does.</summary>
+	public override double DialogMaxWidth => GetDialogMaxWidth(GetTab(SelectedTab));
 
 	/// <summary>How high the dialog may get.</summary>
 	public override double DialogMaxHeight => IsMarket(GetTab(SelectedTab)) ? MarketDialogMaxHeight : base.DialogMaxHeight;
@@ -331,6 +338,18 @@ public partial class CoinJoinViewModel : RoutableViewModel
 	public static bool IsMarket(CoinJoinTab tab) => tab is CoinJoinTab.Taker or CoinJoinTab.Maker;
 
 	/// <summary>
+	/// How wide the dialog may get for a tab: the three columns of the taker's side take the most, the two of the
+	/// maker's side less, and a form the least.
+	/// </summary>
+	public static double GetDialogMaxWidth(CoinJoinTab tab) =>
+		tab switch
+		{
+			CoinJoinTab.Taker => MarketDialogMaxWidth,
+			CoinJoinTab.Maker => MakerDialogMaxWidth,
+			_ => DefaultDialogMaxWidth
+		};
+
+	/// <summary>
 	/// What the dialog says under its title about the coins that the tab works with: the ones that are ticked on the
 	/// Coins tab, except for a maker, whose coins are picked on its own tab. While the two sides of the market show
 	/// the examples of their design, they say that in its place.
@@ -339,7 +358,7 @@ public partial class CoinJoinViewModel : RoutableViewModel
 		IsMarket(tab) && isSample
 			? MarketViewModel.SampleNotice
 			: tab == CoinJoinTab.Maker
-				? "The coins of a bond or of an offer are ticked in the list on this tab."
+				? "The coins of an offer are ticked in the list on this tab."
 				: "Everything here works with the coins that are ticked on the Coins tab.";
 
 	/// <summary>What the main screen of a tab says about itself, at its top.</summary>

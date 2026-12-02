@@ -4,17 +4,12 @@ using System.Text;
 
 namespace WalletWasabi.JoinMarket.OrderBook;
 
-/// <summary>What a maker has set on its side of the market: the tab, the picked coins, and what is typed into the two forms.</summary>
+/// <summary>
+/// What a maker has set on a list of its coins: the picked coins, and what is typed into the form that they are picked
+/// for. A list is for offers or for a fidelity bond, and uses the boxes of its form only.
+/// </summary>
 public sealed record MakerDeskState
 {
-	public MakerTab Tab { get; init; } = MakerTab.Bond;
-
-	/// <summary>The point of the strategy triangle that the offer and the split were set from. Null once one of them was changed by hand.</summary>
-	public TriangleWeights? Strategy { get; init; }
-
-	/// <summary>The share of the wallet that goes into the fidelity bond. A bond that exists fixes it.</summary>
-	public double BondShare { get; init; } = 0.5;
-
 	/// <summary>The coins that are picked.</summary>
 	public ImmutableHashSet<string> Selected { get; init; } = [];
 
@@ -25,7 +20,7 @@ public sealed record MakerDeskState
 	/// <summary>Whether the list names the coins by their addresses. Otherwise by the outputs that they are.</summary>
 	public bool ShowsAddresses { get; init; }
 
-	/// <summary>The amount of the offer as it was typed or set. Null while it follows the picked coins.</summary>
+	/// <summary>The amount of the offer as it was typed. Null while it follows the picked coins.</summary>
 	public string? OfferAmount { get; init; }
 
 	public string OfferFeeRate { get; init; } = "";
@@ -34,7 +29,7 @@ public sealed record MakerDeskState
 
 	public string OfferBuyRate { get; init; } = "";
 
-	/// <summary>The amount of the bond as it was typed or set. Null while it follows the picked coins.</summary>
+	/// <summary>The amount of the bond as it was typed. Null while it follows the picked coins.</summary>
 	public string? BondAmount { get; init; }
 
 	public string BondBlocks { get; init; } = MakerDesk.DefaultBondBlocks;
@@ -62,7 +57,7 @@ public enum CoinMark
 }
 
 /// <summary>A row of the maker's coin list.</summary>
-/// <param name="IsBarred">Whether the coin is greyed out and cannot be picked: on Lock Coins, a coin that is not private.</param>
+/// <param name="IsBarred">Whether the coin is greyed out and cannot be picked: in the list of a bond, a coin that is not private.</param>
 /// <param name="IsTaken">Whether a posted offer holds the coin. It cannot be picked again.</param>
 public sealed record MakerCoinRow(MarketCoin Coin, bool IsSelected, CoinMark Mark, bool IsBarred, bool IsTaken)
 {
@@ -70,20 +65,8 @@ public sealed record MakerCoinRow(MarketCoin Coin, bool IsSelected, CoinMark Mar
 	public bool CanToggle => !Coin.IsBond && !IsTaken && !IsBarred;
 }
 
-/// <summary>One of the bars under the maker's triangle: a share of the wallet, or the place of a rate in the book.</summary>
-/// <param name="Key">"liq", "bond", "minFee", "sell" or "buy".</param>
-/// <param name="Percent">Where the slider stands, from 0 to 100.</param>
-/// <param name="Caption">What the bar says on its left: "50% of 5.8254 BTC", "beats 51% of the book".</param>
-/// <param name="ValueText">What the bar says on its right: the amount, or the rate with its unit.</param>
-/// <param name="InputText">What stands in the box that takes a typed value.</param>
-public sealed record MakerBarRow(string Key, string Label, int Percent, string Caption, string ValueText, string InputText);
-
-/// <summary>What the maker's side of the market shows for a state.</summary>
+/// <summary>What a list of the maker's coins shows for a state, with what stands in the boxes of its form.</summary>
 /// <param name="Coins">The coins in the order of the list: the bonds on top, then by the column that the list is sorted by.</param>
-/// <param name="AllocationRows">The split of the wallet: Liquidity and Bond.</param>
-/// <param name="RateRows">The rates of the offer: Fee rate, Sell rate, Buy rate.</param>
-/// <param name="IsAllocationEnabled">Whether the split can be moved: on Lock Coins, while no bond exists.</param>
-/// <param name="AreRatesEnabled">Whether the rates can be moved: on List Offers.</param>
 /// <param name="OfferAmount">What stands in the amount box of the offer.</param>
 /// <param name="BondAmount">What stands in the amount box of the bond.</param>
 /// <param name="OfferPoints">The points of the offer as its button tells them: "Offer 4.3 AP".</param>
@@ -94,10 +77,6 @@ public sealed record MakerBarRow(string Key, string Label, int Percent, string C
 /// </param>
 public sealed record MakerDeskView(
 	IReadOnlyList<MakerCoinRow> Coins,
-	IReadOnlyList<MakerBarRow> AllocationRows,
-	IReadOnlyList<MakerBarRow> RateRows,
-	bool IsAllocationEnabled,
-	bool AreRatesEnabled,
 	string OfferAmount,
 	string BondAmount,
 	string OfferPoints,
@@ -137,9 +116,13 @@ public sealed record BondDraft(ImmutableArray<string> CoinIds, long SelectedTota
 }
 
 /// <summary>
-/// The maker's side of the market over one order book and one set of coins: what the strategy triangle, a bar, a tab
-/// or a tick of a coin makes of the state, what a state shows, and whether its forms can be sent.
+/// A list of a maker's coins with the form that the coins are picked for, over one set of coins: what a tick of a
+/// coin or a click on a head of the list makes of the state, what a state shows, and whether its form can be sent.
 /// </summary>
+/// <remarks>
+/// There are two such lists. The one for offers is the Maker tab of the Coinjoin dialog, and the one for a fidelity
+/// bond is the page that "Create a Bond" of the settings opens. Each has a state of its own.
+/// </remarks>
 public sealed class MakerDesk
 {
 	public const string DefaultBondBlocks = "2016";
@@ -157,149 +140,30 @@ public sealed class MakerDesk
 	/// <summary>The sell rate that an offer without anonymity points lists: it has none to sell.</summary>
 	public const string NoPointsSellRate = "0";
 
-	/// <param name="book">The offers of the other makers: the rates of an offer are placed among theirs.</param>
+	/// <param name="form">What the coins of the list are picked for.</param>
 	/// <param name="coins">The coins of the wallet, the ones that are locked in a bond included.</param>
 	/// <param name="taken">The coins that posted offers hold.</param>
-	/// <param name="offered">The amount that posted offers are for together, in sats.</param>
-	public MakerDesk(IReadOnlyList<BookMaker> book, IReadOnlyList<MarketCoin> coins, IReadOnlySet<string> taken, long offered)
+	public MakerDesk(MakerForm form, IReadOnlyList<MarketCoin> coins, IReadOnlySet<string> taken)
 	{
-		Book = book;
+		Form = form;
 		Coins = coins;
 		Taken = taken;
-		Offered = offered;
 	}
 
-	public IReadOnlyList<BookMaker> Book { get; }
+	public MakerForm Form { get; }
 
 	public IReadOnlyList<MarketCoin> Coins { get; }
 
 	public IReadOnlySet<string> Taken { get; }
 
-	public long Offered { get; }
-
-	/// <summary>Whether coins of the wallet are locked in a bond. A bond fixes the split of the wallet, and no second one is locked next to it.</summary>
+	/// <summary>Whether coins of the wallet are locked in a bond. No second bond is locked next to it.</summary>
 	public bool HasBond => Coins.Any(coin => coin.IsBond);
 
-	/// <summary>What the coins of the wallet hold together, in sats.</summary>
-	public long Total => Coins.Sum(coin => coin.Amount);
-
 	/// <summary>
-	/// The state that the screen opens with: on Lock Coins until a bond exists, on List Offers afterwards, at the middle
-	/// of the strategy triangle.
+	/// The state that the list opens with: the coins that its form starts with are picked, and the amount of the form
+	/// follows them.
 	/// </summary>
-	public MakerDeskState Open() =>
-		ApplyStrategy(
-			new MakerDeskState
-			{
-				Tab = HasBond ? MakerTab.Offers : MakerTab.Bond,
-				Selected = [.. MakerCoins.GetDefaultOfferCoins(Coins, Taken, CoinSortKey.Amount, ascending: false)]
-			},
-			TriangleWeights.Centre);
-
-	/// <summary>
-	/// Sets the offer and the split of the wallet from a point of the strategy triangle, and picks the coins for the
-	/// tab that is open. Without a book there is nothing to place the rates by: they stay as they are.
-	/// </summary>
-	public MakerDeskState ApplyStrategy(MakerDeskState state, TriangleWeights weights)
-	{
-		var terms = MakerStrategy.GetTerms(Book, weights);
-
-		if (Book.Count > 0)
-		{
-			state = state with
-			{
-				OfferFeeRate = MarketFormat.FeeRate(terms.FeeRate),
-				OfferSellRate = MarketFormat.Rate(terms.SellRate),
-				OfferBuyRate = MarketFormat.Rate(terms.BuyRate)
-			};
-		}
-
-		return ApplyAllocation(state with { Strategy = weights }, terms.BondShare);
-	}
-
-	/// <summary>
-	/// Splits the wallet between the bond and the liquidity by the given share, picks the coins for the tab that is
-	/// open, and fills the amount of that tab.
-	/// </summary>
-	public MakerDeskState ApplyAllocation(MakerDeskState state, double bondShare)
-	{
-		var allocation = MakerCoins.Allocate(Coins, Taken, Offered, bondShare, state.Tab, state.SortKey, state.SortAscending);
-		var amount = allocation.Amount is { } sats ? MarketFormat.Btc(sats) : null;
-
-		return state with
-		{
-			BondShare = allocation.BondShare,
-			Selected = [.. allocation.CoinIds],
-			OfferAmount = state.Tab == MakerTab.Offers ? amount : null,
-			BondAmount = state.Tab == MakerTab.Bond ? amount : null,
-			OfferError = null,
-			BondError = null
-		};
-	}
-
-	/// <summary>Moves the split of the wallet by hand: the bond gets the given share. An existing bond does not let the split move.</summary>
-	public MakerDeskState SetBondShare(MakerDeskState state, double bondShare) =>
-		HasBond
-			? state
-			: ApplyAllocation(state with { Strategy = null }, Math.Clamp(bondShare, 0, 1));
-
-	/// <summary>Sets the split by a typed amount, in BTC, of the bond or of the liquidity.</summary>
-	public MakerDeskState SetAllocationAmount(MakerDeskState state, bool isBond, string text)
-	{
-		if (HasBond || Total <= 0 || MarketFormat.ParseNumber(text) is not { } btc)
-		{
-			return state;
-		}
-
-		var share = Math.Clamp((double)(btc * 100_000_000m) / Total, 0, 1);
-
-		return SetBondShare(state, isBond ? share : 1 - share);
-	}
-
-	/// <summary>Sets one rate of the offer by hand. The marker of the strategy triangle lets go.</summary>
-	/// <param name="rate">The fee rate, the sell rate or the buy rate.</param>
-	public MakerDeskState SetRate(MakerDeskState state, BookCriterion rate, decimal value)
-	{
-		value = Math.Max(0, value);
-		state = state with { Strategy = null, OfferError = null };
-
-		return rate switch
-		{
-			BookCriterion.FeeRate => state with { OfferFeeRate = MarketFormat.FeeRate(value) },
-			BookCriterion.SellRate => state with { OfferSellRate = MarketFormat.Rate(value) },
-			BookCriterion.BuyRate => state with { OfferBuyRate = MarketFormat.Rate(value) },
-			_ => state
-		};
-	}
-
-	/// <summary>Sets one rate of the offer to where it beats the given share of the book.</summary>
-	/// <param name="percent">The share of the makers that the rate is to beat, in percent.</param>
-	public MakerDeskState SetRatePosition(MakerDeskState state, BookCriterion rate, double percent) =>
-		SetRate(state, rate, MakerStrategy.GetRateAt(Book, rate, Math.Clamp(percent, 0, 100) / 100));
-
-	/// <summary>Sets one rate of the offer to a typed value. What is no number changes nothing.</summary>
-	public MakerDeskState SetRateText(MakerDeskState state, BookCriterion rate, string text) =>
-		MarketFormat.ParseNumber(text) is { } value ? SetRate(state, rate, value) : state;
-
-	/// <summary>
-	/// Opens a tab. Each tab brings its own pick of coins: Lock Coins the first private coin, List Offers its three.
-	/// With a strategy, the coins and the amount are those of the strategy for the tab.
-	/// </summary>
-	public MakerDeskState SetTab(MakerDeskState state, MakerTab tab)
-	{
-		if (tab == state.Tab)
-		{
-			return state;
-		}
-
-		ImmutableHashSet<string> selected = tab == MakerTab.Bond
-			? [.. MakerCoins.Sort(Coins.Where(coin => !coin.IsBond && !Taken.Contains(coin.Id) && coin.IsPrivate), state.SortKey, state.SortAscending).Take(1).Select(coin => coin.Id)]
-			: [.. MakerCoins.GetDefaultOfferCoins(Coins, Taken, state.SortKey, state.SortAscending)];
-
-		state = state with { Tab = tab, Selected = selected, BondAmount = null, OfferAmount = null, BondError = null, OfferError = null };
-
-		return state.Strategy is { } weights ? ApplyStrategy(state, weights) : state;
-	}
+	public MakerDeskState Open() => new() { Selected = PickDefault(CoinSortKey.Amount, ascending: false) };
 
 	/// <summary>
 	/// Sorts the list by a column: the largest or the most points first, and the other way round the next time. The
@@ -307,15 +171,24 @@ public sealed class MakerDesk
 	/// </summary>
 	public MakerDeskState SortBy(MakerDeskState state, CoinSortKey key)
 	{
-		state = state with { SortKey = key, SortAscending = state.SortKey == key && !state.SortAscending };
+		var ascending = state.SortKey == key && !state.SortAscending;
 
-		return state.Strategy is { } weights ? ApplyStrategy(state, weights) : ApplyAllocation(state, state.BondShare);
+		return state with
+		{
+			SortKey = key,
+			SortAscending = ascending,
+			Selected = PickDefault(key, ascending),
+			OfferAmount = null,
+			BondAmount = null,
+			OfferError = null,
+			BondError = null
+		};
 	}
 
 	/// <summary>Picks a coin, or lets it go. The amount follows the picked coins again.</summary>
 	public MakerDeskState Toggle(MakerDeskState state, string coinId)
 	{
-		if (Coins.FirstOrDefault(coin => coin.Id == coinId) is not { } coin || !CanPick(state, coin))
+		if (Coins.FirstOrDefault(coin => coin.Id == coinId) is not { } coin || !CanPick(coin))
 		{
 			return state;
 		}
@@ -334,7 +207,7 @@ public sealed class MakerDesk
 	/// <summary>Picks every coin that can be picked, or none if all of them are picked already.</summary>
 	public MakerDeskState ToggleAll(MakerDeskState state)
 	{
-		var free = Coins.Where(coin => CanPick(state, coin)).Select(coin => coin.Id).ToArray();
+		var free = Coins.Where(CanPick).Select(coin => coin.Id).ToArray();
 
 		return state with
 		{
@@ -348,61 +221,40 @@ public sealed class MakerDesk
 	public MakerDeskState ToggleAddresses(MakerDeskState state) => state with { ShowsAddresses = !state.ShowsAddresses };
 
 	/// <summary>
-	/// Carries a state over to this desk from the desk of other coins or of another book. Coins that are gone, locked
-	/// or in an offer by now are not picked any more. When that takes a coin out of what was picked, the strategy picks
-	/// again if the marker is in the triangle; without the marker the rest stays picked, and the amount follows it.
+	/// Carries a state over to this desk from the desk of other coins. Coins that are gone, locked or in an offer by
+	/// now are not picked any more: the rest stays picked, and the amount follows it.
 	/// </summary>
 	public MakerDeskState Rebase(MakerDeskState state)
 	{
-		ImmutableHashSet<string> kept = [.. Coins.Where(coin => state.Selected.Contains(coin.Id) && CanPick(state, coin)).Select(coin => coin.Id)];
+		ImmutableHashSet<string> kept = [.. Coins.Where(coin => state.Selected.Contains(coin.Id) && CanPick(coin)).Select(coin => coin.Id)];
 
-		if (kept.Count == state.Selected.Count)
-		{
-			return state;
-		}
-
-		state = state with { Selected = kept, OfferAmount = null, BondAmount = null };
-
-		return state.Strategy is { } weights ? ApplyStrategy(state, weights) : state;
+		return kept.Count == state.Selected.Count
+			? state
+			: state with { Selected = kept, OfferAmount = null, BondAmount = null };
 	}
 
 	/// <summary>After an offer was posted: the next three coins are picked, and the rates stay for the next offer.</summary>
-	public MakerDeskState AfterOfferPosted(MakerDeskState state)
-	{
-		state = state with
+	public MakerDeskState AfterOfferPosted(MakerDeskState state) =>
+		state with
 		{
-			Selected = [.. MakerCoins.GetDefaultOfferCoins(Coins, Taken, state.SortKey, state.SortAscending)],
+			Selected = PickDefault(state.SortKey, state.SortAscending),
 			OfferAmount = null,
-			OfferError = null,
-			BondAmount = null
+			OfferError = null
 		};
 
-		return state.Strategy is not null ? ApplyAllocation(state, state.BondShare) : state;
-	}
-
 	/// <summary>After an offer was taken back: its coins can be picked again.</summary>
-	public MakerDeskState AfterOfferCancelled(MakerDeskState state)
-	{
-		state = state with { OfferError = null };
+	public MakerDeskState AfterOfferCancelled(MakerDeskState state) => Rebase(state with { OfferError = null });
 
-		return state.Strategy is { } weights ? ApplyStrategy(state, weights) : Rebase(state);
-	}
-
-	/// <summary>After a bond was locked: the screen moves on to List Offers, with the coins that the strategy picks there.</summary>
-	public MakerDeskState AfterBondLocked(MakerDeskState state)
-	{
-		state = state with
+	/// <summary>After a bond was locked: nothing is picked, and the form would start from its defaults.</summary>
+	public MakerDeskState AfterBondLocked(MakerDeskState state) =>
+		state with
 		{
-			Tab = MakerTab.Offers,
 			Selected = [],
 			BondAmount = null,
 			BondBlocks = DefaultBondBlocks,
 			BondFeeRate = DefaultBondFeeRate,
 			BondError = null
 		};
-
-		return state.Strategy is { } weights ? ApplyStrategy(state, weights) : ApplyAllocation(state, state.BondShare);
-	}
 
 	/// <summary>What the picked coins are worth as an offer.</summary>
 	public OfferFigures GetOfferFigures(MakerDeskState state) =>
@@ -427,21 +279,17 @@ public sealed class MakerDesk
 				return new MakerCoinRow(
 					coin,
 					isSelected,
-					GetMark(state, figures, coin, isSelected),
-					IsBarred: state.Tab == MakerTab.Bond && !coin.IsBond && !coin.IsPrivate,
+					GetMark(figures, coin, isSelected),
+					IsBarred: Form == MakerForm.Bond && !coin.IsBond && !coin.IsPrivate,
 					IsTaken: Taken.Contains(coin.Id));
 			})
 			.ToArray();
 
-		var free = Coins.Where(coin => CanPick(state, coin)).Select(coin => coin.Id).ToArray();
+		var free = Coins.Where(CanPick).Select(coin => coin.Id).ToArray();
 		var isSellRateFixed = IsSellRateFixed(state, figures);
 
 		return new MakerDeskView(
 			rows,
-			GetAllocationRows(state),
-			GetRateRows(state, isSellRateFixed),
-			IsAllocationEnabled: state.Tab == MakerTab.Bond && !HasBond,
-			AreRatesEnabled: state.Tab == MakerTab.Offers,
 			state.OfferAmount ?? (selected.Length > 0 && figures.Amount > 0 ? MarketFormat.Btc(figures.Amount) : ""),
 			state.BondAmount ?? (selected.Length > 0 ? MarketFormat.Btc(selected.Sum(coin => coin.Amount)) : ""),
 			figures.PointsText,
@@ -593,9 +441,21 @@ public sealed class MakerDesk
 		return cleaned.ToString();
 	}
 
-	/// <summary>Whether a coin can be picked on the tab that is open: not a bond, not in an offer, and on Lock Coins a private one.</summary>
-	private bool CanPick(MakerDeskState state, MarketCoin coin) =>
-		!coin.IsBond && !Taken.Contains(coin.Id) && !(state.Tab == MakerTab.Bond && !coin.IsPrivate);
+	/// <summary>
+	/// The coins that the form starts with, in the given order of the list. An offer starts with three coins of
+	/// different transactions. A bond starts with the first private coin, and with none while a bond stands: no
+	/// second one is locked next to it.
+	/// </summary>
+	private ImmutableHashSet<string> PickDefault(CoinSortKey sortKey, bool ascending) =>
+		Form == MakerForm.Offers
+			? [.. MakerCoins.GetDefaultOfferCoins(Coins, Taken, sortKey, ascending)]
+			: HasBond
+				? []
+				: [.. MakerCoins.GetDefaultBondCoins(Coins, Taken, sortKey, ascending)];
+
+	/// <summary>Whether a coin can be picked for the form of the list: not a bond, not in an offer, and for a bond a private one.</summary>
+	private bool CanPick(MarketCoin coin) =>
+		!coin.IsBond && !Taken.Contains(coin.Id) && !(Form == MakerForm.Bond && !coin.IsPrivate);
 
 	private static SelectAllState GetSelectAllState(MakerDeskState state, IReadOnlyCollection<string> free) =>
 		state.Selected.Count == 0
@@ -605,7 +465,7 @@ public sealed class MakerDesk
 				: SelectAllState.Some;
 
 	/// <summary>The mark of a row. A row takes the first one that applies.</summary>
-	private static CoinMark GetMark(MakerDeskState state, OfferFigures figures, MarketCoin coin, bool isSelected)
+	private CoinMark GetMark(OfferFigures figures, MarketCoin coin, bool isSelected)
 	{
 		if (!isSelected)
 		{
@@ -617,7 +477,7 @@ public sealed class MakerDesk
 			return CoinMark.NoPoints;
 		}
 
-		if (state.Tab != MakerTab.Offers)
+		if (Form != MakerForm.Offers)
 		{
 			return CoinMark.None;
 		}
@@ -627,53 +487,10 @@ public sealed class MakerDesk
 			: figures.Extra.Contains(coin.Id) ? CoinMark.Extra : CoinMark.None;
 	}
 
-	private MakerBarRow[] GetAllocationRows(MakerDeskState state)
-	{
-		var total = Total / 100_000_000m;
-
-		MakerBarRow Row(string key, string label, double share)
-		{
-			var percent = (int)BookRules.RoundHalfUp(share * 100);
-			var amount = ((decimal)share * total).ToString("0.0000", CultureInfo.InvariantCulture);
-
-			return new MakerBarRow(
-				key,
-				label,
-				percent,
-				string.Create(CultureInfo.InvariantCulture, $"{percent}% of {total:0.0000} BTC"),
-				$"{amount} BTC",
-				amount);
-		}
-
-		return [Row("liq", "Liquidity", 1 - state.BondShare), Row("bond", "Bond", state.BondShare)];
-	}
-
 	/// <summary>
 	/// Whether the offer that the state would make has no anonymity points: coins are picked for an offer, and none of
 	/// the ones that count has a point. Such an offer lists a sell rate of 0.
 	/// </summary>
-	private static bool IsSellRateFixed(MakerDeskState state, OfferFigures figures) =>
-		state.Tab == MakerTab.Offers && state.Selected.Count > 0 && !figures.HasPoints;
-
-	private MakerBarRow[] GetRateRows(MakerDeskState state, bool isSellRateFixed)
-	{
-		MakerBarRow Row(string key, string label, BookCriterion rate, string text, string unit, Func<decimal, string> format)
-		{
-			if (MarketFormat.ParseNumber(text) is not { } value)
-			{
-				return new MakerBarRow(key, label, 0, "", MarketFormat.None, "");
-			}
-
-			var percent = MakerStrategy.GetBeatenPercent(Book, rate, value);
-
-			return new MakerBarRow(key, label, percent, $"beats {percent}% of the book", $"{format(value)} {unit}", format(value));
-		}
-
-		return
-		[
-			Row("minFee", "Fee rate", BookCriterion.FeeRate, state.OfferFeeRate, "sat/vB", MarketFormat.FeeRate),
-			Row("sell", "Sell rate", BookCriterion.SellRate, isSellRateFixed ? NoPointsSellRate : state.OfferSellRate, "sats / AP", MarketFormat.Rate),
-			Row("buy", "Buy rate", BookCriterion.BuyRate, state.OfferBuyRate, "sats / AP", MarketFormat.Rate)
-		];
-	}
+	private bool IsSellRateFixed(MakerDeskState state, OfferFigures figures) =>
+		Form == MakerForm.Offers && state.Selected.Count > 0 && !figures.HasPoints;
 }

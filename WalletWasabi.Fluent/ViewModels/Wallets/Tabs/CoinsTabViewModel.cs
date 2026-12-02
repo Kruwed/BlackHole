@@ -12,8 +12,8 @@ namespace WalletWasabi.Fluent.ViewModels.Wallets.Tabs;
 /// <summary>
 /// The tab of the coins. It lists the coins of the wallet, and the user ticks the ones that something is to be done
 /// with. What is done with them starts in the dialog that the Coinjoin button opens: a payment spends them, a coinjoin
-/// gets them, a fidelity bond locks them and an offer offers them to the takers of coinjoins. Receiving starts in
-/// that dialog too.
+/// gets them, and a taker brings them to the makers that it picks. Receiving starts in that dialog too. The coins of
+/// an offer and of a fidelity bond are not the ticked ones: each of the two has a list of its own.
 /// </summary>
 /// <remarks>
 /// The ticks belong to the list and to nothing else. They are not kept anywhere, and whatever takes coins takes the
@@ -56,8 +56,8 @@ public partial class CoinsTabViewModel : WalletTabViewModel
 
 	/// <summary>
 	/// The coins of the wallet. The ones that are ticked are the ones that a payment may spend, that a coinjoin round
-	/// gets, that a bond locks and that an offer offers. No coin is ticked before the user ticks it: a coin that
-	/// arrives, also out of a coinjoin, is not.
+	/// gets and that a taker brings. No coin is ticked before the user ticks it: a coin that arrives, also out of a
+	/// coinjoin, is not.
 	/// </summary>
 	public CoinListViewModel CoinList { get; }
 
@@ -72,20 +72,6 @@ public partial class CoinsTabViewModel : WalletTabViewModel
 
 	/// <summary>Ticks every coin, or none if some are ticked.</summary>
 	public ICommand ToggleSelectionCommand { get; }
-
-	/// <summary>
-	/// Opens the dialog where a fidelity bond is created: on its Maker tab, with the coins of the wallet and with Lock
-	/// Coins showing. The settings lead here.
-	/// </summary>
-	public void ShowLockCoins()
-	{
-		CoinJoin.SelectedTab = CoinJoinViewModel.GetTabIndex(CoinJoinTab.Maker);
-
-		OpenCoinJoin();
-
-		// The maker's side takes the coins as they are now when it shows, so it is set after that.
-		CoinJoin.Market.ShowLockCoins();
-	}
 
 	private void OpenCoinJoin()
 	{

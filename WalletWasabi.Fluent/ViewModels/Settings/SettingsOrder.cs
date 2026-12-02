@@ -12,17 +12,7 @@ public enum WalletTile
 	Create,
 	Configure,
 
-	/// <summary>Leads to where coins of the wallet are locked in a fidelity bond.</summary>
-	CreateBond
-}
-
-/// <summary>How the settings were left.</summary>
-public enum SettingsExit
-{
-	/// <summary>They were put away.</summary>
-	Closed,
-
-	/// <summary>The user asked for a fidelity bond. The settings made way for the place where coins are locked.</summary>
+	/// <summary>Opens the page on which coins of the wallet are locked in a fidelity bond.</summary>
 	CreateBond
 }
 
