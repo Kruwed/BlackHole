@@ -66,6 +66,13 @@
                                   Data="{TemplateBinding Icon}"
                                   Width="{TemplateBinding IconSize}"
                                   Height="{TemplateBinding IconSize}" />
+                        <!-- A box with a picture shows it where the others have their icon, and as large. -->
+                        <Image x:Name="PART_Picture"
+                               Source="{TemplateBinding Picture}"
+                               Width="{TemplateBinding IconSize}"
+                               Height="{TemplateBinding IconSize}"
+                               IsVisible="{TemplateBinding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
+                               RenderOptions.BitmapInterpolationMode="HighQuality" />
                       </Panel>
                       <TextBlock Grid.Row="1" x:Name="PART_Text"
                                  Text="{TemplateBinding Text}"
@@ -82,6 +89,9 @@
             </Setter>
           </Style>
           <Style Selector="TileButton /template/ PathIcon#PART_Icon">
+            <Setter Property="Margin" Value="0 6 0 0" />
+          </Style>
+          <Style Selector="TileButton /template/ Image#PART_Picture">
             <Setter Property="Margin" Value="0 6 0 0" />
           </Style>
           <!-- Room for two lines, so that the icons of all the boxes stand at one height. -->
@@ -130,9 +140,11 @@
           </Panel>
         </TileButton>
         <!-- A placeholder: it does nothing yet, so it cannot be used. The same goes for the ones of the node and of the coordinator. -->
+        <!-- Three boxes of the lower row show the logo of what they run: the onion of the Tor Project, the ostrich
+             of Nostr and the mark of WabiSabi. They are pictures in their own colours, not icons. -->
         <TileButton Grid.Row="2" Grid.Column="0" Text="Run a Tor Relay"
                     Classes="bottomtext"
-                    Icon="{StaticResource tile_run_tor_relay}"
+                    Picture="/Assets/Tiles/Tor.png"
                     IsEnabled="False" />
 
         <!-- Node -->
@@ -170,7 +182,7 @@
              while the relay is on and works, an X while it is on and does not. -->
         <TileButton Grid.Row="2" Grid.Column="2" Text="Run a Nostr Relay"
                     Classes="bottomtext"
-                    Icon="{StaticResource tile_run_nostr_relay}"
+                    Picture="/Assets/Tiles/Nostr.png"
                     Command="{Binding RunNostrRelayCommand}">
           <Panel>
             <PathIcon Classes="mark working" IsVisible="{Binding IsNostrRelayWorking}" />
@@ -193,7 +205,7 @@
         </TileButton>
         <TileButton Grid.Row="2" Grid.Column="3" Text="Run a Coinjoin Coordinator"
                     Classes="bottomtext"
-                    Icon="{StaticResource tile_run_coordinator}"
+                    Picture="/Assets/Tiles/WabiSabi.jpg"
                     IsEnabled="False" />
 
         <!-- Wallet. There is one wallet at most, so it is either created or recovered. Once it is there, the upper

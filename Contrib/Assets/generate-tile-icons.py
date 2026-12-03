@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Draws the icons of the tiles of the settings: Tor, Node, Nostr and Coordinator, each with a tile that connects
-and a tile that runs one's own. The tiles of the Wallet column have icons that were there before.
+"""Draws the icons of the tiles of the settings that the application draws itself: the four tiles that connect, to
+Tor, to a node, to Nostr and to a coordinator, and the tile that runs a node.
 
   tile_connect_tor           an onion: the bulb, a layer inside it, and its heart
-  tile_run_tor_relay         three hops of a circuit, of which the one in the middle is this relay
   tile_connect_node          a coin with the sign of Bitcoin
-  tile_run_node              a server: two units, each with a light and a slot
   tile_connect_nostr         a note in a speech bubble
-  tile_run_nostr_relay       a mast that sends to both sides
   tile_connect_coordinator   two coins that are joined
-  tile_run_coordinator       a hub, and around it those that take part
+  tile_run_node              blocks on a chain: three blocks, each joined to the next
+
+The other tiles that run something show a picture, the logo of what they run (WalletWasabi.Fluent/Assets/Tiles), and
+the tiles of the Wallet column have icons that were there before.
 
 Every icon is drawn with lines of one width in a box of 24 by 24, like the other icons of the application, and
 reaches about 20 units in its longer direction: a tile stretches the bounds of an icon to its size, so that is what
@@ -122,17 +122,6 @@ def tor():
     return teardrop(12, 13.25, 8, 2.75) + teardrop(12, 13.75, 4.25, 7.25) + line(12, 12.25, 12, 15.25)
 
 
-def tor_relay():
-    first, middle, last = (4.75, 18.75), (12, 12), (19.25, 5.25)
-    length = math.hypot(last[0] - first[0], last[1] - first[1])
-    dx, dy = (last[0] - first[0]) / length * 2.25, (last[1] - first[1]) / length * 2.25
-
-    # The lines start on the rings of the hops at the ends, and meet in the hop in the middle.
-    return (ring(*first, 2.25) + ring(*last, 2.25) + [dot(*middle, 2.75)]
-            + line(first[0] + dx, first[1] + dy, *middle)
-            + line(*middle, last[0] - dx, last[1] - dy))
-
-
 def node():
     return (ring(12, 12, 9.25)
             + line(9.5, 7.75, 9.5, 16.25)
@@ -143,13 +132,16 @@ def node():
 
 
 def run_node():
+    # The blocks stand on a diagonal, so that the chain is as high as it is wide and fills a tile like the other icons.
+    side, step = 5, 6.75
     pieces = []
 
-    for top in (3.75, 13.25):
-        middle = top + 3.5
-        pieces += rounded_rectangle(3, top, 21, top + 7, 2)
-        pieces += [dot(6.75, middle, 1)]
-        pieces += line(13.5, middle, 17.5, middle)
+    for index in range(3):
+        corner = 2.75 + index * step
+        pieces += rounded_rectangle(corner, corner, corner + side, corner + side, 1)
+
+        if index > 0:
+            pieces += line(corner - step + side, corner - step + side, corner, corner)
 
     return pieces
 
@@ -161,36 +153,16 @@ def nostr():
             + line(7.5, 8.25, 16.5, 8.25) + line(7.5, 11.75, 13.5, 11.75))
 
 
-def nostr_relay():
-    return ([dot(12, 8, 1.75)]
-            + line(12, 9.75, 8, 21.25) + line(12, 9.75, 16, 21.25) + line(9.7, 16.5, 14.3, 16.5)
-            + arc(12, 8, 4.25, 135, 225) + arc(12, 8, 4.25, -45, 45)
-            + arc(12, 8, 7.5, 135, 225) + arc(12, 8, 7.5, -45, 45))
-
-
 def coordinator():
     return ring(8.75, 12, 5.75) + ring(15.25, 12, 5.75)
 
 
-def run_coordinator():
-    pieces = ring(12, 12, 2.75)
-
-    for degrees in range(-90, 270, 60):
-        pieces += [dot(*on_circle(12, 12, 8.4, degrees), 1.6)]
-        pieces += line(*on_circle(12, 12, 2.75, degrees), *on_circle(12, 12, 8.4, degrees))
-
-    return pieces
-
-
 ICONS = {
     "tile_connect_tor": tor,
-    "tile_run_tor_relay": tor_relay,
     "tile_connect_node": node,
-    "tile_run_node": run_node,
     "tile_connect_nostr": nostr,
-    "tile_run_nostr_relay": nostr_relay,
     "tile_connect_coordinator": coordinator,
-    "tile_run_coordinator": run_coordinator,
+    "tile_run_node": run_node,
 }
 
 

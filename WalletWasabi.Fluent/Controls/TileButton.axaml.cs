@@ -15,6 +15,9 @@ public class TileButton : Button
 	public static readonly StyledProperty<Geometry> IconProperty =
 		AvaloniaProperty.Register<TileButton, Geometry>(nameof(Icon));
 
+	public static readonly StyledProperty<IImage?> PictureProperty =
+		AvaloniaProperty.Register<TileButton, IImage?>(nameof(Picture));
+
 	public int IconSize
 	{
 		get => GetValue(IconSizeProperty);
@@ -31,5 +34,15 @@ public class TileButton : Button
 	{
 		get => GetValue(IconProperty);
 		set => SetValue(IconProperty, value);
+	}
+
+	/// <summary>
+	/// A picture that the tile shows in the place of its icon, as large as an icon. An icon is a shape in the colour
+	/// of the application, and a picture keeps its own colours: it is for the logo of something else.
+	/// </summary>
+	public IImage? Picture
+	{
+		get => GetValue(PictureProperty);
+		set => SetValue(PictureProperty, value);
 	}
 }

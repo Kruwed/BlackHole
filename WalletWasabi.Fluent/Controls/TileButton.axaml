@@ -28,6 +28,13 @@
                         Width="{TemplateBinding IconSize}"
                         Height="{TemplateBinding IconSize}" />
 
+              <Image x:Name="PART_Picture"
+                     Source="{TemplateBinding Picture}"
+                     Width="{TemplateBinding IconSize}"
+                     Height="{TemplateBinding IconSize}"
+                     IsVisible="{TemplateBinding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
+                     RenderOptions.BitmapInterpolationMode="HighQuality" />
+
               <ContentPresenter x:Name="PART_ContentPresenter"
                                 Content="{TemplateBinding Content}"
                                 Height="{TemplateBinding IconSize}"
@@ -43,6 +50,12 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Margin" Value="0 0 0 15" />
       <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" />
+    </Style>
+
+    <Style Selector="^/template/ Image#PART_Picture">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0 0 0 15" />
     </Style>
 
     <Style Selector="^/template/ ContentPresenter#PART_ContentPresenter">
