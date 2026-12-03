@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Text;
 using Avalonia.Platform;
 using SkiaSharp;
 using WalletWasabi.Fluent.Controls;
@@ -21,16 +22,20 @@ public class ScreenAssetsTests
 {
 	private static readonly Assembly Application = typeof(TileButton).Assembly;
 
+	// How the names of the pictures of a row of boxes begin: the upper row connects, the lower row runs something.
+	private const string Connects = "Connect";
+	private const string RunsSomething = "Run";
+
 	[Fact]
 	public void EveryFileThatAScreenNamesIsCarriedByTheApplication()
 	{
 		var named = ReadNamedAssets();
 
 		// The pictures of the boxes are among the names: that is how the test knows that it still sees what the screens name.
-		Assert.Contains("/Assets/Tiles/Tor.png", named);
-		Assert.Contains("/Assets/Tiles/Bitcoin.png", named);
-		Assert.Contains("/Assets/Tiles/Nostr.png", named);
-		Assert.Contains("/Assets/Tiles/WabiSabi.png", named);
+		Assert.Contains("/Assets/Tiles/RunTor.png", named);
+		Assert.Contains("/Assets/Tiles/RunNode.png", named);
+		Assert.Contains("/Assets/Tiles/RunNostr.png", named);
+		Assert.Contains("/Assets/Tiles/RunCoordinator.png", named);
 		Assert.Contains("/Assets/Tiles/ConnectTor.png", named);
 		Assert.Contains("/Assets/Tiles/ConnectNode.png", named);
 		Assert.Contains("/Assets/Tiles/ConnectNostr.png", named);
@@ -94,49 +99,191 @@ public class ScreenAssetsTests
 	}
 
 	/// <summary>
-	/// The pictures of the boxes are equally high on the screen. A box shows a picture as high as an icon, whatever the
-	/// size of its file, so what the pictures show has to fill their files alike: the files are equally high, and what
-	/// they show begins in the same row and ends in the same row.
+	/// The logos of the boxes that run something are equally high on the screen. A box shows a picture as high as an
+	/// icon, whatever the size of its file, so the logos have to fill their files alike: the files are equally high, and
+	/// the logos begin in the same row and end in the same row. The files are equally wide too: a box that is too
+	/// narrow for its picture makes the picture smaller, and it makes pictures that are equally wide smaller alike.
 	/// </summary>
 	[Fact]
-	public void ThePicturesOfTheBoxesAreEquallyHigh()
+	public void TheLogosOfTheBoxesThatRunSomethingAreEquallyHigh()
 	{
-		var filled = new List<(string Asset, int Height, int First, int Last)>();
+		var logos = new List<(string Asset, Picture Picture, int First, int Last)>();
 
-		foreach (var asset in ReadPicturesOfTheBoxes())
+		foreach (var asset in ReadPicturesOfTheBoxes(RunsSomething))
 		{
 			var picture = ReadPicture(asset);
-			var rows = Enumerable.Range(0, picture.Height)
-				.Where(y => Enumerable.Range(0, picture.Width).Any(x => picture.At(x, y).Shows > 0))
-				.ToList();
+			var parts = ReadParts(picture);
 
-			Assert.True(rows.Count > 0, $"{asset} shows nothing.");
+			Assert.True(parts.Count >= 3, $"{asset} does not show a logo between arrows.");
 
-			filled.Add((asset, picture.Height, rows[0], rows[^1]));
+			var logo = parts.Skip(1).SkipLast(1).ToList();
+
+			logos.Add((asset, picture, logo.Min(part => part.Top), logo.Max(part => part.Bottom)));
 		}
 
-		Assert.True(filled.Count > 1, "There is one picture at most, so there is nothing to compare.");
+		Assert.True(logos.Count > 1, "There is one picture at most, so there is nothing to compare.");
 
-		var one = filled[0];
+		var one = logos[0];
 
-		foreach (var other in filled)
+		foreach (var other in logos)
 		{
 			Assert.True(
-				other.Height == one.Height && other.First == one.First && other.Last == one.Last,
-				$"{other.Asset} shows something in the rows {other.First} to {other.Last} of {other.Height}, and {one.Asset} in the rows {one.First} to {one.Last} of {one.Height}: a box does not show them equally high.");
+				other.Picture.Height == one.Picture.Height && other.First == one.First && other.Last == one.Last,
+				$"The logo of {other.Asset} is in the rows {other.First} to {other.Last} of {other.Picture.Height}, and the one of {one.Asset} in the rows {one.First} to {one.Last} of {one.Picture.Height}: a box does not show them equally high.");
+
+			Assert.True(
+				other.Picture.Width == one.Picture.Width,
+				$"{other.Asset} is {other.Picture.Width} wide and {one.Asset} is {one.Picture.Width}: a box that is too narrow for them does not make them smaller alike.");
 		}
 	}
 
 	/// <summary>
-	/// The pictures that the boxes of the settings show, by the names that the screen has for them.
+	/// A box that connects shows the head and shoulders of somebody, the arrows and a logo, side by side. The head and
+	/// shoulders are as high as the logo beside them: they begin in the same row and end in the same row. The files of
+	/// these pictures are equally large, so that a box that is too narrow for them makes them smaller alike.
 	/// </summary>
-	private static List<string> ReadPicturesOfTheBoxes()
+	[Fact]
+	public void TheHeadAndShouldersAreAsHighAsTheLogoBesideThem()
 	{
-		var pictures = ReadNamedAssets().Where(asset => asset.StartsWith("/Assets/Tiles/", StringComparison.Ordinal)).ToList();
+		var pictures = new List<(string Asset, Picture Picture)>();
+
+		foreach (var asset in ReadPicturesOfTheBoxes(Connects))
+		{
+			var picture = ReadPicture(asset);
+			var parts = ReadParts(picture);
+
+			Assert.True(parts.Count >= 3, $"{asset} does not show head and shoulders, arrows and a logo side by side.");
+
+			var person = parts[0];
+			var logo = parts.Skip(2).ToList();
+			var (first, last) = (logo.Min(part => part.Top), logo.Max(part => part.Bottom));
+
+			Assert.True(
+				person.Top == first && person.Bottom == last,
+				$"The head and shoulders of {asset} are in the rows {person.Top} to {person.Bottom}, and the logo beside them is in the rows {first} to {last}.");
+
+			pictures.Add((asset, picture));
+		}
+
+		Assert.True(pictures.Count > 1, "There is one picture at most, so there is nothing to compare.");
+
+		var one = pictures[0];
+
+		foreach (var other in pictures)
+		{
+			Assert.True(
+				other.Picture.Width == one.Picture.Width && other.Picture.Height == one.Picture.Height,
+				$"{other.Asset} is {other.Picture.Width} by {other.Picture.Height} and {one.Asset} is {one.Picture.Width} by {one.Picture.Height}: a box that is too narrow for them does not make them smaller alike.");
+		}
+	}
+
+	/// <summary>
+	/// Every picture has the same two arrows, one that goes there above one that comes back. A box that connects has
+	/// them once, between the head and shoulders and the logo: somebody connects to what the logo stands for. A box
+	/// that runs something has them at both sides of its logo: what the application runs takes what others send it.
+	/// </summary>
+	[Fact]
+	public void TheArrowsAreAtBothSidesOfWhatTheApplicationRuns()
+	{
+		var arrows = new List<(string Asset, string Where, string Drawing)>();
+
+		foreach (var asset in ReadPicturesOfTheBoxes(Connects))
+		{
+			var picture = ReadPicture(asset);
+			var parts = ReadParts(picture);
+
+			Assert.True(parts.Count >= 3, $"{asset} does not show head and shoulders, arrows and a logo side by side.");
+
+			arrows.Add((asset, "in the middle", Draw(picture, parts[1])));
+		}
+
+		foreach (var asset in ReadPicturesOfTheBoxes(RunsSomething))
+		{
+			var picture = ReadPicture(asset);
+			var parts = ReadParts(picture);
+
+			Assert.True(parts.Count >= 3, $"{asset} does not show a logo between arrows.");
+
+			arrows.Add((asset, "at the left", Draw(picture, parts[0])));
+			arrows.Add((asset, "at the right", Draw(picture, parts[^1])));
+
+			// The logo is in the middle between its arrows.
+			Assert.True(
+				parts[1].Left - parts[0].Right == parts[^1].Left - parts[^2].Right,
+				$"The logo of {asset} is not as far from the arrows at its left as from the ones at its right.");
+		}
+
+		var one = arrows[0];
+
+		foreach (var other in arrows)
+		{
+			Assert.True(
+				other.Drawing == one.Drawing,
+				$"What {other.Asset} shows {other.Where} is not what {one.Asset} shows {one.Where}: these are not the same arrows, or not at the same height.");
+		}
+	}
+
+	/// <summary>
+	/// The pictures that the boxes of the settings show, by the names that the screen has for them: all of them, or
+	/// the ones of the boxes of one row, which begin alike.
+	/// </summary>
+	private static List<string> ReadPicturesOfTheBoxes(string row = "")
+	{
+		var pictures = ReadNamedAssets().Where(asset => asset.StartsWith($"/Assets/Tiles/{row}", StringComparison.Ordinal)).ToList();
 
 		Assert.NotEmpty(pictures);
 
 		return pictures;
+	}
+
+	/// <summary>
+	/// What stands side by side in a picture, from left to right: the stretches of its columns that show something,
+	/// with columns that show nothing between them. A logo can be more than one of them.
+	/// </summary>
+	private static List<Part> ReadParts(Picture picture)
+	{
+		var parts = new List<Part>();
+		int? begun = null;
+
+		for (var x = 0; x <= picture.Width; x++)
+		{
+			var shows = x < picture.Width && Enumerable.Range(0, picture.Height).Any(y => picture.At(x, y).Shows > 0);
+
+			if (shows)
+			{
+				begun ??= x;
+			}
+			else if (begun is { } left)
+			{
+				var right = x - 1;
+				var rows = Enumerable.Range(0, picture.Height)
+					.Where(y => Enumerable.Range(left, right - left + 1).Any(column => picture.At(column, y).Shows > 0))
+					.ToList();
+
+				parts.Add(new Part(left, right, rows[0], rows[^1]));
+				begun = null;
+			}
+		}
+
+		return parts;
+	}
+
+	/// <summary>
+	/// What a part of a picture shows, pixel by pixel, with its size and the row that it begins in.
+	/// </summary>
+	private static string Draw(Picture picture, Part part)
+	{
+		var drawing = new StringBuilder($"{part.Right - part.Left + 1} wide, rows {part.Top} to {part.Bottom}:");
+
+		for (var y = part.Top; y <= part.Bottom; y++)
+		{
+			for (var x = part.Left; x <= part.Right; x++)
+			{
+				drawing.Append(picture.At(x, y).Shows.ToString("X2"));
+			}
+		}
+
+		return drawing.ToString();
 	}
 
 	/// <summary>
@@ -182,6 +329,11 @@ public class ScreenAssetsTests
 
 		return named;
 	}
+
+	/// <summary>
+	/// A part of a picture: the columns and the rows that it reaches from and to.
+	/// </summary>
+	private sealed record Part(int Left, int Right, int Top, int Bottom);
 
 	/// <summary>
 	/// A picture as its file has it.

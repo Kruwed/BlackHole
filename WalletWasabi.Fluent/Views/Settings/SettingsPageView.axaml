@@ -92,17 +92,26 @@
             <Setter Property="Margin" Value="0 6 0 0" />
           </Style>
           <!-- A picture keeps out of the corner where the mark of its box is: a mark is 18 wide and 9 from the side.
-               It has the same room on its other side, so that it stays in the middle of the box. A box of ordinary
-               size is 133 wide, which leaves a picture 79, and the pictures of the boxes that connect are that wide.
-               In a box that is too narrow for its picture, the picture gets smaller. -->
+               It has the same room on its other side, so that it stays in the middle of the box. In a box that is
+               too narrow for its picture, the picture gets smaller. A box of ordinary size is 133 wide, and 117 in
+               the smallest window. -->
           <Style Selector="TileButton /template/ Image#PART_Picture">
             <Setter Property="Margin" Value="27 6 27 0" />
           </Style>
-          <!-- The blocks on a chain are wider, 112, and their box has no mark. So they may have nearly all of the
-               box, which is 117 wide in the smallest window: they are as high as the other pictures there too. If
-               that box gets a mark, one of the two has to give way. -->
-          <Style Selector="TileButton.wide /template/ Image#PART_Picture">
-            <Setter Property="Margin" Value="2 6 2 0" />
+          <!-- The pictures of the boxes that connect are 85 wide: head and shoulders, the arrows, and a logo that is
+               as high as a picture take that. So they keep out of the corner of the mark at their right, and at
+               their left they take what a box of ordinary size has: they stand 3 to the left of its middle. -->
+          <Style Selector="TileButton.connect /template/ Image#PART_Picture">
+            <Setter Property="Margin" Value="21 6 27 0" />
+          </Style>
+          <!-- The pictures of the boxes that run something are all as wide as the widest of them, 91: that is the
+               mark of WabiSabi between its arrows. So a box that is too narrow makes the four smaller alike, and
+               their logos stay equally high. What the other three show is 69 wide at most and in the middle of the
+               file, so it keeps out of the corner of the mark all the same, in the smallest window too. What the
+               one of WabiSabi shows does not, and its box has no mark: if it gets one, one of the two has to give
+               way. -->
+          <Style Selector="TileButton.run /template/ Image#PART_Picture">
+            <Setter Property="Margin" Value="21 6 21 0" />
           </Style>
           <!-- Room for two lines, so that the icons of all the boxes stand at one height. -->
           <Style Selector="TileButton /template/ TextBlock#PART_Text">
@@ -136,14 +145,15 @@
           </Style>
         </Grid.Styles>
 
-        <!-- The boxes that connect show who connects to what: a stick figure, an arrow there above an arrow back,
-             and what the box connects to, which is what the box below it runs (for the node a single block of the
-             chain). They are pictures like the ones of the lower row: orange, and as high as those. -->
+        <!-- The boxes that connect show who connects to what: the head and shoulders of somebody, an arrow there
+             above an arrow back, and the logo of what the box connects to, which is the logo of the box below it.
+             The head and shoulders are as high as the logo beside them. They are pictures like the ones of the
+             lower row: orange, on a ground that is transparent. -->
 
         <!-- Tor -->
         <TextBlock Grid.Row="0" Grid.Column="0" Classes="header" Text="{Binding Tor.Title}" />
         <TileButton Grid.Row="1" Grid.Column="0" Text="Connect to Tor"
-                    Classes="bottomtext"
+                    Classes="bottomtext connect"
                     Classes.action="{Binding Tor.IsCurrent}"
                     Picture="/Assets/Tiles/ConnectTor.png"
                     IsDefault="{Binding Tor.IsCurrent}"
@@ -154,19 +164,21 @@
           </Panel>
         </TileButton>
         <!-- A placeholder: it does nothing yet, so it cannot be used. The same goes for the ones of the node and of the coordinator. -->
-        <!-- The boxes of the lower row show what they run: the onion of the Tor Project, blocks on a chain, the
-             ostrich of Nostr and the mark of WabiSabi. These are pictures, not icons that the application draws.
-             Their files have them in the orange of the icons, on a ground that is transparent, and what they
-             show fills every file from top to bottom, so that the four are equally high. -->
+        <!-- The boxes of the lower row show what they run: the onion of the Tor Project, the logo of Bitcoin, the
+             ostrich of Nostr and the mark of WabiSabi. Each logo stands between two pairs of arrows, there and
+             back at both of its sides: what the application runs takes what others send it. These are pictures,
+             not icons that the application draws. Their files have them in the orange of the icons, on a ground
+             that is transparent, and every logo fills its file from top to bottom, so that the four are equally
+             high. -->
         <TileButton Grid.Row="2" Grid.Column="0" Text="Run a Tor Relay"
-                    Classes="bottomtext"
-                    Picture="/Assets/Tiles/Tor.png"
+                    Classes="bottomtext run"
+                    Picture="/Assets/Tiles/RunTor.png"
                     IsEnabled="False" />
 
         <!-- The node. Its column is called after what the node is of: Bitcoin. -->
         <TextBlock Grid.Row="0" Grid.Column="1" Classes="header" Text="{Binding Node.Title}" />
         <TileButton Grid.Row="1" Grid.Column="1" Text="Connect to Node"
-                    Classes="bottomtext"
+                    Classes="bottomtext connect"
                     Classes.action="{Binding Node.IsCurrent}"
                     Picture="/Assets/Tiles/ConnectNode.png"
                     IsDefault="{Binding Node.IsCurrent}"
@@ -177,14 +189,14 @@
           </Panel>
         </TileButton>
         <TileButton Grid.Row="2" Grid.Column="1" Text="Run a Bitcoin Node"
-                    Classes="bottomtext wide"
-                    Picture="/Assets/Tiles/Bitcoin.png"
+                    Classes="bottomtext run"
+                    Picture="/Assets/Tiles/RunNode.png"
                     IsEnabled="False" />
 
         <!-- Nostr -->
         <TextBlock Grid.Row="0" Grid.Column="2" Classes="header" Text="{Binding Nostr.Title}" />
         <TileButton Grid.Row="1" Grid.Column="2" Text="Connect to Nostr"
-                    Classes="bottomtext"
+                    Classes="bottomtext connect"
                     Classes.action="{Binding Nostr.IsCurrent}"
                     Picture="/Assets/Tiles/ConnectNostr.png"
                     IsDefault="{Binding Nostr.IsCurrent}"
@@ -197,8 +209,8 @@
         <!-- The relay that the application runs itself. Its box has the marks of the boxes that connect: a check mark
              while the relay is on and works, an X while it is on and does not. -->
         <TileButton Grid.Row="2" Grid.Column="2" Text="Run a Nostr Relay"
-                    Classes="bottomtext"
-                    Picture="/Assets/Tiles/Nostr.png"
+                    Classes="bottomtext run"
+                    Picture="/Assets/Tiles/RunNostr.png"
                     Command="{Binding RunNostrRelayCommand}">
           <Panel>
             <PathIcon Classes="mark working" IsVisible="{Binding IsNostrRelayWorking}" />
@@ -209,7 +221,7 @@
         <!-- Coordinator -->
         <TextBlock Grid.Row="0" Grid.Column="3" Classes="header" Text="{Binding Coordinator.Title}" />
         <TileButton Grid.Row="1" Grid.Column="3" Text="Connect to Coordinator"
-                    Classes="bottomtext"
+                    Classes="bottomtext connect"
                     Classes.action="{Binding Coordinator.IsCurrent}"
                     Picture="/Assets/Tiles/ConnectCoordinator.png"
                     IsDefault="{Binding Coordinator.IsCurrent}"
@@ -220,8 +232,8 @@
           </Panel>
         </TileButton>
         <TileButton Grid.Row="2" Grid.Column="3" Text="Run a Coinjoin Coordinator"
-                    Classes="bottomtext"
-                    Picture="/Assets/Tiles/WabiSabi.png"
+                    Classes="bottomtext run"
+                    Picture="/Assets/Tiles/RunCoordinator.png"
                     IsEnabled="False" />
 
         <!-- Wallet. There is one wallet at most, so it is either created or recovered. Once it is there, the upper
