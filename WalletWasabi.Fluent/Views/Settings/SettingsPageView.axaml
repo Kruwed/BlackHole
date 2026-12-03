@@ -66,10 +66,10 @@
                                   Data="{TemplateBinding Icon}"
                                   Width="{TemplateBinding IconSize}"
                                   Height="{TemplateBinding IconSize}" />
-                        <!-- A box with a picture shows it where the others have their icon, and as large. -->
+                        <!-- A box with a picture shows it where the others have their icon, and as high. The file of a
+                             picture says how wide it is: most are square, and a strip is wider than an icon. -->
                         <Image x:Name="PART_Picture"
                                Source="{TemplateBinding Picture}"
-                               Width="{TemplateBinding IconSize}"
                                Height="{TemplateBinding IconSize}"
                                IsVisible="{TemplateBinding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
                                RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -91,8 +91,9 @@
           <Style Selector="TileButton /template/ PathIcon#PART_Icon">
             <Setter Property="Margin" Value="0 6 0 0" />
           </Style>
+          <!-- A wide picture keeps away from the sides of its box, and gets smaller in a box that is too narrow for it. -->
           <Style Selector="TileButton /template/ Image#PART_Picture">
-            <Setter Property="Margin" Value="0 6 0 0" />
+            <Setter Property="Margin" Value="8 6 8 0" />
           </Style>
           <!-- Room for two lines, so that the icons of all the boxes stand at one height. -->
           <Style Selector="TileButton /template/ TextBlock#PART_Text">
@@ -140,8 +141,9 @@
           </Panel>
         </TileButton>
         <!-- A placeholder: it does nothing yet, so it cannot be used. The same goes for the ones of the node and of the coordinator. -->
-        <!-- Three boxes of the lower row show the logo of what they run: the onion of the Tor Project, the ostrich
-             of Nostr and the mark of WabiSabi. They are pictures in their own colours, not icons. -->
+        <!-- The boxes of the lower row show what they run: the onion of the Tor Project, blocks on a chain, the
+             ostrich of Nostr and the mark of WabiSabi. These are pictures, not icons that the application draws.
+             Their files have them in the orange of the icons, on a ground that is transparent. -->
         <TileButton Grid.Row="2" Grid.Column="0" Text="Run a Tor Relay"
                     Classes="bottomtext"
                     Picture="/Assets/Tiles/Tor.png"
@@ -162,7 +164,7 @@
         </TileButton>
         <TileButton Grid.Row="2" Grid.Column="1" Text="Run a Bitcoin Node"
                     Classes="bottomtext"
-                    Icon="{StaticResource tile_run_node}"
+                    Picture="/Assets/Tiles/Bitcoin.png"
                     IsEnabled="False" />
 
         <!-- Nostr -->
@@ -205,7 +207,7 @@
         </TileButton>
         <TileButton Grid.Row="2" Grid.Column="3" Text="Run a Coinjoin Coordinator"
                     Classes="bottomtext"
-                    Picture="/Assets/Tiles/WabiSabi.jpg"
+                    Picture="/Assets/Tiles/WabiSabi.png"
                     IsEnabled="False" />
 
         <!-- Wallet. There is one wallet at most, so it is either created or recovered. Once it is there, the upper

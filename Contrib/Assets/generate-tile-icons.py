@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Draws the icons of the tiles of the settings that the application draws itself: the four tiles that connect, to
-Tor, to a node, to Nostr and to a coordinator, and the tile that runs a node.
+Tor, to a node, to Nostr and to a coordinator.
 
   tile_connect_tor           an onion: the bulb, a layer inside it, and its heart
   tile_connect_node          a coin with the sign of Bitcoin
   tile_connect_nostr         a note in a speech bubble
   tile_connect_coordinator   two coins that are joined
-  tile_run_node              blocks on a chain: three blocks, each joined to the next
 
-The other tiles that run something show a picture, the logo of what they run (WalletWasabi.Fluent/Assets/Tiles), and
-the tiles of the Wallet column have icons that were there before.
+The tiles that run something show a picture of what they run (WalletWasabi.Fluent/Assets/Tiles), and the tiles of
+the Wallet column have icons that were there before.
 
 Every icon is drawn with lines of one width in a box of 24 by 24, like the other icons of the application, and
 reaches about 20 units in its longer direction: a tile stretches the bounds of an icon to its size, so that is what
@@ -92,18 +91,6 @@ def path(*points):
     return [piece for start, end in zip(points, points[1:]) for piece in line(*start, *end)]
 
 
-def rounded_rectangle(left, top, right, bottom, radius):
-    """The line of a rectangle with round corners."""
-    return (line(left + radius, top, right - radius, top)
-            + arc(right - radius, top + radius, radius, -90, 0)
-            + line(right, top + radius, right, bottom - radius)
-            + arc(right - radius, bottom - radius, radius, 0, 90)
-            + line(right - radius, bottom, left + radius, bottom)
-            + arc(left + radius, bottom - radius, radius, 90, 180)
-            + line(left, bottom - radius, left, top + radius)
-            + arc(left + radius, top + radius, radius, 180, 270))
-
-
 def teardrop(cx, cy, radius, tip):
     """
     The line of a bulb that ends in a point above it: a circle whose upper part gives way to two arcs that bend the
@@ -131,21 +118,6 @@ def node():
             + line(10.5, 16.25, 10.5, 18.1) + line(12.5, 16.25, 12.5, 18.1))
 
 
-def run_node():
-    # The blocks stand on a diagonal, so that the chain is as high as it is wide and fills a tile like the other icons.
-    side, step = 5, 6.75
-    pieces = []
-
-    for index in range(3):
-        corner = 2.75 + index * step
-        pieces += rounded_rectangle(corner, corner, corner + side, corner + side, 1)
-
-        if index > 0:
-            pieces += line(corner - step + side, corner - step + side, corner, corner)
-
-    return pieces
-
-
 def nostr():
     return (line(6, 3.75, 18, 3.75) + arc(18, 6.75, 3, -90, 0) + line(21, 6.75, 21, 13.25) + arc(18, 13.25, 3, 0, 90)
             + path((18, 16.25), (11.5, 16.25), (7.25, 20.25), (7.25, 16.25), (6, 16.25))
@@ -162,7 +134,6 @@ ICONS = {
     "tile_connect_node": node,
     "tile_connect_nostr": nostr,
     "tile_connect_coordinator": coordinator,
-    "tile_run_node": run_node,
 }
 
 

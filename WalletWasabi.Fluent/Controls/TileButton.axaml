@@ -28,9 +28,9 @@
                         Width="{TemplateBinding IconSize}"
                         Height="{TemplateBinding IconSize}" />
 
+              <!-- A picture is as high as an icon, and its file says how wide it is. -->
               <Image x:Name="PART_Picture"
                      Source="{TemplateBinding Picture}"
-                     Width="{TemplateBinding IconSize}"
                      Height="{TemplateBinding IconSize}"
                      IsVisible="{TemplateBinding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
                      RenderOptions.BitmapInterpolationMode="HighQuality" />
