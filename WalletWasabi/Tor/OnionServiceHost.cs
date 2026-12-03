@@ -63,6 +63,13 @@ public sealed class OnionServiceHost : IAsyncDisposable
 	private readonly Lock _lock = new();
 
 	private OnionServiceState _state = OnionServiceState.Stopped;
+
+	/// <summary>
+	/// The last state that everybody who listens to <see cref="StateChanged"/> has been told. It is the one that is
+	/// given to whoever waits for a state, so that all that the listeners make of a state is in place by then.
+	/// </summary>
+	private OnionServiceState _toldState = OnionServiceState.Stopped;
+
 	private TaskCompletionSource _stateChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
 	private Task? _loop;
 	private bool _isDisposed;
@@ -104,13 +111,14 @@ public sealed class OnionServiceHost : IAsyncDisposable
 			}
 
 			_state = new OnionServiceState(OnionServiceStatus.WaitingForTor);
+			_toldState = _state;
 			_loop = Task.Run(() => KeepUpAsync(_stopCts.Token));
 		}
 	}
 
 	/// <summary>Waits until the state is one that the caller does not want to wait through any longer.</summary>
 	/// <param name="isPending">Whether a state is one to wait through.</param>
-	/// <returns>The first state that is not.</returns>
+	/// <returns>The first state that is not. Everybody who listens to <see cref="StateChanged"/> has been told of it by then.</returns>
 	public async Task<OnionServiceState> WaitWhileAsync(Func<OnionServiceState, bool> isPending, CancellationToken cancellationToken)
 	{
 		while (true)
@@ -120,7 +128,7 @@ public sealed class OnionServiceHost : IAsyncDisposable
 
 			lock (_lock)
 			{
-				state = _state;
+				state = _toldState;
 				changed = _stateChanged.Task;
 			}
 
@@ -160,10 +168,9 @@ public sealed class OnionServiceHost : IAsyncDisposable
 		Set(OnionServiceState.Stopped);
 	}
 
+	/// <remarks>The states are set one after the other: by the loop, and by whoever takes the service down once the loop has ended.</remarks>
 	private void Set(OnionServiceState state)
 	{
-		TaskCompletionSource changed;
-
 		lock (_lock)
 		{
 			if (_state == state)
@@ -172,12 +179,27 @@ public sealed class OnionServiceHost : IAsyncDisposable
 			}
 
 			_state = state;
-			changed = _stateChanged;
-			_stateChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		}
 
-		changed.TrySetResult();
-		StateChanged?.Invoke(this, state);
+		try
+		{
+			// Those who listen are told before those who wait get the state: whoever waited for a state can count on
+			// what the listeners made of it, such as a relay that answers to the address that Tor made.
+			StateChanged?.Invoke(this, state);
+		}
+		finally
+		{
+			TaskCompletionSource changed;
+
+			lock (_lock)
+			{
+				_toldState = state;
+				changed = _stateChanged;
+				_stateChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			}
+
+			changed.TrySetResult();
+		}
 	}
 
 	private async Task KeepUpAsync(CancellationToken stop)

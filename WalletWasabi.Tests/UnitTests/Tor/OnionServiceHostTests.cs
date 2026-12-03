@@ -72,6 +72,59 @@ public class OnionServiceHostTests
 		}
 	}
 
+	/// <summary>
+	/// Those who listen for the states are told of a state before anybody who waits for it gets it: whoever waited for
+	/// a state can count on what the listeners made of it. The relay of the application answers to its address by the
+	/// time that somebody has waited for the address.
+	/// </summary>
+	[Fact(Timeout = 120000)]
+	public async Task ListenersAreToldBeforeAnybodyWhoWaitsAsync()
+	{
+		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+		var keyFile = await NewKeyFileAsync();
+		var made = new OnionServiceState(OnionServiceStatus.Publishing, Host);
+
+		var listenerIsTold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		using var listenerMayReturn = new ManualResetEventSlim();
+
+		await using var tor = new FakeTor();
+		await using var host = new OnionServiceHost(_ => Task.FromResult(tor.Attempt), keyFile, Options);
+
+		host.StateChanged += (_, state) =>
+		{
+			if (state == made)
+			{
+				listenerIsTold.TrySetResult();
+				listenerMayReturn.Wait(timeoutCts.Token);
+			}
+		};
+
+		host.Start();
+		var early = host.WaitWhileAsync(state => state.Status == OnionServiceStatus.WaitingForTor, timeoutCts.Token);
+		Task<OnionServiceState> late;
+
+		try
+		{
+			await listenerIsTold.Task.WaitAsync(timeoutCts.Token);
+
+			// Tor made the address, and the listener is still busy with it. Nobody who waits for the address has it
+			// yet: neither the one who waited from the start, nor one who comes now.
+			late = host.WaitWhileAsync(state => state.Status == OnionServiceStatus.WaitingForTor, timeoutCts.Token);
+
+			Assert.Equal(made, host.State);
+			Assert.False(early.IsCompleted);
+			Assert.False(late.IsCompleted);
+		}
+		finally
+		{
+			// A listener that is held back holds back the service, and with it the end of the test.
+			listenerMayReturn.Set();
+		}
+
+		Assert.Equal(made, await early);
+		Assert.Equal(made, await late);
+	}
+
 	/// <summary>With a key from before, Tor is asked for the service of that key, which has the address of before.</summary>
 	[Fact(Timeout = 120000)]
 	public async Task KnownServiceIsMadeFromItsKeyAsync()
