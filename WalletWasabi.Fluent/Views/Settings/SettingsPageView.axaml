@@ -66,8 +66,8 @@
                                   Data="{TemplateBinding Icon}"
                                   Width="{TemplateBinding IconSize}"
                                   Height="{TemplateBinding IconSize}" />
-                        <!-- A box with a picture shows it where the others have their icon, and as high. The file of a
-                             picture says how wide it is: most are square, and a strip is wider than an icon. -->
+                        <!-- A box with a picture shows it where the others have their icon, and as high, so the pictures
+                             of all the boxes are equally high. The file of a picture says how wide it is. -->
                         <Image x:Name="PART_Picture"
                                Source="{TemplateBinding Picture}"
                                Height="{TemplateBinding IconSize}"
@@ -91,9 +91,11 @@
           <Style Selector="TileButton /template/ PathIcon#PART_Icon">
             <Setter Property="Margin" Value="0 6 0 0" />
           </Style>
-          <!-- A wide picture keeps away from the sides of its box, and gets smaller in a box that is too narrow for it. -->
+          <!-- The widest picture, the blocks on a chain, is 112 wide. In the smallest window a box is 117 wide, and with
+               this little room at its sides the picture still fits it: in a box that is too narrow for a picture, the
+               picture gets smaller, and then it is not as high as the others any more. -->
           <Style Selector="TileButton /template/ Image#PART_Picture">
-            <Setter Property="Margin" Value="8 6 8 0" />
+            <Setter Property="Margin" Value="2 6 2 0" />
           </Style>
           <!-- Room for two lines, so that the icons of all the boxes stand at one height. -->
           <Style Selector="TileButton /template/ TextBlock#PART_Text">
@@ -143,7 +145,8 @@
         <!-- A placeholder: it does nothing yet, so it cannot be used. The same goes for the ones of the node and of the coordinator. -->
         <!-- The boxes of the lower row show what they run: the onion of the Tor Project, blocks on a chain, the
              ostrich of Nostr and the mark of WabiSabi. These are pictures, not icons that the application draws.
-             Their files have them in the orange of the icons, on a ground that is transparent. -->
+             Their files have them in the orange of the icons, on a ground that is transparent, and what they
+             show fills every file from top to bottom, so that the four are equally high. -->
         <TileButton Grid.Row="2" Grid.Column="0" Text="Run a Tor Relay"
                     Classes="bottomtext"
                     Picture="/Assets/Tiles/Tor.png"
