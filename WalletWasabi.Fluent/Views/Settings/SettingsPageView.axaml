@@ -163,7 +163,7 @@
                     Picture="/Assets/Tiles/Tor.png"
                     IsEnabled="False" />
 
-        <!-- Node -->
+        <!-- The node. Its column is called after what the node is of: Bitcoin. -->
         <TextBlock Grid.Row="0" Grid.Column="1" Classes="header" Text="{Binding Node.Title}" />
         <TileButton Grid.Row="1" Grid.Column="1" Text="Connect to Node"
                     Classes="bottomtext"

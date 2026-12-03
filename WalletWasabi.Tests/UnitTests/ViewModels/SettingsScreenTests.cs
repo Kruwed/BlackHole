@@ -225,7 +225,10 @@ public class SettingsScreenTests
 			Assert.True(column.IsCurrent);
 		}
 
-		Assert.Equal(["Tor", "Node", "Nostr", "Coordinator"], All.Select(connection => new ConnectionColumnViewModel(connection).Title));
+		// The column of the node is called "Bitcoin". The config file of an installation that exists has the node as
+		// "Node" among what was set up, so that name stays.
+		Assert.Equal(["Tor", "Bitcoin", "Nostr", "Coordinator"], All.Select(connection => new ConnectionColumnViewModel(connection).Title));
+		Assert.Equal(["Tor", "Node", "Nostr", "Coordinator"], All.Select(connection => connection.ToString()));
 	}
 
 	[Fact]

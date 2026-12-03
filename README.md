@@ -20,7 +20,7 @@ Black Hole is a fork of [Wasabi Wallet](https://github.com/WalletWasabi/WalletWa
 
 The gear in the top right corner of the window opens the settings. They have five columns, and every column has two boxes. In the first four the upper one connects to something that exists and the lower one is for running your own. In the last the upper one creates the wallet and the lower one recovers one.
 
-| *Tor* | *Node* | *Nostr* | *Coordinator* | *Wallet* |
+| *Tor* | *Bitcoin* | *Nostr* | *Coordinator* | *Wallet* |
 | --- | --- | --- | --- | --- |
 | Connect to Tor | Connect to Node | Connect to Nostr | Connect to Coordinator | Create a Wallet |
 | Run a Tor Relay | Run a Bitcoin Node | Run a Nostr Relay | Run a Coinjoin Coordinator | Recover a Wallet |

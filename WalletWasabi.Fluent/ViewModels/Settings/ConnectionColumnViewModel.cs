@@ -27,7 +27,11 @@ public partial class ConnectionColumnViewModel : ReactiveObject
 
 	public Connection Connection { get; }
 
-	public string Title => Connection.ToString();
+	/// <summary>
+	/// What the column is called on the screen. The column of the node is called after what the node is of. The
+	/// name that the config file keeps for a connection that was set up is another one, and it stays as it is.
+	/// </summary>
+	public string Title => Connection == Connection.Node ? "Bitcoin" : Connection.ToString();
 
 	public void Update(ConnectionState state, bool isOpen, bool isCurrent)
 	{
