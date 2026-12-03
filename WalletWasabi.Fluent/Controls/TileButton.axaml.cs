@@ -39,7 +39,8 @@ public class TileButton : Button
 	/// <summary>
 	/// A picture that the tile shows in the place of its icon, as high as an icon and as wide as its file makes it.
 	/// An icon is a shape that the application draws in its own colour. A picture is shown as its file has it: it is
-	/// for the logo of something else, and it is the file that gives it the colour of the icons.
+	/// for what is not a shape of the application, like the logo of something else, and it is the file that gives it
+	/// the colour of the icons.
 	/// </summary>
 	public IImage? Picture
 	{

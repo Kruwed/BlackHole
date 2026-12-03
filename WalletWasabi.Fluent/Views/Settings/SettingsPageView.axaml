@@ -91,10 +91,17 @@
           <Style Selector="TileButton /template/ PathIcon#PART_Icon">
             <Setter Property="Margin" Value="0 6 0 0" />
           </Style>
-          <!-- The widest picture, the blocks on a chain, is 112 wide. In the smallest window a box is 117 wide, and with
-               this little room at its sides the picture still fits it: in a box that is too narrow for a picture, the
-               picture gets smaller, and then it is not as high as the others any more. -->
+          <!-- A picture keeps out of the corner where the mark of its box is: a mark is 18 wide and 9 from the side.
+               It has the same room on its other side, so that it stays in the middle of the box. A box of ordinary
+               size is 133 wide, which leaves a picture 79, and the pictures of the boxes that connect are that wide.
+               In a box that is too narrow for its picture, the picture gets smaller. -->
           <Style Selector="TileButton /template/ Image#PART_Picture">
+            <Setter Property="Margin" Value="27 6 27 0" />
+          </Style>
+          <!-- The blocks on a chain are wider, 112, and their box has no mark. So they may have nearly all of the
+               box, which is 117 wide in the smallest window: they are as high as the other pictures there too. If
+               that box gets a mark, one of the two has to give way. -->
+          <Style Selector="TileButton.wide /template/ Image#PART_Picture">
             <Setter Property="Margin" Value="2 6 2 0" />
           </Style>
           <!-- Room for two lines, so that the icons of all the boxes stand at one height. -->
@@ -129,12 +136,16 @@
           </Style>
         </Grid.Styles>
 
+        <!-- The boxes that connect show who connects to what: a stick figure, an arrow there above an arrow back,
+             and what the box connects to, which is what the box below it runs (for the node a single block of the
+             chain). They are pictures like the ones of the lower row: orange, and as high as those. -->
+
         <!-- Tor -->
         <TextBlock Grid.Row="0" Grid.Column="0" Classes="header" Text="{Binding Tor.Title}" />
         <TileButton Grid.Row="1" Grid.Column="0" Text="Connect to Tor"
                     Classes="bottomtext"
                     Classes.action="{Binding Tor.IsCurrent}"
-                    Icon="{StaticResource tile_connect_tor}"
+                    Picture="/Assets/Tiles/ConnectTor.png"
                     IsDefault="{Binding Tor.IsCurrent}"
                     Command="{Binding ConnectToTorCommand}">
           <Panel>
@@ -157,7 +168,7 @@
         <TileButton Grid.Row="1" Grid.Column="1" Text="Connect to Node"
                     Classes="bottomtext"
                     Classes.action="{Binding Node.IsCurrent}"
-                    Icon="{StaticResource tile_connect_node}"
+                    Picture="/Assets/Tiles/ConnectNode.png"
                     IsDefault="{Binding Node.IsCurrent}"
                     Command="{Binding ConnectToNodeCommand}">
           <Panel>
@@ -166,7 +177,7 @@
           </Panel>
         </TileButton>
         <TileButton Grid.Row="2" Grid.Column="1" Text="Run a Bitcoin Node"
-                    Classes="bottomtext"
+                    Classes="bottomtext wide"
                     Picture="/Assets/Tiles/Bitcoin.png"
                     IsEnabled="False" />
 
@@ -175,7 +186,7 @@
         <TileButton Grid.Row="1" Grid.Column="2" Text="Connect to Nostr"
                     Classes="bottomtext"
                     Classes.action="{Binding Nostr.IsCurrent}"
-                    Icon="{StaticResource tile_connect_nostr}"
+                    Picture="/Assets/Tiles/ConnectNostr.png"
                     IsDefault="{Binding Nostr.IsCurrent}"
                     Command="{Binding ConnectToNostrCommand}">
           <Panel>
@@ -200,7 +211,7 @@
         <TileButton Grid.Row="1" Grid.Column="3" Text="Connect to Coordinator"
                     Classes="bottomtext"
                     Classes.action="{Binding Coordinator.IsCurrent}"
-                    Icon="{StaticResource tile_connect_coordinator}"
+                    Picture="/Assets/Tiles/ConnectCoordinator.png"
                     IsDefault="{Binding Coordinator.IsCurrent}"
                     Command="{Binding ConnectToCoordinatorCommand}">
           <Panel>

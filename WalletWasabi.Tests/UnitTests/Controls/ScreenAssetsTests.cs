@@ -31,6 +31,10 @@ public class ScreenAssetsTests
 		Assert.Contains("/Assets/Tiles/Bitcoin.png", named);
 		Assert.Contains("/Assets/Tiles/Nostr.png", named);
 		Assert.Contains("/Assets/Tiles/WabiSabi.png", named);
+		Assert.Contains("/Assets/Tiles/ConnectTor.png", named);
+		Assert.Contains("/Assets/Tiles/ConnectNode.png", named);
+		Assert.Contains("/Assets/Tiles/ConnectNostr.png", named);
+		Assert.Contains("/Assets/Tiles/ConnectCoordinator.png", named);
 
 		var carried = new StandardAssetLoader(Application);
 
