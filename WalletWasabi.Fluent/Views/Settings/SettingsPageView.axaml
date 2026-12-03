@@ -121,7 +121,7 @@
         <TileButton Grid.Row="1" Grid.Column="0" Text="Connect to Tor"
                     Classes="bottomtext"
                     Classes.action="{Binding Tor.IsCurrent}"
-                    Icon="{StaticResource connector_regular}"
+                    Icon="{StaticResource tile_connect_tor}"
                     IsDefault="{Binding Tor.IsCurrent}"
                     Command="{Binding ConnectToTorCommand}">
           <Panel>
@@ -132,7 +132,7 @@
         <!-- A placeholder: it does nothing yet, so it cannot be used. The same goes for the ones of the node and of the coordinator. -->
         <TileButton Grid.Row="2" Grid.Column="0" Text="Run a Tor Relay"
                     Classes="bottomtext"
-                    Icon="{StaticResource cube_multiple_regular}"
+                    Icon="{StaticResource tile_run_tor_relay}"
                     IsEnabled="False" />
 
         <!-- Node -->
@@ -140,7 +140,7 @@
         <TileButton Grid.Row="1" Grid.Column="1" Text="Connect to Node"
                     Classes="bottomtext"
                     Classes.action="{Binding Node.IsCurrent}"
-                    Icon="{StaticResource connector_regular}"
+                    Icon="{StaticResource tile_connect_node}"
                     IsDefault="{Binding Node.IsCurrent}"
                     Command="{Binding ConnectToNodeCommand}">
           <Panel>
@@ -150,7 +150,7 @@
         </TileButton>
         <TileButton Grid.Row="2" Grid.Column="1" Text="Run a Bitcoin Node"
                     Classes="bottomtext"
-                    Icon="{StaticResource cube_multiple_regular}"
+                    Icon="{StaticResource tile_run_node}"
                     IsEnabled="False" />
 
         <!-- Nostr -->
@@ -158,7 +158,7 @@
         <TileButton Grid.Row="1" Grid.Column="2" Text="Connect to Nostr"
                     Classes="bottomtext"
                     Classes.action="{Binding Nostr.IsCurrent}"
-                    Icon="{StaticResource connector_regular}"
+                    Icon="{StaticResource tile_connect_nostr}"
                     IsDefault="{Binding Nostr.IsCurrent}"
                     Command="{Binding ConnectToNostrCommand}">
           <Panel>
@@ -170,7 +170,7 @@
              while the relay is on and works, an X while it is on and does not. -->
         <TileButton Grid.Row="2" Grid.Column="2" Text="Run a Nostr Relay"
                     Classes="bottomtext"
-                    Icon="{StaticResource cube_multiple_regular}"
+                    Icon="{StaticResource tile_run_nostr_relay}"
                     Command="{Binding RunNostrRelayCommand}">
           <Panel>
             <PathIcon Classes="mark working" IsVisible="{Binding IsNostrRelayWorking}" />
@@ -183,7 +183,7 @@
         <TileButton Grid.Row="1" Grid.Column="3" Text="Connect to Coordinator"
                     Classes="bottomtext"
                     Classes.action="{Binding Coordinator.IsCurrent}"
-                    Icon="{StaticResource connector_regular}"
+                    Icon="{StaticResource tile_connect_coordinator}"
                     IsDefault="{Binding Coordinator.IsCurrent}"
                     Command="{Binding ConnectToCoordinatorCommand}">
           <Panel>
@@ -193,7 +193,7 @@
         </TileButton>
         <TileButton Grid.Row="2" Grid.Column="3" Text="Run a Coinjoin Coordinator"
                     Classes="bottomtext"
-                    Icon="{StaticResource cube_multiple_regular}"
+                    Icon="{StaticResource tile_run_coordinator}"
                     IsEnabled="False" />
 
         <!-- Wallet. There is one wallet at most, so it is either created or recovered. Once it is there, the upper

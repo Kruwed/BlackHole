@@ -25,6 +25,8 @@ The gear in the top right corner of the window opens the settings. They have fiv
 | Connect to Tor | Connect to Node | Connect to Nostr | Connect to Coordinator | Create a Wallet |
 | Run a Tor Relay | Run a Bitcoin Node | Run a Nostr Relay | Run a Coinjoin Coordinator | Recover a Wallet |
 
+Every box has an icon of its own: an onion and the three hops of a circuit for Tor, a coin of Bitcoin and a server for the node, a note in a speech bubble and a mast that sends for Nostr, two joined coins and a hub for the coordinator, and for the wallet a plus, an arrow that comes back, a wallet and a padlock.
+
 *Run a Nostr Relay* runs a relay inside Black Hole, see [Your own Nostr relay](#your-own-nostr-relay). The other three *Run a …* boxes hold their place and do nothing yet. Each *Connect to …* box opens a page with two buttons:
 
 - **Verify Connection** asks what the page names whether it answers, and tells the answer. It changes nothing.
