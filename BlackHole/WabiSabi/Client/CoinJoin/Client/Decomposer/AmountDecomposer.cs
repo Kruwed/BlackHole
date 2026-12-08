@@ -1,3 +1,4 @@
+using BlackHole.Helpers;
 using BlackHole.Crypto.Randomness;
 
 namespace BlackHole.WabiSabi.Client.CoinJoin.Client.Decomposer;
@@ -9,9 +10,11 @@ public class AmountDecomposer
 	/// <param name="maxAllowedOutputAmount">Max output amount that's allowed to be registered.</param>
 	/// <param name="availableVsize">Available virtual size for outputs.</param>
 	/// <param name="random">Allows testing by setting a seed value for the random number generator.</param>
-	public AmountDecomposer(FeeRate feeRate, Money minAllowedOutputAmount, Money maxAllowedOutputAmount, int availableVsize, IEnumerable<ScriptType> allowedOutputTypes, RandomnessProvider random)
+	/// <param name="dustForfeitLimit">Most that may be given up to the miners in order to fit the whole amount into standard denominations. <c>null</c> means the default.</param>
+	public AmountDecomposer(FeeRate feeRate, Money minAllowedOutputAmount, Money maxAllowedOutputAmount, int availableVsize, IEnumerable<ScriptType> allowedOutputTypes, RandomnessProvider random, Money? dustForfeitLimit = null)
 	{
 		FeeRate = feeRate;
+		DustForfeitLimit = dustForfeitLimit ?? Money.Coins(Constants.DefaultDustForfeitLimit);
 
 		AvailableVsize = availableVsize;
 		AllowedOutputTypes = allowedOutputTypes;
@@ -33,6 +36,15 @@ public class AmountDecomposer
 	public IEnumerable<ScriptType> AllowedOutputTypes { get; }
 	public Money MinAllowedOutputAmount { get; }
 	public Money MaxAllowedOutputAmount { get; }
+
+	/// <summary>
+	/// Most that may be given up to the miners in order to fit the whole amount into standard denominations.
+	/// </summary>
+	/// <remarks>
+	/// A remainder that is too small to be registered as an output cannot be kept, whatever the limit is.
+	/// Such a decomposition is only chosen when no decomposition respects the limit.
+	/// </remarks>
+	public Money DustForfeitLimit { get; }
 
 	public IReadOnlyList<Output> Denominations { get; }
 	public ScriptType ChangeScriptType { get; }
@@ -115,6 +127,19 @@ public class AmountDecomposer
 		var denomHashSet = denoms.ToHashSet();
 		var preCandidates = setCandidates.Select(x => x.Value).ToArray();
 
+		// Do not give up more than the limit. If every decomposition gives up more (the remainder is too small to be an output),
+		// then take the ones that give up the least.
+		var withinForfeitLimit = preCandidates.Where(x => FindForfeit(x.Decomposition, myInputSum) <= DustForfeitLimit).ToArray();
+		if (withinForfeitLimit.Length != 0)
+		{
+			preCandidates = withinForfeitLimit;
+		}
+		else
+		{
+			var smallestForfeit = preCandidates.Min(x => FindForfeit(x.Decomposition, myInputSum));
+			preCandidates = preCandidates.Where(x => FindForfeit(x.Decomposition, myInputSum) == smallestForfeit).ToArray();
+		}
+
 		// If there are changeless candidates, don't even consider ones with change.
 		var changelessCandidates = preCandidates.Where(x => x.Decomposition.All(y => denomHashSet.Contains(y))).ToArray();
 		var changeAvoided = changelessCandidates.Length != 0;
@@ -164,7 +189,7 @@ public class AmountDecomposer
 		{
 			throw new InvalidOperationException("The decomposer is creating money. Aborting.");
 		}
-		if (totalOutputAmount + MinAllowedOutputAmount + ChangeFee < myInputSum)
+		if (totalOutputAmount + Money.Max(DustForfeitLimit, MinAllowedOutputAmount + ChangeFee) < myInputSum)
 		{
 			throw new InvalidOperationException("The decomposer is losing money. Aborting.");
 		}
@@ -177,6 +202,10 @@ public class AmountDecomposer
 		return finalCandidate;
 	}
 
+	/// <returns>What is given up to the miners: the part of the input sum that is neither in an output nor pays for an output.</returns>
+	private static Money FindForfeit(IEnumerable<Output> decomposition, Money myInputSum) =>
+		myInputSum - decomposition.Sum(x => x.EffectiveCost);
+
 	private static Money FindChange(IEnumerable<Output> decomposition, HashSet<Output> denomHashSet)
 	{
 		return decomposition.Sum(x => denomHashSet.Contains(x) ? Money.Zero : x.Amount);
@@ -188,11 +217,11 @@ public class AmountDecomposer
 
 		var stdDenoms = denoms.Select(d => d.EffectiveCost.Satoshi).Where(x => x <= myInputSum.Satoshi).ToArray();
 
-		if (maxNumberOfOutputsAllowed > 1)
+		if (maxNumberOfOutputsAllowed > 1 && myInputSum.Satoshi > 1)
 		{
 			foreach (var decomposition in Decomposer.Decompose(
 				target: (long)myInputSum,
-				tolerance: MinAllowedOutputAmount + ChangeFee,
+				tolerance: Math.Min(DustForfeitLimit.Satoshi, myInputSum.Satoshi - 1), // A changeless decomposition gives up the remainder.
 				maxCount: Math.Min(maxNumberOfOutputsAllowed, 8), // Decomposer doesn't do more than 8.
 				denoms: stdDenoms))
 			{

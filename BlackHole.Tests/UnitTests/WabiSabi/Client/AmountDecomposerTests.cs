@@ -56,6 +56,71 @@ public class AmountDecomposerTests
 		Assert.All(outputValues, o => Assert.Equal(ScriptType.Taproot, o.ScriptType));
 	}
 
+	/// <summary>
+	/// The decomposer never gives up more than the dust forfeit limit, unless the remainder is too small to be registered as an output.
+	/// </summary>
+	[Theory]
+	[InlineData(100)]
+	[InlineData(5_000)]
+	[InlineData(100_000)]
+	public void ForfeitRespectsTheLimit(long dustForfeitLimit)
+	{
+		var feeRate = new FeeRate(2m);
+		var minOutputAmount = Money.Satoshis(5000);
+		var availableVsize = 8 * Constants.P2trOutputVirtualSize;
+		var changeFee = feeRate.GetFee(Constants.P2trOutputVirtualSize);
+		var limit = Money.Satoshis(dustForfeitLimit);
+
+		for (var i = 0; i < 30; i++)
+		{
+			var registeredCoinEffectiveValues = GenerateRandomCoins().Take(3).Select(c => c.EffectiveValue(feeRate)).ToList();
+			var theirCoinEffectiveValues = GenerateRandomCoins().Take(30).Select(c => c.EffectiveValue(feeRate)).ToList();
+			var myInputSum = registeredCoinEffectiveValues.Sum();
+
+			var amountDecomposer = new AmountDecomposer(feeRate, minOutputAmount, Money.Satoshis(ProtocolConstants.MaxAmountPerAlice), availableVsize, [ScriptType.Taproot], RandomnessProviders.Insecure, limit);
+			var outputs = amountDecomposer.Decompose(myInputSum, theirCoinEffectiveValues.Concat(registeredCoinEffectiveValues)).ToArray();
+
+			var forfeit = myInputSum - outputs.Sum(x => x.EffectiveCost);
+			Assert.True(forfeit >= Money.Zero);
+
+			// A remainder below the smallest output that can be registered cannot be kept, whatever the limit is.
+			var unavoidable = minOutputAmount + changeFee;
+			Assert.True(forfeit <= Money.Max(limit, unavoidable), $"Forfeit {forfeit.Satoshi} sats, limit {limit.Satoshi} sats.");
+		}
+	}
+
+	/// <summary>
+	/// An amount that is a standard denomination plus a small remainder: the remainder is given up when the limit allows it,
+	/// otherwise another decomposition is used.
+	/// </summary>
+	[Fact]
+	public void RemainderIsGivenUpOnlyWithinTheLimit()
+	{
+		var feeRate = new FeeRate(2m);
+		var minOutputAmount = Money.Satoshis(5000);
+		var availableVsize = 8 * Constants.P2trOutputVirtualSize;
+		var denomination = Money.Satoshis(1_048_576); // 2^20 sats, a standard denomination.
+		var remainder = Money.Satoshis(3000);
+		var myInputSum = denomination + feeRate.GetFee(Constants.P2trOutputVirtualSize) + remainder;
+		var allInputs = Enumerable.Repeat(Money.Satoshis(2_500_000), 20).Append(myInputSum).ToArray();
+
+		Money Forfeit(long limit)
+		{
+			var amountDecomposer = new AmountDecomposer(feeRate, minOutputAmount, Money.Satoshis(ProtocolConstants.MaxAmountPerAlice), availableVsize, [ScriptType.Taproot], RandomnessProviders.Insecure, Money.Satoshis(limit));
+			var outputs = amountDecomposer.Decompose(myInputSum, allInputs).ToArray();
+			return myInputSum - outputs.Sum(x => x.EffectiveCost);
+		}
+
+		for (var i = 0; i < 20; i++)
+		{
+			// The limit allows giving up the 3000 sats, so nothing forces a decomposition that gives up more.
+			Assert.True(Forfeit(5000) <= Money.Satoshis(5000));
+
+			// The limit does not allow giving up 3000 sats.
+			Assert.True(Forfeit(1000) <= Money.Satoshis(1000));
+		}
+	}
+
 	private static IEnumerable<Coin> GenerateRandomCoins()
 	{
 		using var key = new Key();

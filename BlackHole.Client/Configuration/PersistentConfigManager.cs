@@ -31,6 +31,7 @@ public static class PersistentConfigManager
 		JsonRpcServerPrefixes : new (["http://127.0.0.1:37128/", "http://localhost:37128/"]),
 		CoordinatorIdentifier : "CoinJoinCoordinatorIdentifier",
 		MaxCoinJoinMiningFeeRate : Constants.DefaultMaxCoinJoinMiningFeeRate,
+		DustForfeitLimit : Constants.DefaultDustForfeitLimit,
 		AbsoluteMinInputCount : Constants.DefaultAbsoluteMinInputCount,
 		MaxDaysInMempool : Constants.DefaultMaxDaysInMempool,
 		ConfigVersion : CurrentConfigVersion);

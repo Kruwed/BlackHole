@@ -23,6 +23,7 @@ public partial class CoordinatorTabSettingsViewModel : RoutableViewModel
 	[AutoNotify] private string _coordinatorUri;
 	[AutoNotify] private string _maxCoinJoinMiningFeeRate;
 	[AutoNotify] private string _absoluteMinInputCount;
+	[AutoNotify] private string _dustForfeitLimit;
 
 	public CoordinatorTabSettingsViewModel(UiContext uiContext, ApplicationSettings settings) : base(uiContext)
 	{
@@ -31,10 +32,12 @@ public partial class CoordinatorTabSettingsViewModel : RoutableViewModel
 		this.ValidateProperty(x => x.CoordinatorUri, ValidateCoordinatorUri);
 		this.ValidateProperty(x => x.MaxCoinJoinMiningFeeRate, ValidateMaxCoinJoinMiningFeeRate);
 		this.ValidateProperty(x => x.AbsoluteMinInputCount, ValidateAbsoluteMinInputCount);
+		this.ValidateProperty(x => x.DustForfeitLimit, ValidateDustForfeitLimit);
 
 		_coordinatorUri = settings.CoordinatorUri;
 		_maxCoinJoinMiningFeeRate = settings.MaxCoinJoinMiningFeeRate;
 		_absoluteMinInputCount = settings.AbsoluteMinInputCount;
+		_dustForfeitLimit = settings.DustForfeitLimit;
 
 		this.WhenAnyValue(
 				x => x.Settings.CoordinatorUri,
@@ -52,6 +55,31 @@ public partial class CoordinatorTabSettingsViewModel : RoutableViewModel
 	}
 
 	public bool IsReadOnly => Settings.IsOverridden;
+
+	private void ValidateDustForfeitLimit(IValidationErrors errors)
+	{
+		var dustForfeitLimit = DustForfeitLimit;
+
+		if (string.IsNullOrWhiteSpace(dustForfeitLimit))
+		{
+			return;
+		}
+
+		// The entry box may group the digits with spaces.
+		if (!decimal.TryParse(dustForfeitLimit.Replace(" ", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var dustForfeitLimitDecimal))
+		{
+			errors.Add(ErrorSeverity.Error, "Invalid number.");
+			return;
+		}
+
+		if (dustForfeitLimitDecimal is < Constants.MinDustForfeitLimit or > Constants.MaxDustForfeitLimit)
+		{
+			errors.Add(ErrorSeverity.Error, $"Must be between {Constants.MinDustForfeitLimit:0.00000000} and {Constants.MaxDustForfeitLimit:0.00000000} BTC.");
+			return;
+		}
+
+		Settings.DustForfeitLimit = dustForfeitLimitDecimal.ToString("0.00000000", CultureInfo.InvariantCulture);
+	}
 
 	public ApplicationSettings Settings { get; }
 
