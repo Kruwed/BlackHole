@@ -1,0 +1,50 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:sys="using:System"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <sys:Double x:Key="IconElementThemeHeight">16</sys:Double>
+    <Easing x:Key="FluentEasing">0.4,0,0.6,1</Easing>
+    <KeySpline x:Key="FluentKeySpline">0.4,0,0.6,1</KeySpline>
+    <FontFamily x:Key="MonospacedFont">avares://BlackHole.Fluent/Assets/Fonts#Roboto Mono</FontFamily>
+    <FontFamily x:Key="AmountsFont">avares://BlackHole.Fluent/Assets/Fonts#Amounts Mono</FontFamily>
+    <FontFamily x:Key="BlackHoleLogoTextFont">avares://BlackHole.Fluent/Assets/Fonts#Objectivity</FontFamily>
+    <sys:Int32 x:Key="MaxLabelLength">50</sys:Int32>
+    <x:Double x:Key="LabelMaxWidth">120</x:Double>
+    <x:String x:Key="LabelsWatermarkText">Person or Company i.e. Alice, Bob, Pizza Inc</x:String>
+  </Styles.Resources>
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/ContextMenu.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/Button.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/Checkmark.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/ContentArea.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/Dialog.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/FontSizes.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/IconButton.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/InfoMessage.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/NavBarItem.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/OptionButton.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/PathIcon.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/Separator.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/SplitView.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/TextBox.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/NotificationCard.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/HyperlinkButton.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/CurrencyEntryBox.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/TreeDataGrid.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/RadioButton.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/SettingsLayout.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/Slider.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/ToolTip.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/FlyoutPresenter.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/ToggleSwitch.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/ScrollViewer.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/CuedScrollViewer.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/TileButton.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/PreviewItem.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/TagsBox.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/MenuItem.axaml" />
+  <!--TODO @SuperJMN: Convert this to control? Is it worth the effort?-->
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/CopyablePasswordTextBox.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/ScrollBar.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/ComboBoxItem.axaml" />
+  <StyleInclude Source="avares://BlackHole.Fluent/Styles/TabControl.axaml" />
+</Styles>

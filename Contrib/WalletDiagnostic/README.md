@@ -3,13 +3,13 @@ Wallet diagnostic
 
 Toolset for observe the internal state of wallets.
 
-## Wasabi keys state generation
+## Black Hole keys state generation
 
-Create a visual representation from a Wasabi keys dump.
+Create a visual representation from a Black Hole keys dump.
 
 ### How to run it
 
-Run Wasabi, open the wallet you are interested in.
+Run Black Hole, open the wallet you are interested in.
 
 Next open a terminal and enter:
 
@@ -25,13 +25,13 @@ dotnet fsi keygraph.fsx <wallet-name>
 
 None
 
-## Wasabi CoinGraph generation
+## Black Hole CoinGraph generation
 
-Create a visual representation from a Wasabi coins dump.
+Create a visual representation from a Black Hole coins dump.
 
 ### How to run it
 
-Run Wasabi, open the wallet you are interested in.
+Run Black Hole, open the wallet you are interested in.
 
 Next open a terminal and enter:
 

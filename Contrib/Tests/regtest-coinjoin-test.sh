@@ -1,16 +1,32 @@
 #!/usr/bin/env bash
 
+# End-to-end coinjoin test on regtest.
+#
+# It starts a Bitcoin full node, a coordinator and several wallet daemons (every daemon has a single wallet),
+# funds the wallets and makes them take part in a single round coinjoin with the coins that are selected here.
+#
+# Requirements: bitcoind, curl, jq and the .NET SDK. Run it from the root of the repository.
+
 set -e
 
-# Configuration
-BITCOIN_DATADIR="/tmp/bitcoin-regtest"
-WASABI_DATADIR="/tmp/wasabi"
-BITCOIN_RPC_PORT=18443
-BITCOIN_P2P_PORT=18444
-COORDINATOR_PORT=37126
-WASABI_WALLET_RPC_PORT=37128
-WASABI_JSONRPC_USER="wasabi_rpc_user"
-WASABI_JSONRPC_PASSWORD="wasabi_rpc_password"
+# Configuration (can be overridden with environment variables)
+BITCOIND="${BITCOIND:-bitcoind}"
+BASE_DIR="${BASE_DIR:-/tmp/blackhole-regtest-coinjoin}"
+BITCOIN_RPC_PORT="${BITCOIN_RPC_PORT:-18443}"
+BITCOIN_P2P_PORT="${BITCOIN_P2P_PORT:-18444}"
+COORDINATOR_PORT="${COORDINATOR_PORT:-37126}"
+FIRST_WALLET_RPC_PORT="${FIRST_WALLET_RPC_PORT:-37130}"
+NUM_WALLETS="${NUM_WALLETS:-5}"
+COINS_PER_WALLET="${COINS_PER_WALLET:-2}"
+TEST_TIMEOUT="${TEST_TIMEOUT:-600}"
+BUILD="${BUILD:-yes}"
+
+BITCOIN_DATADIR="$BASE_DIR/bitcoin"
+COORDINATOR_DATADIR="$BASE_DIR/coordinator"
+COORDINATOR_LOGFILE="$COORDINATOR_DATADIR/Logs.txt"
+BLACKHOLE_JSONRPC_USER="blackhole_rpc_user"
+BLACKHOLE_JSONRPC_PASSWORD="blackhole_rpc_password"
+WALLET_PASSWORD="regtest wallet password"
 
 # Colors for output
 RED='\033[0;31m'
@@ -18,73 +34,127 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
+PIDS=()
+
 cleanup() {
-    kill $COORDINATOR_PID
-    kill $WALLET_PID
-    bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest stop
-    rm -rf $WASABI_DATADIR/Client/Wallets
-    rm -rf $BITCOIN_DATADIR
-    exit
+  for pid in "${PIDS[@]}"; do
+    kill "$pid" 2>/dev/null || true
+  done
+  bitcoin_rpc stop > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-echo -e "${YELLOW}Starting Bitcoin node in regtest...${NC}"
-mkdir -p "$BITCOIN_DATADIR"
+# Calls the RPC interface of the Bitcoin full node: bitcoin_rpc <method> [<params as JSON array>] [<wallet>]
+bitcoin_rpc() {
+  local method="$1"
+  local params="${2:-[]}"
+  local wallet="${3:-}"
+  local url="http://127.0.0.1:$BITCOIN_RPC_PORT/"
+  if [[ -n "$wallet" ]]; then
+    url="${url}wallet/$wallet"
+  fi
 
-bitcoind \
+  local response
+  response=$(curl -s -u regtest:regtest -H "Content-Type: text/plain" \
+    -d "{\"jsonrpc\":\"1.0\",\"id\":\"test\",\"method\":\"$method\",\"params\":$params}" "$url") || return 1
+
+  # The node is not listening yet, it is still warming up or the call failed.
+  if [[ "$(echo "$response" | jq -r 'if type == "object" then .error else "invalid" end' 2>/dev/null)" != "null" ]]; then
+    echo -e "${RED}Bitcoin node: '$method' failed: $(echo "$response" | jq -r '.error.message' 2>/dev/null)${NC}" >&2
+    return 1
+  fi
+
+  echo "$response" | jq -c '.result'
+}
+
+mine_blocks() {
+  local address
+  address=$(bitcoin_rpc getnewaddress '[]' default | jq -r '.')
+  bitcoin_rpc generatetoaddress "[$1, \"$address\"]" > /dev/null
+}
+
+# Calls the RPC interface of a wallet daemon: blackhole_rpc <wallet index> <method> [<params as JSON array>]
+blackhole_rpc() {
+  local index="$1"
+  local method="$2"
+  local params="${3:-[]}"
+  local port=$((FIRST_WALLET_RPC_PORT + index))
+
+  local response
+  response=$(curl -s -u "${BLACKHOLE_JSONRPC_USER}:${BLACKHOLE_JSONRPC_PASSWORD}" -H "Content-Type: application/json" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"$method\",\"params\":$params}" "http://127.0.0.1:${port}/") || return 1
+
+  # The daemon is not listening yet or it did not answer with JSON.
+  if ! echo "$response" | jq -e 'type == "object"' > /dev/null 2>&1; then
+    return 1
+  fi
+
+  local error
+  error=$(echo "$response" | jq -r '.error.message // empty' 2>/dev/null)
+  if [[ -n "$error" ]]; then
+    echo -e "${RED}Wallet $index: '$method' failed: $error${NC}" >&2
+    return 1
+  fi
+
+  echo "$response" | jq -c '.result'
+}
+
+wait_until() {
+  local description="$1"
+  local timeout="$2"
+  shift 2
+
+  for (( t = 0; t < timeout; t++ )); do
+    if "$@" > /dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+
+  echo -e "${RED}Timeout: $description${NC}"
+  exit 1
+}
+
+rm -rf "$BASE_DIR"
+mkdir -p "$BITCOIN_DATADIR" "$COORDINATOR_DATADIR"
+
+#---------------------------------------------------------------------------------
+echo -e "${YELLOW}Starting Bitcoin node in regtest...${NC}"
+
+"$BITCOIND" \
   -regtest \
   -datadir="$BITCOIN_DATADIR" \
-  -rpcport=$BITCOIN_RPC_PORT \
-  -port=$BITCOIN_P2P_PORT \
+  -rpcport="$BITCOIN_RPC_PORT" \
+  -port="$BITCOIN_P2P_PORT" \
   -server \
   -rpcuser=regtest \
   -rpcpassword=regtest \
-  -blockfilterindex=1 \
   -fallbackfee=0.0001 \
-  -daemon
+  -listen=0 \
+  -daemon > /dev/null
 
-sleep 5
-
+wait_until "Bitcoin RPC is not ready." 60 bitcoin_rpc getblockchaininfo
 echo -e "${GREEN}✓ Bitcoin node started${NC}"
 
-# Wait for bitcoin to be ready
-echo -e "${YELLOW}Waiting for Bitcoin RPC to be ready...${NC}"
-for i in {1..30}; do
-  if bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest getblockchaininfo &>/dev/null; then
-    echo -e "${GREEN}✓ Bitcoin RPC is ready${NC}"
-    break
-  fi
-  sleep 1
-done
-
-# Create default wallet
-echo -e "${YELLOW}Creating default wallet...${NC}"
-bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest createwallet "default" > /dev/null 2>&1 || true
-
-# Create default wallet
-echo -e "${YELLOW}Loading default wallet...${NC}"
-bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest loadwallet "default" > /dev/null 2>&1 || true
-
-# Generate some blocks to have coins
+bitcoin_rpc createwallet '["default"]' > /dev/null
 echo -e "${YELLOW}Generating initial blocks...${NC}"
-bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest generatetoaddress 150 $(bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest -rpcwallet="default" getnewaddress) > /dev/null
+mine_blocks 150
 
-echo -e "${YELLOW}Build all Wasabi projects from source...${NC}"
-dotnet build > /dev/null 2>&1 || { echo -e "${RED}Failed to build.${NC}"; exit 1; }
+#---------------------------------------------------------------------------------
+if [[ "$BUILD" == "yes" ]]; then
+  echo -e "${YELLOW}Building the coordinator and the daemon...${NC}"
+  dotnet build BlackHole.Coordinator > /dev/null 2>&1 || { echo -e "${RED}Failed to build the coordinator.${NC}"; exit 1; }
+  dotnet build BlackHole.Daemon > /dev/null 2>&1 || { echo -e "${RED}Failed to build the daemon.${NC}"; exit 1; }
+fi
 
-echo -e "${YELLOW}Starting Wasabi Coordinator...${NC}"
-mkdir -p "$WASABI_DATADIR/Coordinator"
+#---------------------------------------------------------------------------------
+echo -e "${YELLOW}Starting the coordinator...${NC}"
 
-# Start coordinator in background
-WASABI_COORDINATOR_DATADIR="$WASABI_DATADIR/Coordinator"
-WASABI_COORDINATOR_LOGFILE="$WASABI_COORDINATOR_DATADIR/Logs.txt"
-rm -f "$WASABI_COORDINATOR_LOGFILE"
-
-cat > $WASABI_COORDINATOR_DATADIR/Config.json << EOF
+cat > "$COORDINATOR_DATADIR/Config.json" << EOF
 {
   "Network": "RegTest",
   "MainNetBitcoinRpcUri": "http://localhost:$BITCOIN_RPC_PORT",
-  "TestNetBitcoinRpcUri": "http://localhost:$BITCOIN_RPC_PORT",
+  "SignetBitcoinRpcUri": "http://localhost:$BITCOIN_RPC_PORT",
   "RegTestBitcoinRpcUri": "http://localhost:$BITCOIN_RPC_PORT",
   "BitcoinRpcConnectionString": "regtest:regtest",
   "ConfirmationTarget": 108,
@@ -92,7 +162,6 @@ cat > $WASABI_COORDINATOR_DATADIR/Config.json << EOF
   "DoSMinTimeForFailedToVerify": "31d 0h 0m 0s",
   "DoSMinTimeForCheating": "1d 0h 0m 0s",
   "DoSPenaltyFactorForDisruptingConfirmation": 0.2,
-  "DoSPenaltyFactorForDisruptingSignalReadyToSign": 1,
   "DoSPenaltyFactorForDisruptingSigning": 1,
   "DoSPenaltyFactorForDisruptingByDoubleSpending": 3,
   "DoSMinTimeInPrison": "0d 0h 20m 0s",
@@ -102,12 +171,11 @@ cat > $WASABI_COORDINATOR_DATADIR/Config.json << EOF
   "StandardInputRegistrationTimeout": "0d 0h 3m 0s",
   "BlameInputRegistrationTimeout": "0d 0h 3m 0s",
   "ConnectionConfirmationTimeout": "0d 0h 1m 0s",
-  "OutputRegistrationTimeout": "0d 0h 1m 0s",
+  "OutputRegistrationTimeout": "0d 0h 0m 40s",
   "TransactionSigningTimeout": "0d 0h 1m 0s",
   "FailFastOutputRegistrationTimeout": "0d 0h 3m 0s",
-  "FailFastTransactionSigningTimeout": "0d 0h 1m 0s",
   "RoundExpiryTimeout": "0d 0h 5m 0s",
-  "MaxInputCountByRound": 10,
+  "MaxInputCountByRound": $((NUM_WALLETS * COINS_PER_WALLET)),
   "MinInputCountByRoundMultiplier": 0.5,
   "MinInputCountByBlameRoundMultiplier": 0.4,
   "RoundDestroyerThreshold": 375,
@@ -115,13 +183,8 @@ cat > $WASABI_COORDINATOR_DATADIR/Config.json << EOF
   "CoordinatorExtPubKeyCurrentDepth": 1,
   "RoundParallelization": 1,
   "CoordinatorIdentifier": "CoinJoinCoordinatorIdentifier",
-  "AllowP2wpkhInputs": true,
   "AllowP2trInputs": true,
-  "AllowP2wpkhOutputs": true,
   "AllowP2trOutputs": true,
-  "AllowP2pkhOutputs": false,
-  "AllowP2shOutputs": false,
-  "AllowP2wshOutputs": false,
   "DelayTransactionSigning": false,
   "AnnouncerConfig": {
     "CoordinatorName": "Coordinator",
@@ -140,157 +203,147 @@ cat > $WASABI_COORDINATOR_DATADIR/Config.json << EOF
 }
 EOF
 
-export ASPNETCORE_HTTP_PORTS="$COORDINATOR_PORT"
-dotnet run --project WalletWasabi.Coordinator -- --logevel=debug --datadir="$WASABI_COORDINATOR_DATADIR" &> "$WASABI_COORDINATOR_DATADIR/stdout.log" &
-COORDINATOR_PID=$!
+ASPNETCORE_HTTP_PORTS="$COORDINATOR_PORT" dotnet run --no-build --project BlackHole.Coordinator -- \
+  --datadir="$COORDINATOR_DATADIR" &> "$COORDINATOR_DATADIR/stdout.log" &
+PIDS+=($!)
 
-sleep 5
-echo -e "${GREEN}✓ Coordinator started (PID: $COORDINATOR_PID; Directory: $WASABI_COORDINATOR_DATADIR)${NC}"
+# Any HTTP response means that the coordinator is listening.
+wait_until "The coordinator did not start." 120 curl -s -o /dev/null "http://127.0.0.1:$COORDINATOR_PORT/"
+echo -e "${GREEN}✓ Coordinator started (directory: $COORDINATOR_DATADIR)${NC}"
 
-echo -e "${YELLOW}Starting Wasabi Wallet Client${NC}"
+#---------------------------------------------------------------------------------
+echo -e "${YELLOW}Starting $NUM_WALLETS wallet daemons...${NC}"
 
-mkdir -p "$WASABI_DATADIR/Client"
+for (( i = 0; i < NUM_WALLETS; i++ )); do
+  WALLET_DATADIR="$BASE_DIR/wallet$i"
+  mkdir -p "$WALLET_DATADIR"
 
-# Start wallet daemon
-dotnet run --project WalletWasabi.Daemon -- \
-  --loglevel=trace \
-  --network=regtest \
-  --coordinatorUri="http://127.0.0.1:$COORDINATOR_PORT" \
-  --bitcoinrpcendpoint="http://127.0.0.1:$BITCOIN_RPC_PORT/" \
-  --bitcoinrpccredentialstring="regtest:regtest" \
-  --rpcport=$WASABI_WALLET_RPC_PORT \
-  --datadir="$WASABI_DATADIR/Client" \
-  --jsonrpcserverenabled=true \
-  --jsonrpcuser="$WASABI_JSONRPC_USER" \
-  --jsonrpcpassword="$WASABI_JSONRPC_PASSWORD" \
-  --maxcoinjoinminingfeerate=500 \
-  --absolutemininputcount=4 \
-  --usetor="disabled" &> "$WASABI_DATADIR/Client/stdout.log" &
+  # The wallet learns everything about the blockchain from the RPC interface of the Bitcoin full node.
+  dotnet run --no-build --project BlackHole.Daemon -- \
+    --loglevel=debug \
+    --network=regtest \
+    --coordinatoruri="http://127.0.0.1:$COORDINATOR_PORT" \
+    --bitcoinrpcendpoint="http://127.0.0.1:$BITCOIN_RPC_PORT/" \
+    --bitcoinrpccredentialstring="regtest:regtest" \
+    --datadir="$WALLET_DATADIR" \
+    --jsonrpcserverenabled=true \
+    --jsonrpcserverprefixes="http://127.0.0.1:$((FIRST_WALLET_RPC_PORT + i))/" \
+    --jsonrpcuser="$BLACKHOLE_JSONRPC_USER" \
+    --jsonrpcpassword="$BLACKHOLE_JSONRPC_PASSWORD" \
+    --maxcoinjoinminingfeerate=500 \
+    --absolutemininputcount=4 \
+    --usetor="disabled" &> "$WALLET_DATADIR/stdout.log" &
+  PIDS+=($!)
+done
 
-WALLET_PID=$!
+for (( i = 0; i < NUM_WALLETS; i++ )); do
+  wait_until "Wallet daemon $i did not start." 120 blackhole_rpc "$i" getstatus
+done
+echo -e "${GREEN}✓ Wallet daemons started${NC}"
 
-echo -e "${YELLOW}Wait for Wasabi Wallet Client (PID $WALLET_PID, data directory '$WASABI_DATADIR') to fully start...${NC}"
-sleep 5
+#---------------------------------------------------------------------------------
+echo -e "${YELLOW}Creating and funding the wallets...${NC}"
 
-echo -e "${YELLOW}Creating wallets in Wasabi Client${NC}"
-
-wasabi_rpc_call() {
-  local request="$1"
-  local wallet_name="${2:-}"
-  echo "→ ${request}" >&2
-
-  local response curl_exit http_code
-
-  response=$(curl -s -S -w '\n%{http_code}' \
-      -u "${WASABI_JSONRPC_USER}:${WASABI_JSONRPC_PASSWORD}" \
-      -X POST "http://127.0.0.1:${WASABI_WALLET_RPC_PORT}/${wallet_name}" \
-      -H "Content-Type: application/json" -d "$request")
-  curl_exit=$?
-
-  if [[ $curl_exit -ne 0 ]]; then
-    echo "← Error: curl exit code was ${curl_exit}" >&2
-    return 1
+for (( i = 0; i < NUM_WALLETS; i++ )); do
+  # The backup of the wallet is a single SLIP39 share by default. The password only encrypts the wallet file.
+  shares=$(blackhole_rpc "$i" createwallet "[\"$WALLET_PASSWORD\"]")
+  if [[ "$(echo "$shares" | jq 'length')" -ne 1 ]]; then
+    echo -e "${RED}Wallet $i: a single backup share was expected.${NC}"
+    exit 1
   fi
 
-  http_code=$(tail -n1 <<< "$response")
-  response=$(sed '$d' <<< "$response")
+  blackhole_rpc "$i" loadwallet > /dev/null
 
-  if [[ "$http_code" != "200" ]]; then
-    echo "← Error: HTTP status ${http_code}, HTTP body: ${response:-<empty>}" >&2
-    return 1
-  else
-    echo "← ${response:-<empty>}" >&2
-    echo "$response"
-  fi
-}
-
-# Function to start a wallet and perform coinjoin
-create_and_fund_wallet() {
-  local wallet_name=$1
-
-  echo -e "${YELLOW}Creating Wasabi wallet $wallet_name...${NC}"
-  local request="{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"createwallet\",\"params\":[\"$wallet_name\", \"\"]}"
-  wasabi_rpc_call "$request"
-
-  echo -e "${YELLOW}Generating a block to make sure wallet loading will succeed...${NC}"
-  bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest generatetoaddress 1 $(bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest -rpcwallet="default" getnewaddress) > /dev/null
-
-  echo -e "${YELLOW}Loading wallet $wallet_name...${NC}"
-  local request="{\"jsonrpc\":\"2.0\",\"id\":\"2\",\"method\":\"loadwallet\",\"params\":[\"$wallet_name\"]}"
-  wasabi_rpc_call "$request"
-
-  sleep 25
-  local i
-  for (( i = 0; i < 4; i++ )); do
-    echo -e "${YELLOW}Generating address #$i for $wallet_name in Wasabi client...${NC}"
-    local request='{"jsonrpc":"2.0","id":"3","method":"getnewaddress","params":["label"]}'
-    local response
-    response=$(wasabi_rpc_call "$request" "$wallet_name")
-
-    local address=$(echo "$response" | jq -r '.result.address')
-
-    if [[ -z "$address" || "$address" == "null" ]]; then
-        echo -e "${RED}Error: Failed to get new address for wallet '$wallet_name' from Wasabi Client${NC}"
-        exit 1
+  for (( c = 0; c < COINS_PER_WALLET; c++ )); do
+    address=$(blackhole_rpc "$i" getnewaddress | jq -r '.address')
+    if [[ "$address" != bcrt1p* ]]; then
+      echo -e "${RED}Wallet $i: '$address' is not a Taproot address.${NC}"
+      exit 1
     fi
-
-    echo -e "${YELLOW}Sending funds to $wallet_name from Bitcoin node ($address)...${NC}"
-    bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest -rpcwallet="default" \
-      sendtoaddress "$address" 1.0 > /dev/null
+    bitcoin_rpc sendtoaddress "[\"$address\", 1.0]" default > /dev/null
   done
-}
-
-start_coinjoin()
-{
-  local wallet_name=$1
-  echo -e "${YELLOW}Starting coinjoin...${NC}"
-  local request='{"jsonrpc":"2.0","id":"1","method":"startcoinjoin","params":[]}'
-  wasabi_rpc_call "$request" "$wallet_name" > /dev/null
-
-  echo -e "${GREEN}✓ Coinjoin initiated for $wallet_name${NC}"
-}
-
-# Start multiple wallets and initiate coinjoins
-echo -e "${YELLOW}Starting multiple wallets and initiating coinjoins...${NC}"
-
-for (( i = 0; i < 5; i++ )); do
-  create_and_fund_wallet "wallet$i"
-  sleep 2
 done
 
-echo -e "${GREEN}✓ Wallets created and well funded${NC}"
+mine_blocks 1
 
-# Generate a block to confirm
-echo -e "${YELLOW}Mine a new block to confirm all transactions${NC}"
-bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest \
-  generatetoaddress 1 $(bitcoin-cli -regtest -rpcport=$BITCOIN_RPC_PORT -rpcuser=regtest -rpcpassword=regtest -rpcwallet="default" getnewaddress) > /dev/null
+has_confirmed_coins() {
+  [[ "$(blackhole_rpc "$1" listunspentcoins | jq '[.[] | select(.confirmed == true)] | length')" -eq "$COINS_PER_WALLET" ]]
+}
 
-sleep 2
+for (( i = 0; i < NUM_WALLETS; i++ )); do
+  wait_until "Wallet $i did not find its coins." 120 has_confirmed_coins "$i"
+done
+echo -e "${GREEN}✓ Wallets created and funded${NC}"
 
-echo -e "${YELLOW}Starting coinjoins...${NC}"
-for (( i = 0; i < 5; i++ )); do
-  start_coinjoin "wallet$i" &
-  sleep 2
+#---------------------------------------------------------------------------------
+echo -e "${YELLOW}Starting the coinjoins...${NC}"
+
+# Payments made in a coinjoin can go to addresses that are not Taproot: wallet 0 pays to a P2WPKH
+# address and wallet 1 to a P2PKH address of the Bitcoin node's own wallet.
+PAYMENT_SATS=5000000
+PAYMENT_ADDRESSES=()
+PAYMENT_ADDRESS_TYPES=("bech32" "legacy")
+for (( i = 0; i < ${#PAYMENT_ADDRESS_TYPES[@]} && i < NUM_WALLETS; i++ )); do
+  payment_address=$(bitcoin_rpc getnewaddress "[\"\", \"${PAYMENT_ADDRESS_TYPES[$i]}\"]" default | jq -r '.')
+  PAYMENT_ADDRESSES+=("$payment_address")
+  blackhole_rpc "$i" payincoinjoin "[\"$payment_address\", $PAYMENT_SATS, \"$WALLET_PASSWORD\"]" > /dev/null
 done
 
-echo -e "${GREEN}✓ All wallets started and coinjoins initiated${NC}"
-echo -e "${YELLOW}Bitcoin node PID: $BITCOIN_PID${NC}"
-echo -e "${YELLOW}Coordinator PID: $COORDINATOR_PID${NC}"
-echo -e "${YELLOW}Wasabi Wallet Daemon PID: $WALLET_PID${NC}"
-echo -e "${YELLOW}Bitcoin datadir: $BITCOIN_DATADIR${NC}"
-echo -e "${YELLOW}Wasabi datadir: $WASABI_DATADIR${NC}"
+for (( i = 0; i < NUM_WALLETS; i++ )); do
+  # Coins are never selected automatically: the coins to coinjoin are given explicitly.
+  coins=$(blackhole_rpc "$i" listunspentcoins | jq -c '[.[] | {transactionid: .txid, index: .index}]')
+  echo "$coins" > "$BASE_DIR/wallet$i/coins-before.json"
+  blackhole_rpc "$i" listunspentcoins | jq -r '.[].address' | sort > "$BASE_DIR/wallet$i/addresses-before.txt"
+  blackhole_rpc "$i" startcoinjoin "[$coins, \"$WALLET_PASSWORD\"]" > /dev/null
+done
+echo -e "${GREEN}✓ Coinjoin started by all the wallets${NC}"
 
+echo -e "${YELLOW}Waiting for the coinjoin transaction...${NC}"
+wait_until "No coinjoin after $TEST_TIMEOUT seconds." "$TEST_TIMEOUT" grep -q "Successfully broadcast the coinjoin" "$COORDINATOR_LOGFILE"
+echo -e "${GREEN}✓ WE HAVE A COINJOIN!!!!${NC}"
 
-# Keep script running
-echo -e "${GREEN}✓ Setup complete.${NC}"
-echo -e "${YELLOW}Wait for coinjoin, or press Ctrl+C to stop all services.${NC}"
-TEST_TIMEOUT=600
+mine_blocks 1
 
-timeout $TEST_TIMEOUT tail -f "$WASABI_COORDINATOR_LOGFILE" | grep -q "Successfully broadcast the coinjoin"
+#---------------------------------------------------------------------------------
+echo -e "${YELLOW}Checking the wallets...${NC}"
 
-if [ $? -eq 0 ]; then
-  echo -e "${GREEN}✓ WE HAVE A COINJOIN!!!!${NC}"
-else
-  echo -e "${RED}Timeout: No coinjoin after $TEST_TIMEOUT seconds.${NC}"
-  exit 1
-fi
+is_coinjoin_over() {
+  local index="$1"
+  local spent
+  spent=$(jq -r '.[].transactionid' "$BASE_DIR/wallet$index/coins-before.json" | sort -u)
+  local unspent
+  unspent=$(blackhole_rpc "$index" listunspentcoins | jq -r '.[] | select(.confirmed == true) | .txid' | sort -u)
+
+  # The wallet has confirmed coins and none of them is one of the registered coins.
+  [[ -n "$unspent" ]] && [[ -z "$(comm -12 <(echo "$spent") <(echo "$unspent"))" ]] \
+    && [[ "$(blackhole_rpc "$index" getwalletinfo | jq -r '.coinjoinStatus')" == "Idle" ]]
+}
+
+for (( i = 0; i < NUM_WALLETS; i++ )); do
+  # It is a single round coinjoin: the wallet stops coinjoining after the transaction.
+  wait_until "Wallet $i did not finish its coinjoin." 180 is_coinjoin_over "$i"
+
+  # Every output was registered with an address that was never used before.
+  blackhole_rpc "$i" listunspentcoins | jq -r '.[].address' | sort > "$BASE_DIR/wallet$i/addresses-after.txt"
+  if [[ -n "$(comm -12 "$BASE_DIR/wallet$i/addresses-before.txt" "$BASE_DIR/wallet$i/addresses-after.txt")" ]]; then
+    echo -e "${RED}Wallet $i: an address was reused.${NC}"
+    exit 1
+  fi
+  if [[ -n "$(uniq -d "$BASE_DIR/wallet$i/addresses-after.txt")" ]]; then
+    echo -e "${RED}Wallet $i: two coinjoin outputs share an address.${NC}"
+    exit 1
+  fi
+
+  echo -e "${GREEN}✓ Wallet $i: $(wc -l < "$BASE_DIR/wallet$i/addresses-after.txt") coins after the coinjoin, coinjoin stopped${NC}"
+done
+
+for (( i = 0; i < ${#PAYMENT_ADDRESSES[@]}; i++ )); do
+  received=$(bitcoin_rpc getreceivedbyaddress "[\"${PAYMENT_ADDRESSES[$i]}\", 1]" default)
+  if [[ "$(echo "$received" | jq "(. * 100000000 | round) == $PAYMENT_SATS")" != "true" ]]; then
+    echo -e "${RED}The ${PAYMENT_ADDRESS_TYPES[$i]} payment of wallet $i was not made in the coinjoin (received: $received BTC).${NC}"
+    exit 1
+  fi
+  echo -e "${GREEN}✓ Wallet $i paid a ${PAYMENT_ADDRESS_TYPES[$i]} address in the coinjoin${NC}"
+done
+
+echo -e "${GREEN}✓ Test passed.${NC}"

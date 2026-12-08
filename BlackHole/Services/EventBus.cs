@@ -1,0 +1,126 @@
+using BlackHole.BitcoinRpc;
+using BlackHole.FeeRateEstimation;
+using BlackHole.Blockchain.TransactionProcessing;
+using BlackHole.Blockchain.Transactions;
+using BlackHole.WabiSabi.Client.Batching;
+using BlackHole.WabiSabi.Client.CoinJoin.Client;
+
+namespace BlackHole.Services;
+using SubscriptionRegistry = Dictionary<Type, List<EventBus.Subscription>>;
+
+public class EventBus
+{
+	private readonly SubscriptionRegistry _subscriptions = new();
+	private readonly Lock _syncObj = new();
+
+	public IDisposable Subscribe(Type eventType, Action<object> action)
+	{
+		lock (_syncObj)
+		{
+			if (!_subscriptions.ContainsKey(eventType))
+			{
+				_subscriptions.Add(eventType, []);
+			}
+
+			var subscription = Subscription.Create(eventType, action, this);
+			_subscriptions[eventType].Add(subscription);
+			return subscription;
+		}
+	}
+
+	public IDisposable Subscribe<TEvent>(Action<TEvent> action) where TEvent : notnull
+		=> Subscribe(typeof(TEvent), arg => action((TEvent)arg));
+
+	private void Unsubscribe(Subscription subscription)
+	{
+		lock (_syncObj)
+		{
+			Type type = subscription.Type;
+			if (_subscriptions.TryGetValue(type, out var allSubscriptions))
+			{
+				var subscriptionToRemove = allSubscriptions.FirstOrDefault(x => x == subscription);
+				if (subscriptionToRemove != null)
+				{
+					allSubscriptions.Remove(subscriptionToRemove);
+				}
+			}
+		}
+	}
+
+	public void Publish<TEvent>(TEvent eventItem) where TEvent : notnull
+	{
+		Subscription[] allSubscriptions;
+		lock (_syncObj)
+		{
+			if (!_subscriptions.TryGetValue(typeof(TEvent), out var subscriptions))
+			{
+				return;
+			}
+
+			allSubscriptions = subscriptions.ToArray();
+		}
+
+		foreach (var subscription in allSubscriptions)
+		{
+			try
+			{
+				subscription.Invoke(eventItem);
+			}
+			catch (Exception ex)
+			{
+				Logger.LogError($"Error in event subscriber: {ex}");
+			}
+		}
+	}
+
+	internal class Subscription : IDisposable
+	{
+		public Type Type { get; }
+		private readonly Action<object> _action;
+		private readonly EventBus _eventBus;
+
+		public static Subscription Create(Type eventType, Action<object> action, EventBus eventBus) =>
+			new(action, eventType, eventBus);
+
+		public static Subscription Create<TEvent>(Action<TEvent> action, EventBus eventBus) =>
+			new(o => action((TEvent)o), typeof(TEvent), eventBus);
+
+		private Subscription(Action<object> action, Type type, EventBus eventBus)
+		{
+			Type = type;
+			_action = action;
+			_eventBus = eventBus;
+		}
+
+		public void Invoke<TEvent>(TEvent param) where TEvent : notnull
+		{
+			_action(param);
+		}
+
+		public void Dispose()
+		{
+			_eventBus.Unsubscribe(this);
+		}
+	}
+}
+
+
+public record MiningFeeRatesChanged(FeeRateEstimations AllFeeEstimate);
+public record NetworkTipHeightChanged(uint Height);
+public record ClientTipHeightChanged(uint Height);
+
+public record TorConnectionStateChanged(bool IsTorRunning);
+
+
+public record RpcStatusChanged(Result<ConnectedRpcStatus, string> Status);
+public record BlockProcessed(uint Height);
+public record Tick(DateTime DateTime);
+
+
+public record WalletLoaded(Wallet Wallet);
+
+public record NewTransactionInMempool(SmartTransaction Transaction);
+public record ChainReorganized(ChainHeight InvalidBlockHeight, uint256 InvalidBlockHash);
+public record WalletRelevantTransactionProcessed(string WalletName, ProcessedResult Result);
+public record PaymentBatchChanged(IReadOnlyList<Payment> Payments);
+public record CoinjoinCostsAdded(string WalletName, uint256 TransactionId, CoinjoinCosts Costs);

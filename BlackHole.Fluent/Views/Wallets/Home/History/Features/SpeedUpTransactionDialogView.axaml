@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:converters="clr-namespace:BlackHole.Fluent.Converters"
+             xmlns:features="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Home.History.Features"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:DataType="features:SpeedUpTransactionDialogViewModel"
+             x:CompileBindings="True"
+             x:Class="BlackHole.Fluent.Views.Wallets.Home.History.Features.SpeedUpTransactionDialogView">
+
+  <ContentArea Title="Speed Up Transaction"
+                 EnableCancel="{Binding EnableCancel}"
+                 EnableBack="{Binding EnableBack}"
+                 EnableNext="True" NextContent="Confirm"
+                 IsBusy="{Binding IsBusy}"
+                 MinWidth="500">
+    <DockPanel>
+      <Panel DockPanel.Dock="Top">
+        <Viewbox MaxHeight="120" Margin="40">
+          <PathIcon Data="{StaticResource rocket_regular}" Opacity="0.6" />
+        </Viewbox>
+        <Viewbox MaxHeight="40" Margin="120, 100 0 0" IsVisible="{Binding !AreWePayingTheFee}">
+          <PathIcon Data="{StaticResource warning_regular}" Opacity="0.6" />
+        </Viewbox>
+      </Panel>
+      <StackPanel Spacing="10" HorizontalAlignment="Center">
+        <TextBlock Text="Speeding up this transaction will cost you" IsVisible="{Binding AreWePayingTheFee}" />
+        <TextBlock Text="Speeding up this transaction will deduct from the recipient's amount" IsVisible="{Binding !AreWePayingTheFee}" />
+        <AmountControl Classes="h5" HorizontalAlignment="Center" Amount="{Binding FeeDifference}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Opacity="0.6">
+          <TextBlock Text="{Binding OriginalFeeRate.SatoshiPerByte, Converter={x:Static converters:FeeRateConverters.FeeRateConverter}}" />
+          <PathIcon Data="{StaticResource arrow_right_regular}" Height="12" />
+          <TextBlock Text="{Binding NewFeeRate.SatoshiPerByte, Converter={x:Static converters:FeeRateConverters.FeeRateConverter}}" />
+        </StackPanel>
+      </StackPanel>
+    </DockPanel>
+  </ContentArea>
+</UserControl>

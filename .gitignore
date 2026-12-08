@@ -264,15 +264,15 @@ __pycache__/
 
 # Coverlet
 lcov.info
-/WalletWasabi.Tests/coverage.json
+/BlackHole.Tests/coverage.json
 
 \.DS_Store
 *.DS_Store
 /NuGet.Config
 
 # WindowsInstaller generated files
-/WalletWasabi.WindowsInstaller/ComponentsGenerated.wxs
-/WalletWasabi.WindowsInstaller/*.wixobj
+/BlackHole.WindowsInstaller/ComponentsGenerated.wxs
+/BlackHole.WindowsInstaller/*.wixobj
 
 # This file is created by an F# VS Code plugin
 .ionide/symbolCache.db

@@ -1,0 +1,113 @@
+using System.Collections.Generic;
+using Avalonia.Controls;
+using Avalonia.Controls.Models.TreeDataGrid;
+using Avalonia.Controls.Templates;
+using BlackHole.Fluent.Helpers;
+using BlackHole.Fluent.Views.CoinControl.Core.Cells;
+
+namespace BlackHole.Fluent.ViewModels.Wallets.Coins;
+
+public static class CoinListDataGridSource
+{
+	public static HierarchicalTreeDataGridSource<CoinListItem> Create(IEnumerable<CoinListItem> source, bool allowSelection)
+	{
+		// [Column]			[View]					[Header]	[Width]		[CanUserSort]
+		// Indicators		IndicatorsCellView		-			Auto		true
+		// Amount			AmountCellView			Amount		Auto		true
+		// Address			AddressCellView			Address		*			true
+		// Selection		SelectionCellView		-			Auto		false
+		var result = new HierarchicalTreeDataGridSource<CoinListItem>(source)
+		{
+			Columns =
+			{
+				IndicatorsColumn(),
+				AmountColumn(),
+				AddressColumn(),
+			}
+		};
+
+		if (allowSelection)
+		{
+			result.Columns.Add(SelectionColumn());
+		}
+
+		return result;
+	}
+
+	private static int GetIndicatorPriority(CoinListItem x)
+	{
+		if (x.IsCoinjoining)
+		{
+			return 1;
+		}
+
+		if (x.BannedUntilUtc.HasValue)
+		{
+			return 2;
+		}
+
+		if (!x.IsConfirmed)
+		{
+			return 3;
+		}
+
+		return 0;
+	}
+
+	private static IColumn<CoinListItem> IndicatorsColumn()
+	{
+		return new HierarchicalExpanderColumn<CoinListItem>(
+			new TemplateColumn<CoinListItem>(
+				null,
+				new FuncDataTemplate<CoinListItem>((_, _) => new IndicatorsCellView(), true),
+				null,
+				GridLength.Auto,
+				new TemplateColumnOptions<CoinListItem>
+				{
+					CompareAscending = Sort<CoinListItem>.Ascending(GetIndicatorPriority),
+					CompareDescending = Sort<CoinListItem>.Descending(GetIndicatorPriority)
+				}),
+			group => group.Children,
+			node => node.HasChildren(),
+			node => node.IsExpanded);
+	}
+
+	private static TemplateColumn<CoinListItem> SelectionColumn()
+	{
+		return new TemplateColumn<CoinListItem>(
+			null,
+			new FuncDataTemplate<CoinListItem>(
+				(_, _) => new SelectionCellView(),
+				true),
+			null,
+			GridLength.Auto);
+	}
+
+	private static IColumn<CoinListItem> AmountColumn()
+	{
+		return new TemplateColumn<CoinListItem>(
+			null,
+			new FuncDataTemplate<CoinListItem>((_, _) => new AmountCellView(), true),
+			null,
+			GridLength.Auto,
+			new TemplateColumnOptions<CoinListItem>
+			{
+				CompareAscending = Sort<CoinListItem>.Ascending(x => x.Amount.Btc),
+				CompareDescending = Sort<CoinListItem>.Descending(x => x.Amount.Btc)
+			});
+	}
+
+	private static IColumn<CoinListItem> AddressColumn()
+	{
+		return new TemplateColumn<CoinListItem>(
+			null,
+			new FuncDataTemplate<CoinListItem>((_, _) => new AddressCellView(), true),
+			null,
+			GridLength.Star,
+			new TemplateColumnOptions<CoinListItem>
+			{
+				CompareAscending = Sort<CoinListItem>.Ascending(x => x.BtcAddress ?? ""),
+				CompareDescending = Sort<CoinListItem>.Descending(x => x.BtcAddress ?? "")
+			});
+	}
+}

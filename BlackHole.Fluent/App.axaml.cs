@@ -1,0 +1,127 @@
+using System.Linq;
+using System.Reactive.Concurrency;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using NBitcoin;
+using BlackHole.Fluent.Models.ClientConfig;
+using BlackHole.Fluent.Models.FileSystem;
+using BlackHole.Fluent.Models.Wallets;
+using BlackHole.Fluent.ViewModels;
+
+namespace BlackHole.Fluent;
+
+public class App : Application
+{
+	private readonly bool _startInBg;
+	private readonly Func<Task>? _backendInitializeAsync;
+	private ApplicationStateManager? _applicationStateManager;
+
+	public App()
+	{
+		Name = "Black Hole";
+	}
+
+	public App(Func<Task> backendInitializeAsync, bool startInBg) : this()
+	{
+		_startInBg = startInBg;
+		_backendInitializeAsync = backendInitializeAsync;
+	}
+
+	public override void Initialize()
+	{
+		AvaloniaXamlLoader.Load(this);
+	}
+
+	public override void OnFrameworkInitializationCompleted()
+	{
+		if (!Design.IsDesignMode)
+		{
+			if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+			{
+				var uiContext = CreateUiContext();
+				var mainViewModel = new MainViewModel(uiContext);
+				_applicationStateManager = new ApplicationStateManager(desktop, uiContext, mainViewModel, _startInBg);
+				var applicationViewModel = _applicationStateManager.ApplicationViewModel;
+				DataContext = applicationViewModel;
+
+				desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+				desktop.Exit += (sender, args) =>
+				{
+					mainViewModel.ClearStacks();
+					uiContext.HealthMonitor.Dispose();
+				};
+
+				RxApp.MainThreadScheduler.Schedule(
+					async () =>
+					{
+						await _backendInitializeAsync!(); // Guaranteed not to be null when not in designer.
+
+						mainViewModel.Initialize();
+					});
+
+				InitializeTrayIcons();
+			}
+		}
+
+		base.OnFrameworkInitializationCompleted();
+#if DEBUG
+		this.AttachDevTools();
+#endif
+	}
+
+	private void InitializeTrayIcons()
+	{
+		// TODO: This is temporary workaround until https://github.com/WalletWasabi/WalletWasabi/issues/8151 is fixed.
+		var trayIcons = TrayIcon.GetIcons(this);
+		if (trayIcons is not null && trayIcons.FirstOrDefault() is { } trayIcon)
+		{
+			if (this.TryFindResource("DefaultNativeMenu", out var nativeMenu))
+			{
+				trayIcon.Menu = nativeMenu as NativeMenu;
+			}
+		}
+	}
+
+	private static WalletRepository CreateWalletRepository(IServices services)
+	{
+		return new WalletRepository(services);
+	}
+
+	private static FileSystemModel CreateFileSystem()
+	{
+		return new FileSystemModel();
+	}
+
+	private static ClientConfigModel CreateConfig(IServices services)
+	{
+		return new ClientConfigModel(services);
+	}
+
+	private static ApplicationSettings CreateApplicationSettings(IServices services)
+	{
+		return new ApplicationSettings(services, services.PersistentConfig, services.Config, services.UiConfig);
+	}
+
+	private UiContext CreateUiContext()
+	{
+		var services = Services.Instance;
+		var applicationSettings = CreateApplicationSettings(services);
+
+		// This class (App) represents the actual Avalonia Application and it's sole presence means we're in the actual runtime context (as opposed to unit tests)
+		// Once all ViewModels have been refactored to receive UiContext as a constructor parameter, this static singleton property can be removed.
+		return new UiContext(
+			services,
+			new QrCodeGenerator(),
+			new QrCodeReader(),
+			new UiClipboard(),
+			CreateWalletRepository(services),
+			new CoinjoinModel(services),
+			CreateFileSystem(),
+			CreateConfig(services),
+			applicationSettings,
+			new HealthMonitor(services));
+	}
+}

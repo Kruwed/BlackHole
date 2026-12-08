@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:send="clr-namespace:BlackHole.Fluent.Views.Wallets.Send"
+             xmlns:vm="using:BlackHole.Fluent.ViewModels.Wallets.Send"
+             mc:Ignorable="d"
+             x:DataType="vm:TransactionPreviewViewModel"
+             x:CompileBindings="True"
+             x:Class="BlackHole.Fluent.Views.Wallets.Send.TransactionPreviewView">
+  <ContentArea Caption=""
+                 MinWidth="550"
+                 EnableCancel="{Binding EnableCancel}"
+                 EnableBack="{Binding EnableBack}"
+                 EnableNext="True" NextContent="{Binding NextButtonText}"
+                 EnableSkip="{Binding PreferPsbtWorkflow}" SkipContent="Send Now"
+                 IsBusy="{Binding IsBusy}"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 Title="Preview Transaction">
+
+    <ContentArea.TopContent>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" VerticalAlignment="Center" TextElement.FontSize="{DynamicResource ControlContentThemeFontSize}">
+        <Button Command="{Binding UndoCommand}" Classes="plain" Padding="10 0 10 10"
+                ToolTip.Tip="Undo last modification" IsVisible="{Binding CanUndo}">
+          <Viewbox Height="20">
+            <PathIcon Data="{StaticResource undo_icon_regular}" Foreground="{DynamicResource SystemAccentColor}" />
+          </Viewbox>
+        </Button>
+
+      </StackPanel>
+    </ContentArea.TopContent>
+    <send:TransactionSummary DataContext="{Binding TransactionSummary}" />
+  </ContentArea>
+</UserControl>

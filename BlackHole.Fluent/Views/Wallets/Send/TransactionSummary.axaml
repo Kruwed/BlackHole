@@ -1,0 +1,103 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:send="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Send"
+             xmlns:converters="clr-namespace:BlackHole.Fluent.Converters"
+             xmlns:outputs="clr-namespace:BlackHole.Fluent.Views.Wallets.Transactions.Outputs"
+             xmlns:inputs="clr-namespace:BlackHole.Fluent.Views.Wallets.Transactions.Inputs"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:CompileBindings="True"
+             x:DataType="send:TransactionSummaryViewModel"
+             x:Class="BlackHole.Fluent.Views.Wallets.Send.TransactionSummary">
+  <StackPanel Spacing="15">
+
+    <!-- Amount -->
+    <DockPanel>
+      <Button Classes="activeHyperLink"
+              Command="{Binding Parent.ChangeCoinsCommand}"
+              Content="Review coins"
+              Margin="10 0"
+              VerticalAlignment="Center"
+              DockPanel.Dock="Right" />
+      <PreviewItem Icon="{StaticResource btc_logo}"
+                     Label="Amount" HorizontalContentAlignment="Stretch"
+                     CopyableContent="{Binding Amount.Btc}">
+        <AmountControl Amount="{Binding Amount}" />
+      </PreviewItem>
+    </DockPanel>
+    <Separator />
+
+    <!-- Single Recipient: Address -->
+    <PreviewItem Icon="{StaticResource transceive_regular}"
+                   x:Name="PreviewItem"
+                   Label="Address"
+                   CopyableContent="{Binding AddressText}"
+                   IsVisible="{Binding !IsPayToMany}">
+      <TextBlock Classes="monoSpaced" Text="{Binding AddressText, FallbackValue=btc029382398fkj34f98df239823}" />
+    </PreviewItem>
+
+    <!-- Multi-Recipient: Recipients List -->
+    <StackPanel IsVisible="{Binding IsPayToMany}" Spacing="8">
+      <PreviewItem Icon="{StaticResource person_regular}"
+                     Label="Recipients">
+        <TextBlock Text="{Binding Recipients.Count, StringFormat='{}{0} recipients'}" />
+      </PreviewItem>
+      <ItemsControl ItemsSource="{Binding Recipients}" Margin="30,0,0,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="send:RecipientSummaryViewModel">
+            <StackPanel Margin="0,4" Spacing="2">
+              <DockPanel>
+                <AmountControl DockPanel.Dock="Right" Amount="{Binding Amount}" Margin="10,0,0,0" />
+                <TextBlock Classes="monoSpaced" Text="{Binding AddressText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding AddressText}" />
+              </DockPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <!-- Inputs/Outputs -->
+    <Separator />
+    <PreviewItem Icon="{StaticResource input_count}" />
+    <DockPanel Margin="30 -30 0 0" LastChildFill="True">
+      <Grid ColumnDefinitions="*,30,*">
+        <inputs:InputsCoinListView Grid.Column="0" Margin="10 -15 10 0" DataContext="{Binding InputList}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+        <PathIcon Grid.Column="1" Opacity="0.6" Margin="0 2 0 0" VerticalAlignment="Top" Data="{StaticResource arrow_right_regular}"/>
+        <outputs:OutputsCoinListView Grid.Column="2" Margin="10 -15 10 0" DataContext="{Binding OutputList}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+      </Grid>
+    </DockPanel>
+
+    <Separator />
+
+    <!-- Fee -->
+    <DockPanel>
+      <Button Classes="plain"
+              Command="{Binding Parent.AdjustFeeCommand}"
+              ToolTip.Tip="{Binding Parent.FeeAdjustToolTip}"
+              ToolTip.ShowOnDisabled="True"
+              DockPanel.Dock="Right"
+              Margin="10 0"
+              IsEnabled="{Binding Parent.IsFeeAdjustable}">
+        <Viewbox Height="20">
+          <PathIcon Data="{StaticResource adjust_fee_regular}" Foreground="{DynamicResource SystemAccentColor}" />
+        </Viewbox>
+      </Button>
+
+      <StackPanel Spacing="10">
+        <PreviewItem Icon="{StaticResource paper_cash_regular}"
+                       Label="Fee"
+                       CopyableContent="{Binding Fee.Btc, Converter={x:Static converters:MoneyConverters.ToFeeWithoutUnit}}">
+          <AmountControl Amount="{Binding Fee}" />
+        </PreviewItem>
+
+        <!-- Fee Rate-->
+        <PreviewItem Icon="{StaticResource paper_cash_regular}"
+                     Label="Fee Rate"
+                     CopyableContent="{Binding FeeRate.SatoshiPerByte}">
+         <TextBlock Text="{Binding FeeRate.SatoshiPerByte, Mode=OneWay, Converter={x:Static converters:FeeRateConverters.FeeRateConverter}}" />
+        </PreviewItem>
+      </StackPanel>
+    </DockPanel>
+  </StackPanel>
+</UserControl>

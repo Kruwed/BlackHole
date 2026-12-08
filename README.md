@@ -1,64 +1,47 @@
-<p align="center">
-  <a href="https://wasabiwallet.io">
-    <img src="https://github.com/WalletWasabi/WalletWasabi/blob/master/ui-ww.png">
-  </a>
-</p>
+# Black Hole
 
-<h3 align="center">
-    An open-source, non-custodial, privacy-focused Bitcoin wallet for desktop.
-</h3>
+Black Hole is a Bitcoin wallet for Linux that does two things: WabiSabi coinjoins and Tor. It is a stripped-down fork of [Wasabi Wallet](https://github.com/WalletWasabi/WalletWasabi).
 
-<h3 align="center">
-  <a href="https://wasabiwallet.io">
-    Website
-  </a>
-  <span> | </span>
-  <a href="https://docs.wasabiwallet.io/">
-    Documentation
-  </a>
-  <span> | </span>
-  <a href="https://github.com/WalletWasabi/WalletWasabi/discussions/5185">
-    Support
-  </a>
-  <span> | </span>
-  <a href="https://www.youtube.com/c/WasabiWallet">
-    YouTube
-  </a>
-  <span> | </span>
-  <a href="https://github.com/WalletWasabi/WalletWasabi/blob/master/PGP.txt">
-    PGP
-  </a>
-</h3>
-<br>
+## What it does
 
-# [Download Wasabi](https://github.com/WalletWasabi/WalletWasabi/releases)
+- **Full node only.** The wallet reads blocks, the mempool, fee estimates and broadcasts transactions through the RPC interface of your own Bitcoin full node. No third-party service is contacted for blockchain data.
+- **Taproot only.** The wallet receives on Taproot (BIP86) addresses. It can pay to any address type.
+- **SLIP39 backups.** A new wallet is backed up as SLIP39 shares, and every word is confirmed at creation. A password encrypts the wallet file; it is not part of the backup.
+- **Single-round coinjoin.** You pick the coins, the wallet joins one round and stops. Every output registration uses a new address, and addresses from failed rounds are never reused.
+- **Manual coin selection.** You choose the coins for every send and every coinjoin.
+- **One wallet** per data folder.
 
-<br>
+## Requirements
 
-# Build From Source Code
+- Linux
+- [.NET 11.0 SDK](https://dotnet.microsoft.com/download)
+- A Bitcoin full node with its RPC interface enabled
+- A WabiSabi coordinator to coinjoin with (`BlackHole.Coordinator` in this repository is one)
 
-### Get The Requirements
-
-1. Get Git: https://git-scm.com/downloads
-2. Get .NET 11.0 SDK: https://dotnet.microsoft.com/download
-3. Optionally disable .NET's telemetry by executing in the terminal `export DOTNET_CLI_TELEMETRY_OPTOUT=1` on Linux and macOS or `setx DOTNET_CLI_TELEMETRY_OPTOUT 1` on Windows.
-
-### Get Wasabi
-
-Clone & Restore & Build
+## Build and run
 
 ```sh
-git clone --depth=1 --single-branch --branch=master https://github.com/WalletWasabi/WalletWasabi.git
-cd WalletWasabi/WalletWasabi.Fluent.Desktop
-dotnet build
+git clone https://github.com/Kruwed/BlackHole.git
+cd BlackHole
+dotnet build BlackHole.slnx
+dotnet run --project BlackHole.Fluent.Desktop
 ```
 
-### Run Wasabi
+Set the address and credentials of your node in the Bitcoin tab of the settings, and the coordinator in the Coordinator tab.
 
-Run Wasabi with `dotnet run` from the `WalletWasabi.Fluent.Desktop` folder.
+The data folder is `~/.blackhole/client`. Wallet files of Wasabi Wallet are not compatible.
 
-### Update Wasabi
+To run without a user interface, see [BlackHole.Daemon](BlackHole.Daemon/README.md). To control the wallet from scripts, see [Contrib/CLI](Contrib/CLI/README.md).
+
+## Tests
 
 ```sh
-git pull
+dotnet test --project BlackHole.Tests --filter-namespace "*UnitTests*"
+dotnet test --project BlackHole.IntegrationTests
 ```
+
+The integration tests start a regtest `bitcoind`. `Contrib/Tests/regtest-coinjoin-test.sh` runs a complete coinjoin between several wallets and a coordinator on regtest.
+
+## License
+
+MIT, see [LICENSE.md](LICENSE.md). Black Hole is built on the work of the Wasabi Wallet developers.

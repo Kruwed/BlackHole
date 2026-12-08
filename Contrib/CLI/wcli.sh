@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
 
-# $HOME is not correct on Windows, so we need to use $APPDATA instead.
-if [ -n "$APPDATA" ]; then
-    CONFIG="$APPDATA/WalletWasabi/Client/Config.json"
-else
-    CONFIG="$HOME/.walletwasabi/client/Config.json"
-fi
+CONFIG="$HOME/.blackhole/client/Config.json"
 
 function config_extract() {
   jq -r "$1" "$CONFIG"
@@ -14,16 +9,6 @@ function config_extract() {
 CREDENTIALS=$(config_extract '.JsonRpcUser + ":" + .JsonRpcPassword')
 ENDPOINT=$(config_extract '.JsonRpcServerPrefixes[0]')
 BASIC_AUTH=$([ "$CREDENTIALS" == ":" ] && echo "" || echo "--user ${CREDENTIALS}")
-
-WALLETNAME=""
-
-if [ $# -ge 1 ]; then
-    ARG="${1%=*}"
-    if [[ "$ARG" == "-wallet" ]]; then
-        WALLETNAME="${1#*=}/"
-        shift
-    fi
-fi
 
 METHOD=$1
 shift
@@ -46,7 +31,7 @@ if [ $# -ge 1 ]; then
 fi
 
 REQUEST="{\"jsonrpc\":\"2.0\", \"id\":\"curltext\", \"method\":\"$METHOD\", \"params\":[$PARAMS]}"
-RESULT=$(curl -s $BASIC_AUTH --data-binary "$REQUEST" -H -- "content-type: text/plain;" "$ENDPOINT$WALLETNAME")
+RESULT=$(curl -s $BASIC_AUTH --data-binary "$REQUEST" -H -- "content-type: text/plain;" "$ENDPOINT")
 CURL_ERRORCODE=$?
 RESULT_ERROR=$(echo "$RESULT" | jq -r .error)
 CURL_FAIL_TO_CONNECT_ERRORCODE=7
@@ -55,7 +40,7 @@ rawprint=(help)
 if [ $CURL_ERRORCODE -eq $CURL_FAIL_TO_CONNECT_ERRORCODE ]; then
     echo "It was not possible to get a response. RPC server could be disabled."
 elif [[ "$RESULT_ERROR" == "null" ]]; then
-    if [[ " ${rawprint[*]} " =~ ${METHOD} || ${METHOD} == 'query' ]]; then
+    if [[ " ${rawprint[*]} " =~ ${METHOD} ]]; then
        echo "$RESULT" | jq -r .result
     else
         IS_NONEMPTY_ARRAY=$(echo "$RESULT" | jq -r '.result | if type=="array" and length > 0 then "true" else "false" end')

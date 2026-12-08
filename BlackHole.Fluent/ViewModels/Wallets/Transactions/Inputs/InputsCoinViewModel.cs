@@ -1,0 +1,40 @@
+using System.Linq;
+using NBitcoin;
+using BlackHole.Blockchain.TransactionOutputs;
+using BlackHole.Fluent.Models.Wallets;
+
+namespace BlackHole.Fluent.ViewModels.Wallets.Transactions.Inputs;
+
+public class InputsCoinViewModel : InputsCoinListItem
+{
+	public InputsCoinViewModel(UiContext uiContext, SmartCoin coin, Network network) : base(uiContext)
+	{
+		Coin = coin;
+		Amount = new Amount(coin.Amount);
+		BtcAddress = coin.ScriptPubKey.GetDestinationAddress(network)?.ToString();
+		TitleText = "";
+	}
+
+	public InputsCoinViewModel(UiContext uiContext, InputsCoinViewModel[] coins, int inputCount, bool isExpanded, int? nbDiff) : base(uiContext)
+	{
+		Amount = new Amount(coins.Sum(x => x.Amount.Btc));
+		Children = coins;
+		TotalInputs = inputCount;
+		IsExpanded = isExpanded;
+		NbDiff = nbDiff;
+		if (IsExpanded)
+		{
+			foreach (var coin in Children)
+			{
+				coin.IsExpanded = true;
+			}
+		}
+
+		TitleText = $"{TotalInputs} input{(TotalInputs == 1 ? "" : "s")}";
+
+		Tip = Children.Count == TotalInputs ?
+			"All inputs belong to your wallet" :
+			"Only inputs belonging to your wallet can be shown.";
+	}
+	public SmartCoin? Coin { get; }
+}

@@ -1,0 +1,93 @@
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc;
+using NBitcoin;
+using BlackHole.Cache;
+using BlackHole.Coordinator.Filters;
+using BlackHole.Coordinator.WabiSabi;
+using BlackHole.WabiSabi.Coordinator.PostRequests;
+using BlackHole.WabiSabi.Coordinator.Rounds;
+using BlackHole.WabiSabi.Models;
+
+namespace BlackHole.Coordinator.Controllers;
+
+[ApiController]
+[ExceptionTranslate]
+[LateResponseLoggerFilter]
+[Route("[controller]")]
+[Produces("application/json")]
+[RequestSizeLimit(BlackHole.WabiSabi.ProtocolConstants.MaxRequestSizeInBytes)]
+public class WabiSabiController : ControllerBase, IWabiSabiApiRequestHandler
+{
+	public WabiSabiController(IdempotencyRequestCache idempotencyRequestCache, Arena arena)
+	{
+		_idempotencyRequestCache = idempotencyRequestCache;
+		_arena = arena;
+	}
+
+	private readonly IdempotencyRequestCache _idempotencyRequestCache;
+	private readonly Arena _arena;
+
+	[HttpPost("status")]
+	public async Task<RoundStateResponse> GetStatusAsync(RoundStateRequest request, CancellationToken cancellationToken)
+	{
+		return await _arena.GetStatusAsync(request, cancellationToken);
+	}
+
+	[HttpPost("connection-confirmation")]
+	public async Task<ConnectionConfirmationResponse> ConfirmConnectionAsync(ConnectionConfirmationRequest request, CancellationToken cancellationToken)
+	{
+		return await _idempotencyRequestCache.GetCachedResponseAsync(request, action: _arena.ConfirmConnectionAsync, cancellationToken);
+	}
+
+	[HttpPost("input-registration")]
+	public async Task<InputRegistrationResponse> RegisterInputAsync(InputRegistrationRequest request, CancellationToken cancellationToken)
+	{
+		return await _idempotencyRequestCache.GetCachedResponseAsync(request, _arena.RegisterInputAsync, cancellationToken);
+	}
+
+	[HttpPost("output-registration")]
+	public async Task RegisterOutputAsync(OutputRegistrationRequest request, CancellationToken cancellationToken)
+	{
+		await _idempotencyRequestCache.GetCachedResponseAsync(request, action: _arena.RegisterOutputCoreAsync, cancellationToken);
+	}
+
+	[HttpPost("credential-issuance")]
+	public async Task<ReissueCredentialResponse> ReissuanceAsync(ReissueCredentialRequest request, CancellationToken cancellationToken)
+	{
+		return await _idempotencyRequestCache.GetCachedResponseAsync(request, action: _arena.ReissuanceAsync, cancellationToken);
+	}
+
+	[HttpPost("input-unregistration")]
+	public async Task RemoveInputAsync(InputsRemovalRequest request, CancellationToken cancellableToken)
+	{
+		await _arena.RemoveInputAsync(request, cancellableToken);
+	}
+
+	[HttpPost("transaction-signature")]
+	public async Task SignTransactionAsync(TransactionSignaturesRequest request, CancellationToken cancellableToken)
+	{
+		await _arena.SignTransactionAsync(request, cancellableToken);
+	}
+
+	/// <summary>
+	/// Information about the current Rounds designed for the human eyes.
+	/// </summary>
+	[HttpGet("human-monitor")]
+	public HumanMonitorResponse GetHumanMonitor()
+	{
+		var response = _arena.Rounds
+			.OrderByDescending(x => x.InputCount)
+			.Select(r =>
+				new HumanMonitorRoundResponse(
+					RoundId: r.Id,
+					IsBlameRound: r is BlameRound,
+					InputCount: r.InputCount,
+					Phase: r.Phase.ToString(),
+					MaxSuggestedAmount: r.Parameters.MaxAmountCredentialValue.ToDecimal(MoneyUnit.BTC),
+					InputRegistrationRemaining: r.InputRegistrationTimeFrame.EndTime - DateTimeOffset.UtcNow));
+
+		return new HumanMonitorResponse(response.ToArray());
+	}
+}

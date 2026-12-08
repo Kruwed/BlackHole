@@ -1,0 +1,49 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BlackHole.Fluent"
+             xmlns:models="using:BlackHole.Models"
+             xmlns:vm="using:BlackHole.Fluent.ViewModels"
+             xmlns:converters="clr-namespace:BlackHole.Fluent.Converters"
+             x:DataType="vm:ApplicationViewModel"
+             x:CompileBindings="True"
+             x:Class="BlackHole.Fluent.App"
+             RequestedThemeVariant="Dark">
+  <Application.DataTemplates>
+    <local:ViewLocator />
+    <DataTemplate DataType="models:ErrorDescriptor" x:DataType="models:ErrorDescriptor">
+      <TextBlock x:CompileBindings="True" Text="{Binding Message}" Foreground="{DynamicResource SystemControlErrorTextForegroundBrush}" TextWrapping="Wrap" />
+    </DataTemplate>
+  </Application.DataTemplates>
+
+  <Application.Resources>
+    <x:Double x:Key="ToggleSwitchThemeMinWidth">0</x:Double>
+    <converters:BoolStringConverter x:Key="ShowHideBoolConverter" True="Hide" False="Show" />
+    <NativeMenu x:Key="DefaultNativeMenu">
+      <NativeMenuItem Header="{Binding IsMainWindowShown, Converter={StaticResource ShowHideBoolConverter}}" Command="{Binding ShowHideCommand}" />
+      <NativeMenuItemSeparator />
+      <NativeMenuItem Header="Quit" Command="{Binding QuitCommand}" />
+    </NativeMenu>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Avalonia.Controls.TreeDataGrid/Themes/Fluent.axaml"/>
+    <StyleInclude Source="avares://BlackHole.Fluent/Styles/Themes/Fluent.axaml" />
+    <StyleInclude Source="avares://BlackHole.Fluent/Icons/Icons.axaml" />
+    <StyleInclude Source="avares://BlackHole.Fluent/Styles/Styles.axaml" />
+  </Application.Styles>
+  <TrayIcon.Icons>
+    <TrayIcons>
+      <TrayIcon Icon="/Assets/BlackHoleLogo.ico" Command="{Binding ShowCommand}" ToolTipText="Black Hole">
+        <!-- TODO: This is temporary workaround until https://github.com/WalletWasabi/WalletWasabi/issues/8151 is fixed. -->
+        <!--<NativeMenu.Menu>
+          <NativeMenu>
+            <NativeMenuItem Header="{Binding IsMainWindowShown, Converter={StaticResource ShowHideBoolConverter}}" Command="{Binding ShowHideCommand}" />
+            <NativeMenuItemSeparator />
+            <NativeMenuItem Header="Quit" Command="{Binding QuitCommand}" />
+          </NativeMenu>
+        </NativeMenu.Menu>-->
+      </TrayIcon>
+    </TrayIcons>
+  </TrayIcon.Icons>
+</Application>

@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             xmlns:vm="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Settings"
+             x:DataType="vm:WalletSettingsViewModel"
+             x:CompileBindings="True"
+             x:Class="BlackHole.Fluent.Views.Wallets.Settings.WalletGeneralSettingsView">
+
+  <StackPanel Classes="settingsLayout">
+    <DockPanel ToolTip.Tip="When enabled, transactions can be saved as PSBT files instead of being sent right away.">
+      <TextBlock Text="PSBT workflow" />
+      <ToggleSwitch IsChecked="{Binding PreferPsbtWorkflow}" />
+    </DockPanel>
+  </StackPanel>
+
+</UserControl>

@@ -1,0 +1,99 @@
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using NBitcoin;
+using BlackHole.BitcoinRpc;
+using BlackHole.Blockchain.Keys;
+using BlackHole.Blockchain.TransactionOutputs;
+using BlackHole.Blockchain.Transactions;
+using BlackHole.Crypto.Randomness;
+using BlackHole.Extensions;
+using BlackHole.Models;
+using BlackHole.Tests.Helpers;
+using BlackHole.Tests.UnitTests.Services;
+using BlackHole.WabiSabi.Client;
+using BlackHole.WabiSabi.Client.CoinJoin.Client;
+using BlackHole.WabiSabi.Client.RoundStateAwaiters;
+using BlackHole.WabiSabi.Coordinator.PostRequests;
+
+namespace BlackHole.Tests.UnitTests.WabiSabi.Integration;
+
+internal class Participant
+{
+	public Participant(string name, IRPCClient rpc, Func<string, IWabiSabiApiRequestHandler> apiClientFactory)
+	{
+		HttpClientFactory = apiClientFactory;
+
+		Wallet = new TestWallet(name, rpc);
+	}
+
+	private TestWallet Wallet { get; }
+	public Func<string, IWabiSabiApiRequestHandler> HttpClientFactory { get; }
+	private SmartTransaction? SplitTransaction { get; set; }
+
+	public async Task GenerateSourceCoinAsync(CancellationToken cancellationToken)
+	{
+		await Wallet.GenerateAsync(1, cancellationToken).ConfigureAwait(false);
+	}
+
+	public async Task GenerateCoinsAsync(int numberOfCoins, int seed, CancellationToken cancellationToken)
+	{
+		var feeRate = new FeeRate(4.0m);
+		var (splitTx, spendingCoin) = Wallet.CreateTemplateTransaction();
+		var availableAmount = spendingCoin.EffectiveValue(feeRate);
+
+		var rnd = new Random(seed);
+		double NextNotTooSmall() => 0.00001 + (rnd.NextDouble() * 0.99999);
+		var sampling = Enumerable
+			.Range(0, numberOfCoins - 1)
+			.Select(_ => NextNotTooSmall())
+			.Prepend(0)
+			.Prepend(1)
+			.OrderBy(x => x)
+			.ToArray();
+
+		var amounts = sampling
+			.Zip(sampling.Skip(1), (x, y) => y - x)
+			.Select(x => x * availableAmount.Satoshi)
+			.Select(x => Money.Satoshis((long)x));
+
+		foreach (var amount in amounts)
+		{
+			var outputAddress = Wallet.CreateNewAddress();
+			var effectiveOutputValue = amount - feeRate.GetFee(outputAddress.ScriptPubKey.EstimateOutputVsize());
+			splitTx.Outputs.Add(new TxOut(effectiveOutputValue, Wallet.CreateNewAddress()));
+		}
+		await Wallet.SendRawTransactionAsync(Wallet.SignTransaction(splitTx), cancellationToken).ConfigureAwait(false);
+		SplitTransaction = new SmartTransaction(splitTx, new Height.ChainHeight(1));
+	}
+
+	public async Task<CoinJoinResult> StartParticipatingAsync(CancellationToken cancellationToken)
+	{
+		if (SplitTransaction is null)
+		{
+			throw new InvalidOperationException($"{nameof(GenerateCoinsAsync)} has to be called first.");
+		}
+
+		var apiClient = HttpClientFactory;
+		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(apiClient("satoshi"));
+		var roundStateProvider = new RoundStateProvider(roundStateUpdater);
+
+		var outputProvider = new OutputProvider(Wallet, RandomnessProviders.Insecure);
+		var coinJoinClient = WabiSabiFactory.CreateTestCoinJoinClient(HttpClientFactory, Wallet, outputProvider, roundStateProvider);
+
+		static HdPubKey CreateHdPubKey(ExtPubKey extPubKey)
+		{
+			return new HdPubKey(extPubKey.PubKey, KeyPath.Parse($"m/86'/0/0/0/{extPubKey.Child}"), KeyState.Clean);
+		}
+
+		var smartCoins = SplitTransaction.Transaction.Outputs.AsIndexedOutputs()
+			.Select(x => (IndexedTxOut: x, HdPubKey: Wallet.GetExtPubKey(x.TxOut.ScriptPubKey)))
+			.Select(x => new SmartCoin(SplitTransaction, x.IndexedTxOut.N, CreateHdPubKey(x.HdPubKey)))
+			.ToList();
+
+		// Run the coinjoin client task.
+		var result = await coinJoinClient.StartCoinJoinAsync(() => smartCoins, cancellationToken).ConfigureAwait(false);
+
+		return result;
+	}
+}

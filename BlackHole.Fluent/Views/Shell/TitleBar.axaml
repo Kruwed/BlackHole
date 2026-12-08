@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:shell="clr-namespace:BlackHole.Fluent.Views.Shell"
+             mc:Ignorable="d" d:DesignWidth="1000"
+             x:Class="BlackHole.Fluent.Views.Shell.TitleBar"
+             x:Name="UserControl">
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="82" />
+      <ColumnDefinition Width="1*" />
+    </Grid.ColumnDefinitions>
+
+    <Viewbox Height="18" Width="18" IsHitTestVisible="False">
+      <ThemeImage Source="{DynamicResource blackhole_logo_dynamic}" />
+    </Viewbox>
+
+    <shell:NetworkBadge VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0 0 8 0" Grid.Column="1" />
+  </Grid>
+</UserControl>

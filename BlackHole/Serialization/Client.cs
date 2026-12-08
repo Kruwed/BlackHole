@@ -1,0 +1,145 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using NBitcoin;
+using BlackHole.Blockchain.Keys;
+using BlackHole.Helpers;
+using BlackHole.Models;
+using BlackHole.WabiSabi.Client.Banning;
+using BlackHole.WabiSabi.Client.CoinJoin.Client;
+
+namespace BlackHole.Serialization;
+
+public static partial class Encode
+{
+	public static JsonNode KeyPath(KeyPath kp) =>
+		String(kp.ToString());
+
+	public static JsonNode ByteArray(byte[] bytes) =>
+		String(Convert.ToBase64String(bytes));
+
+	public static JsonNode ChainCode(byte[] bytes) =>
+		ByteArray(bytes);
+
+	public static JsonNode PubKey(PubKey pk) =>
+		String(pk.ToHex());
+
+	public static JsonNode HdPubKey(HdPubKey hd) =>
+		Object([
+			("PubKey", PubKey(hd.PubKey)),
+			("FullKeyPath", KeyPath(hd.FullKeyPath) ),
+			("KeyState", Int((int)hd.KeyState) ),
+		]);
+
+	public static JsonNode HDFingerprint(HDFingerprint? fp)
+	{
+		if (fp is null)
+		{
+			throw new ArgumentNullException(nameof(fp));
+		}
+
+		return String(fp.Value.ToString());
+	}
+
+	public static JsonNode BitcoinEncryptedSecretNoEC(BitcoinEncryptedSecretNoEC s) =>
+		String(s.ToWif());
+
+	public static JsonNode WalletHeight(ChainHeight height) =>
+		String(Math.Max(0L, (long)height.Height - Constants.ResyncHeightMargin).ToString());
+
+	public static JsonNode BlockchainState(BlockchainState s) =>
+		Object(s.BirthHeight is not {} nonNullBirthHeight
+		? [
+			("Network", Network(s.Network)),
+			("Height", WalletHeight(s.Height)),
+		]
+		: [
+			("Network", Network(s.Network)),
+			("Height", WalletHeight(s.Height)),
+			("BirthHeight", UInt(nonNullBirthHeight.Height)),
+		]);
+
+	public static JsonNode SerializableException(SerializableException e) =>
+		Object([
+			("ExceptionType", Optional(e.ExceptionType, String)),
+			("Message", String(e.Message)),
+			("StackTrace", Optional(e.StackTrace, String)),
+			("InnerException", Optional(e.InnerException, SerializableException))
+		]);
+
+	public static JsonNode PrisonedCoinRecord(PrisonedCoinRecord r) =>
+		Object([
+			("Outpoint", Outpoint(r.Outpoint)),
+			("BannedUntil", DatetimeOffset(r.BannedUntil))
+		]);
+
+	public static JsonNode CoinjoinCosts(KeyValuePair<uint256, CoinjoinCosts> costs) =>
+		Object([
+			("TransactionId", UInt256(costs.Key)),
+			("MiningFee", MoneySatoshis(costs.Value.MiningFee)),
+			("WastedDust", MoneySatoshis(costs.Value.WastedDust)),
+			("PaymentsTotal", MoneySatoshis(costs.Value.PaymentsTotal))
+		]);
+
+	public static JsonNode ClientPrison(IEnumerable<PrisonedCoinRecord> p) =>
+		Array(p.Select(PrisonedCoinRecord));
+}
+
+
+public static partial class Decode
+{
+	public static Decoder<byte[]> ByteArray =>
+		String.Map(Convert.FromBase64String);
+
+	public static Decoder<HDFingerprint> HDFingerprint =>
+		String.Map(NBitcoin.HDFingerprint.Parse);
+
+	private static Decoder<ChainHeight> WalletHeight =>
+		UInt.Map(h => new ChainHeight(h));
+
+	public static Decoder<KeyPath> KeyPath =>
+		String.Map(NBitcoin.KeyPath.Parse);
+
+	private static Decoder<PubKey> PubKey =>
+		String.Map(s => new PubKey(s));
+
+	public static Decoder<HdPubKey> HdPubKey =>
+		Object(get => new HdPubKey(
+			get.Required("PubKey", PubKey),
+			get.Required("FullKeyPath", KeyPath),
+			get.Required("KeyState", Int.Map(x => (KeyState)x))
+		));
+
+	public static Decoder<BlockchainState> BlockchainState =>
+		Object(get => new BlockchainState(
+			get.Required("Network", Network),
+			get.Required("Height", WalletHeight),
+			get.Optional("BirthHeight", WalletHeight)
+			));
+
+	public static Decoder<BitcoinEncryptedSecretNoEC> BitcoinEncryptedSecretNoEC =>
+		String.Map(s => new BitcoinEncryptedSecretNoEC(s, NBitcoin.Network.Main));
+
+	public static Decoder<SerializableException> SerializableException =>
+		Object(get => new SerializableException(
+			get.Required("ExceptionType", String),
+			get.Required("Message", String),
+			get.Required("StackTrace", String),
+			get.Optional("InnerException", SerializableException)
+		));
+
+	public static Decoder<PrisonedCoinRecord> PrisonedCoinRecord =>
+		Object(get => new PrisonedCoinRecord(
+			get.Required("Outpoint", OutPoint),
+			get.Required("BannedUntil", DateTimeOffset)
+		));
+
+	public static Decoder<KeyValuePair<uint256, CoinjoinCosts>> CoinjoinCosts =>
+		Object(get => KeyValuePair.Create(
+			get.Required("TransactionId", UInt256),
+			new CoinjoinCosts(
+				get.Required("MiningFee", MoneySatoshis),
+				get.Required("WastedDust", MoneySatoshis),
+				get.Required("PaymentsTotal", MoneySatoshis))
+		));
+}

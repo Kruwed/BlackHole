@@ -1,0 +1,43 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Styles/Themes/ThemeVariants.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/CaptionButtons.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/AdorningContentControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/AnimatedButton.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ClipboardCopyButton.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ContentArea.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/CopyableItem.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/CurrencyEntryBox.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/Dialog.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/FadeOutTextControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/InfoMessage.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/NavBarItem.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/PreviewItem.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ProgressRing.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ProgressRingArc.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/QuestionControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/StatusItem.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/SuggestionItem.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/TagControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/TextBox.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/TileControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/TileButton.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/TreeDataGrid.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/AmountControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/DummyRowsControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/Sorting/SortControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ToggleRadioButton.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ScrollBar.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ContentControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/WalletIconControl.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/TagsBoxAutoCompleteBox.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/TagsBox.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/SubActionButton.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/Button.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+</Styles>

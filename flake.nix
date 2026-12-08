@@ -1,15 +1,14 @@
 {
-  description = "Wasabi Wallet flake";
+  description = "Black Hole flake";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
   outputs = { self, nixpkgs }:
     let
         pkgs = import nixpkgs { system = "x86_64-linux"; config.permittedInsecurePackages = ["python3.14-ecdsa-0.19.2"]; };
         pkgsUnfree = import nixpkgs { system = "x86_64-linux"; config.permittedInsecurePackages = ["python3.14-ecdsa-0.19.2"]; config.allowUnfree = true; };
-        deployScript = pkgs.writeScriptBin "deploy" (builtins.readFile ./Contrib/deploy.sh);
         gitRev = if (builtins.hasAttr "rev" self) then self.rev else "dirty";
-        buildWasabiModule = pkgs.buildDotnetModule {
-          pname = "wasabi";
+        buildBlackHoleModule = pkgs.buildDotnetModule {
+          pname = "blackhole";
           version = "2.0.0-${builtins.substring 0 8 (self.lastModifiedDate or self.lastModified or "19700101")}-${gitRev}";
           nugetDeps = ./deps.json; # nix build .#packages.x86_64-linux.all.passthru.fetch-deps
           dotnetFlags = [ "-p:CommitHash=${gitRev}"];
@@ -21,17 +20,17 @@
 
         # Common build settings for all configurations
         commonBuildAttrs = rec {
-          pname = "WalletWasabi";
+          pname = "BlackHole";
           projectFile = [
-             "WalletWasabi.Coordinator/WalletWasabi.Coordinator.csproj"
-             "WalletWasabi.Fluent.Desktop/WalletWasabi.Fluent.Desktop.csproj"];
+             "BlackHole.Coordinator/BlackHole.Coordinator.csproj"
+             "BlackHole.Fluent.Desktop/BlackHole.Fluent.Desktop.csproj"];
           executables = [
-            "WalletWasabi.Coordinator"
-            "WalletWasabi.Fluent.Desktop" ];
+            "BlackHole.Coordinator"
+            "BlackHole.Fluent.Desktop" ];
           runtimeDeps = with pkgs; [
              pkgs.openssl pkgs.zlib
              # for client
-             tor hwi bitcoind
+             tor bitcoind
              xorg.libX11 xorg.libXrandr xorg.libX11.dev xorg.libICE xorg.libSM fontconfig.lib ];
 
           # Disable parallel builds to avoid Avalonia resource file locking issues
@@ -41,26 +40,25 @@
           dontDotnetFixup = true;
 
           preFixup = ''
-            wrapDotnetProgram $out/lib/${pname}/WalletWasabi.Fluent.Desktop $out/bin/wasabi
-            wrapDotnetProgram $out/lib/${pname}/WalletWasabi.Coordinator $out/bin/wasabi-coordinator
+            wrapDotnetProgram $out/lib/${pname}/BlackHole.Fluent.Desktop $out/bin/blackhole
+            wrapDotnetProgram $out/lib/${pname}/BlackHole.Coordinator $out/bin/blackhole-coordinator
           '';
 
           binaries = "BundledApps/Binaries/linux-x64";
-          bundledApps = "./WalletWasabi/${binaries}";
-          bundledAppsIntegrationTest = "./WalletWasabi.IntegrationTests/${binaries}";
+          bundledApps = "./BlackHole/${binaries}";
+          bundledAppsIntegrationTest = "./BlackHole.IntegrationTests/${binaries}";
           preBuild = ''
             cp -r ${pkgs.tor}/bin/tor ${bundledApps}/Tor/tor
-            cp ${pkgs.hwi}/bin/hwi ${bundledApps}/hwi
             cp ${pkgs.bitcoind}/bin/bitcoind ${bundledAppsIntegrationTest}/bitcoind
           '';
         };
 
         # Build everything and run unit tests (default CI target)
-        buildWithUnitTests = buildWasabiModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
+        buildWithUnitTests = buildBlackHoleModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
           doCheck = true;
           checkPhase = ''
             runHook preCheck
-            dotnet test --project WalletWasabi.Tests/WalletWasabi.Tests.csproj \
+            dotnet test --project BlackHole.Tests/BlackHole.Tests.csproj \
               --no-build \
               --configuration Release \
               --filter-namespace "*UnitTests*" \
@@ -72,11 +70,11 @@
         });
 
         # Build everything and run integration tests
-        buildWithIntegrationTests = buildWasabiModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
+        buildWithIntegrationTests = buildBlackHoleModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
           doCheck = true;
           checkPhase = ''
             runHook preCheck
-            dotnet test --project WalletWasabi.IntegrationTests/WalletWasabi.IntegrationTests.csproj \
+            dotnet test --project BlackHole.IntegrationTests/BlackHole.IntegrationTests.csproj \
               --no-build \
               --configuration Release \
               --no-progress \
@@ -87,18 +85,18 @@
         });
 
         # Build everything and run all tests (unit + integration)
-        buildWithAllTests = buildWasabiModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
+        buildWithAllTests = buildBlackHoleModule.overrideAttrs (oldAttrs: commonBuildAttrs // {
           doCheck = true;
           checkPhase = ''
             runHook preCheck
-            dotnet test --project WalletWasabi.Tests/WalletWasabi.Tests.csproj \
+            dotnet test --project BlackHole.Tests/BlackHole.Tests.csproj \
               --filter-namespace "*UnitTests*" \
               --no-build \
               --configuration Release \
               --no-progress \
               --no-ansi \
               --output Detailed
-            dotnet test --project WalletWasabi.IntegrationTests/WalletWasabi.IntegrationTests.csproj \
+            dotnet test --project BlackHole.IntegrationTests/BlackHole.IntegrationTests.csproj \
               --no-build \
               --configuration Release \
               --no-progress \
@@ -141,7 +139,7 @@
           dotnet-sdk = pkgs.dotnetCorePackages.sdk_11_0;
         };
 
-        wasabi-shell =
+        blackhole-shell =
           with {
             libs = with pkgs; [
               xorg.libX11
@@ -152,10 +150,10 @@
               pkgs.zlib
               fontconfig.lib
             ];
-            skiaSharp=toString ./. + "/WalletWasabi.Fluent.Desktop/bin/Debug/net11.0/runtimes/linux-x64/native";
+            skiaSharp=toString ./. + "/BlackHole.Fluent.Desktop/bin/Debug/net11.0/runtimes/linux-x64/native";
           };
           pkgs.mkShell {
-            name = "wasabi-shell";
+            name = "blackhole-shell";
             buildInputs = libs;
             packages = [
               pkgs.dotnetCorePackages.sdk_11_0
@@ -169,7 +167,6 @@
               # dependencies
               pkgs.bitcoind
               pkgs.tor
-              pkgs.hwi
 
               # IDE
               pkgsUnfree.jetbrains.rider
@@ -186,16 +183,15 @@
             DOTNET_GLOBAL_TOOLS_PATH = "${builtins.getEnv "HOME"}/.dotnet/tools";
             #DOTNET_ROLL_FORWARD = "latestPatch";
             LD_LIBRARY_PATH = "${skiaSharp};${pkgs.lib.makeLibraryPath libs}";
-            BUNDLED_APPS_BINARIES_PATH = "WalletWasabi/BundledApps/Binaries/linux-x64";
-            BUNDLED_APPS_INTEGRATION_TEST_BINARIES_PATH = "WalletWasabi.IntegrationTests/BundledApps/Binaries/linux-x64";
+            BUNDLED_APPS_BINARIES_PATH = "BlackHole/BundledApps/Binaries/linux-x64";
+            BUNDLED_APPS_INTEGRATION_TEST_BINARIES_PATH = "BlackHole.IntegrationTests/BundledApps/Binaries/linux-x64";
 
             shellHook = ''
               export PATH="$PATH:$DOTNET_GLOBAL_TOOLS_PATH"
               cp $(which tor) "$BUNDLED_APPS_BINARIES_PATH/Tor/"
-              cp $(which hwi) "$BUNDLED_APPS_BINARIES_PATH/hwi"
               cp $(which bitcoind) "$BUNDLED_APPS_INTEGRATION_TEST_BINARIES_PATH/"
 
-              export PS1='\n\[\033[1;34m\][Wasabi:\w]\$\[\033[0m\] '
+              export PS1='\n\[\033[1;34m\][Black Hole:\w]\$\[\033[0m\] '
             '';
         };
     in
@@ -206,6 +202,6 @@
         integration-tests = buildWithIntegrationTests;
         all = buildWithAllTests;
       };
-      devShells.x86_64-linux.default = wasabi-shell;
+      devShells.x86_64-linux.default = blackhole-shell;
     };
 }

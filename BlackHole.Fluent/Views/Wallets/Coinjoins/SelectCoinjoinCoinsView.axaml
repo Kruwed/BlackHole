@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BlackHole.Fluent.ViewModels.Wallets.Coinjoins"
+             xmlns:sorting="clr-namespace:BlackHole.Fluent.Controls.Sorting"
+             xmlns:coins="clr-namespace:BlackHole.Fluent.Views.Wallets.Coins"
+             x:DataType="vm:SelectCoinjoinCoinsViewModel"
+             x:CompileBindings="True"
+             x:Class="BlackHole.Fluent.Views.Wallets.Coinjoins.SelectCoinjoinCoinsView">
+
+  <ContentArea Title="{Binding Title}"
+               Caption="Select the coins to coinjoin. They take part in a single round: the coinjoin stops after one coinjoin transaction."
+               EnableNext="True" NextContent="Start coinjoin"
+               EnableCancel="{Binding EnableCancel}"
+               EnableBack="{Binding EnableBack}"
+               ScrollViewer.VerticalScrollBarVisibility="Disabled"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+    <ContentArea.TopContent>
+      <Button Theme="{StaticResource DialogSortButton}" ToolTip.Tip="Sorting" HorizontalAlignment="Right">
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedRight">
+            <sorting:SortControl Sortables="{Binding CoinList.Sortables}" />
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+    </ContentArea.TopContent>
+    <ContentArea.BottomContent>
+      <StackPanel Spacing="5" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+          <TextBlock VerticalAlignment="Center">
+            <Run Text="{Binding SelectedCount^, FallbackValue=0}" />
+            <Run Text="of at most" />
+            <Run Text="{Binding MaxSelectableCoins}" />
+            <Run Text="coins selected" />
+          </TextBlock>
+          <AmountControl Amount="{Binding SelectedAmount^}" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock IsVisible="{Binding IsTooManySelected^, FallbackValue=False}"
+                   Foreground="{DynamicResource SystemErrorTextColor}"
+                   HorizontalAlignment="Center"
+                   Text="Too many coins are selected for a single round." />
+      </StackPanel>
+    </ContentArea.BottomContent>
+    <coins:CoinListView DataContext="{Binding CoinList}" />
+  </ContentArea>
+</UserControl>

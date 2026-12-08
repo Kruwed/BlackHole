@@ -1,0 +1,111 @@
+using System.Reactive.Linq;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reactive.Disposables;
+using System.Reactive.Disposables.Fluent;
+using NBitcoin;
+using BlackHole.Fluent.Extensions;
+using BlackHole.Fluent.Models.Wallets;
+using BlackHole.Fluent.ViewModels.Navigation;
+using BlackHole.Fluent.ViewModels.Wallets.Transactions.Inputs;
+using BlackHole.Fluent.ViewModels.Wallets.Transactions.Outputs;
+
+namespace BlackHole.Fluent.ViewModels.Wallets.Home.History.Details;
+
+[NavigationMetaData(Title = "Transaction Details")]
+public partial class TransactionDetailsViewModel : RoutableViewModel
+{
+	private readonly IWalletModel _wallet;
+
+	[AutoNotify] private bool _isConfirmed;
+	[AutoNotify] private string? _amountText = "";
+	[AutoNotify] private uint _blockHeight;
+	[AutoNotify] private uint _confirmations;
+	[AutoNotify] private string? _dateString;
+	[AutoNotify] private Amount? _amount;
+	[AutoNotify] private FeeRate? _feeRate;
+	[AutoNotify] private bool _isFeeRateVisible;
+
+	public TransactionDetailsViewModel(UiContext uiContext, IWalletModel wallet, RegularTransactionModel model) : base(uiContext)
+	{
+		_wallet = wallet;
+
+		InputList = new InputsCoinListViewModel(uiContext, model.WalletInputs, wallet.Network, model.WalletInputs.Count + model.ForeignInputs.Value.Count);
+		OutputList = new OutputsCoinListViewModel(
+			uiContext,
+			model.WalletOutputs.Select(x => x.TxOut).ToList(),
+			model.ForeignOutputs.Value.Select(x => x.TxOut).ToList(),
+			wallet.Network);
+
+		NextCommand = ReactiveCommand.Create(OnNext);
+		Fee = Amount.Create(model.Fee);
+		IsFeeVisible = model.Fee != null;
+		TransactionId = model.Id;
+		TransactionHex = model.Hex.Value;
+		DestinationAddresses = wallet.Transactions.GetDestinationAddresses(model.Id).ToArray();
+		SingleAddress = DestinationAddresses.Count == 1 ? DestinationAddresses.First() : null;
+
+		SetupCancel(enableCancel: false, enableCancelOnEscape: true, enableCancelOnPressed: true);
+
+		UpdateValues(model);
+	}
+
+	public InputsCoinListViewModel InputList { get; }
+	public OutputsCoinListViewModel OutputList { get; }
+
+	public BitcoinAddress? SingleAddress { get; set; }
+
+	public uint256 TransactionId { get; }
+	public string TransactionHex { get; }
+	public Amount? Fee { get; }
+
+	public ICollection<BitcoinAddress> DestinationAddresses { get; }
+
+	public bool IsFeeVisible { get; }
+
+	private void UpdateValues(RegularTransactionModel model)
+	{
+		DateString = model.DateToolTipString;
+		BlockHeight = model.BlockHeight;
+		Confirmations = model.Confirmations;
+		FeeRate = model.FeeRate;
+		IsFeeRateVisible = FeeRate is not null && FeeRate != FeeRate.Zero;
+
+		IsConfirmed = Confirmations > 0;
+
+		if (model.Amount < Money.Zero)
+		{
+			Amount = Amount.Create(-model.Amount - (model.Fee ?? Money.Zero));
+			AmountText = "Amount sent";
+		}
+		else
+		{
+			Amount = Amount.Create(model.Amount);
+			AmountText = "Amount received";
+		}
+	}
+
+	private void OnNext()
+	{
+		Navigate().Clear();
+	}
+
+	protected override void OnNavigatedTo(bool isInHistory, CompositeDisposable disposables)
+	{
+		base.OnNavigatedTo(isInHistory, disposables);
+
+		_wallet.Transactions.Cache
+							.Connect()
+							.Do(_ => UpdateCurrentTransaction())
+							.Subscribe()
+							.DisposeWith(disposables);
+	}
+
+	private void UpdateCurrentTransaction()
+	{
+		if (_wallet.Transactions.TryGetById<RegularTransactionModel>(TransactionId, out var transaction))
+		{
+			UpdateValues(transaction);
+		}
+	}
+}

@@ -1,0 +1,267 @@
+using Nito.AsyncEx;
+using System.IO;
+using static BlackHole.Logging.LoggerTools;
+
+namespace BlackHole.Wallets;
+
+/// <summary>
+/// Manages the wallet of the application. Only a single wallet is supported.
+/// </summary>
+public class WalletManager
+{
+	/// <summary>Name of the single wallet of the application.</summary>
+	public const string DefaultWalletName = "Wallet";
+
+	/// <remarks>All access must be guarded by <see cref="_lock"/> object.</remarks>
+	private volatile bool _disposedValue = false;
+
+	public WalletManager(
+		Network network,
+		WalletDirectories walletDirectories,
+		WalletFactory createWallet)
+	{
+		Network = network;
+		WalletDirectories = walletDirectories;
+		_createWallet = createWallet;
+		_cancelAllTasksToken = _cancelAllTasks.Token;
+
+		LoadWalletListFromFileSystem();
+	}
+
+	/// <summary>
+	/// Triggered if a wallet added to the Wallet collection. The sender of the event will be the WalletManager and the argument is the added Wallet.
+	/// </summary>
+	public event EventHandler<Wallet>? WalletAdded;
+
+	/// <summary>Cancels initialization of wallets.</summary>
+	private readonly CancellationTokenSource _cancelAllTasks = new();
+
+	/// <summary>Token from <see cref="_cancelAllTasks"/>.</summary>
+	/// <remarks>Accessing the token of <see cref="_cancelAllTasks"/> can lead to <see cref="ObjectDisposedException"/>. So we copy the token and no exception can be thrown.</remarks>
+	private readonly CancellationToken _cancelAllTasksToken;
+
+	/// <remarks>All access must be guarded by <see cref="_lock"/> object.</remarks>
+	private readonly HashSet<Wallet> _wallets = new();
+
+	private readonly Lock _lock = new();
+	private readonly AsyncLock _startStopWalletLock = new();
+
+	private readonly WalletFactory _createWallet;
+	public Network Network { get; }
+	public WalletDirectories WalletDirectories { get; }
+
+	private void LoadWalletListFromFileSystem()
+	{
+		var walletNames = WalletDirectories
+			.EnumerateWalletFiles()
+			.Select(fileInfo => Path.GetFileNameWithoutExtension(fileInfo.FullName))
+			.OrderBy(name => name == DefaultWalletName ? 0 : 1)
+			.ToArray();
+
+		if (walletNames.Length > 1)
+		{
+			Logger.LogWarning($"There are {walletNames.Length} wallet files in '{WalletDirectories.WalletsDir}', but only one wallet is supported. Only '{walletNames[0]}' is used.");
+		}
+
+		// Only a single wallet is supported, so the first wallet file that can be loaded is the wallet.
+		foreach (var walletName in walletNames)
+		{
+			try
+			{
+				AddWallet(LoadWalletByNameFromDisk(walletName));
+				return;
+			}
+			catch (Exception ex)
+			{
+				Logger.LogWarning(ex);
+			}
+		}
+	}
+
+	public Task<IEnumerable<Wallet>> GetWalletsAsync() => Task.FromResult<IEnumerable<Wallet>>(GetWallets());
+
+	public IEnumerable<Wallet> GetWallets()
+	{
+		lock (_lock)
+		{
+			return _wallets.ToList();
+		}
+	}
+
+	/// <summary>Gets the wallet, or <c>null</c> if no wallet was created yet.</summary>
+	public Wallet? GetWallet()
+	{
+		lock (_lock)
+		{
+			return _wallets.SingleOrDefault();
+		}
+	}
+
+	public bool HasWallet()
+	{
+		lock (_lock)
+		{
+			return _wallets.Count > 0;
+		}
+	}
+
+	public async Task<Wallet> StartWalletAsync(Wallet wallet)
+	{
+		lock (_lock)
+		{
+			if (_disposedValue)
+			{
+				Logger.LogError("Object was already disposed.");
+				throw new OperationCanceledException("Object was already disposed.");
+			}
+
+			if (_cancelAllTasks.IsCancellationRequested)
+			{
+				throw new OperationCanceledException($"Stopped loading {wallet}, because cancel was requested.");
+			}
+
+			// Throw an exception if the wallet was not added to the WalletManager.
+			_ = _wallets.Single(x => x == wallet);
+		}
+
+		using (await _startStopWalletLock.LockAsync(_cancelAllTasks.Token).ConfigureAwait(false))
+		{
+			try
+			{
+				Logger.LogInfo(FormatLog("Starting wallet...", wallet));
+				await wallet.StartAsync(_cancelAllTasksToken).ConfigureAwait(false);
+				Logger.LogInfo(FormatLog("Wallet started.", wallet));
+				_cancelAllTasksToken.ThrowIfCancellationRequested();
+				return wallet;
+			}
+			catch
+			{
+				await wallet.StopAsync(CancellationToken.None).ConfigureAwait(false);
+				throw;
+			}
+		}
+	}
+
+	public Wallet AddWallet(KeyManager keyManager)
+	{
+		Wallet wallet =  _createWallet(keyManager);
+		AddWallet(wallet);
+		return wallet;
+	}
+
+	private Wallet LoadWalletByNameFromDisk(string walletName)
+	{
+		string walletFullPath = WalletDirectories.GetWalletFilePaths(walletName);
+		try
+		{
+			return _createWallet(KeyManager.FromFile(walletFullPath));
+		}
+		catch (Exception ex)
+		{
+			Logger.LogWarning($"Wallet got corrupted.\n" +
+				$"Wallet file path: {walletFullPath}\n" +
+				$"Exception: {ex}");
+
+			throw;
+		}
+	}
+
+	private void AddWallet(Wallet wallet)
+	{
+		lock (_lock)
+		{
+			if (_wallets.Count > 0)
+			{
+				throw new InvalidOperationException("A wallet already exists. Only one wallet is supported.");
+			}
+			_wallets.Add(wallet);
+		}
+
+		if (!File.Exists(WalletDirectories.GetWalletFilePaths(wallet.WalletName)))
+		{
+			wallet.KeyManager.ToFile();
+		}
+
+		WalletAdded?.Invoke(this, wallet);
+	}
+
+	public bool WalletExists(HDFingerprint? fingerprint) => GetWallets().Any(x => fingerprint is { } && x.KeyManager.MasterFingerprint == fingerprint);
+
+	public async Task RemoveAndStopAllAsync(CancellationToken cancel)
+	{
+		lock (_lock)
+		{
+			// Already disposed.
+			if (_disposedValue)
+			{
+				return;
+			}
+
+			_disposedValue = true;
+		}
+
+		_cancelAllTasks.Cancel();
+
+		using (await _startStopWalletLock.LockAsync(cancel).ConfigureAwait(false))
+		{
+			foreach (var wallet in GetWallets())
+			{
+				cancel.ThrowIfCancellationRequested();
+
+				lock (_lock)
+				{
+					if (!_wallets.Remove(wallet))
+					{
+						throw new InvalidOperationException("Wallet service doesn't exist.");
+					}
+				}
+
+				try
+				{
+					if (wallet.Loaded)
+					{
+						await wallet.StopAsync(cancel).ConfigureAwait(false);
+						Logger.LogInfo(FormatLog("is stopped.", wallet));
+					}
+
+					wallet.Dispose();
+				}
+				catch (Exception ex)
+				{
+					Logger.LogError(FormatLog(ex.ToString(), wallet));
+				}
+			}
+		}
+
+		_cancelAllTasks.Dispose();
+	}
+
+	public void SetMaxBestHeight(uint bestHeight)
+	{
+		foreach (var km in GetWallets().Select(x => x.KeyManager).Where(x => x.GetNetwork() == Network))
+		{
+			km.SetMaxBestHeight(bestHeight);
+		}
+	}
+
+	public ChainHeight? GetEarliestBirthHeight() =>
+		GetWallets()
+			.Where(w => w.KeyManager.GetNetwork() == Network)
+			.Select(w => w.KeyManager.GetBirthHeight())
+			.Where(b => b is not null && b > 0)
+			.MinBy(b => b);
+
+	public ChainHeight? GetWorstBestHeight() =>
+		GetWallets()
+			.Where(w => w.KeyManager.GetNetwork() == Network)
+			.Select(w => w.KeyManager.GetBestHeight())
+			.MinBy(b => b);
+
+	public Wallet GetWalletByName(string walletName)
+	{
+		lock (_lock)
+		{
+			return _wallets.Single(x => x.KeyManager.WalletName == walletName);
+		}
+	}
+}

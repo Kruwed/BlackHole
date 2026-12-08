@@ -1,0 +1,14 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Design.PreviewWith>
+    <WalletIconControl />
+  </Design.PreviewWith>
+
+  <ControlTheme x:Key="{x:Type WalletIconControl}" TargetType="WalletIconControl" >
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Image Source="{StaticResource NormalWalletIcon}" />
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+</ResourceDictionary>
