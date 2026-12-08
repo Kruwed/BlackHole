@@ -9,9 +9,9 @@
              x:CompileBindings="True">
 
   <TextBlock Text="{Binding BtcAddress}"
-             ToolTip.Tip="{Binding BtcAddress}"
              FontFamily="{StaticResource MonospacedFont}"
-             TextTrimming="CharacterEllipsis"
+             FontSize="12"
+             TextWrapping="Wrap"
              Opacity="0.6"
              Margin="20 0"
              VerticalAlignment="Center" />

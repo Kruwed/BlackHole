@@ -68,7 +68,6 @@ public class AmountDecomposerTests
 		var feeRate = new FeeRate(2m);
 		var minOutputAmount = Money.Satoshis(5000);
 		var availableVsize = 8 * Constants.P2trOutputVirtualSize;
-		var changeFee = feeRate.GetFee(Constants.P2trOutputVirtualSize);
 		var limit = Money.Satoshis(dustForfeitLimit);
 
 		for (var i = 0; i < 30; i++)
@@ -83,9 +82,7 @@ public class AmountDecomposerTests
 			var forfeit = myInputSum - outputs.Sum(x => x.EffectiveCost);
 			Assert.True(forfeit >= Money.Zero);
 
-			// A remainder below the smallest output that can be registered cannot be kept, whatever the limit is.
-			var unavoidable = minOutputAmount + changeFee;
-			Assert.True(forfeit <= Money.Max(limit, unavoidable), $"Forfeit {forfeit.Satoshi} sats, limit {limit.Satoshi} sats.");
+			Assert.True(forfeit <= limit, $"Forfeit {forfeit.Satoshi} sats, limit {limit.Satoshi} sats.");
 		}
 	}
 
@@ -119,6 +116,38 @@ public class AmountDecomposerTests
 			// The limit does not allow giving up 3000 sats.
 			Assert.True(Forfeit(1000) <= Money.Satoshis(1000));
 		}
+	}
+
+	/// <summary>
+	/// The only standard denomination available leaves a remainder that is too small to be an output on its own.
+	/// Above the limit the remainder is added to the output, which becomes unmatched change. Nothing is given up.
+	/// </summary>
+	[Fact]
+	public void RemainderAboveTheLimitIsAddedToTheSmallestOutput()
+	{
+		var feeRate = new FeeRate(2m);
+		var minOutputAmount = Money.Satoshis(5000);
+		var availableVsize = 8 * Constants.P2trOutputVirtualSize;
+		var denomination = Money.Satoshis(1_048_576); // 2^20 sats, a standard denomination.
+		var denominationCost = denomination + feeRate.GetFee(Constants.P2trOutputVirtualSize);
+		var remainder = Money.Satoshis(3000);
+		var myInputSum = denominationCost + remainder;
+		var allInputs = Enumerable.Repeat(denominationCost, 20).Append(myInputSum).ToArray();
+
+		Output[] Decompose(long limit)
+		{
+			var amountDecomposer = new AmountDecomposer(feeRate, minOutputAmount, Money.Satoshis(ProtocolConstants.MaxAmountPerAlice), availableVsize, [ScriptType.Taproot], RandomnessProviders.Insecure, Money.Satoshis(limit));
+			return amountDecomposer.Decompose(myInputSum, allInputs).ToArray();
+		}
+
+		// Within the limit: the remainder is given up and the output is a standard denomination.
+		var matched = Assert.Single(Decompose(3000));
+		Assert.Equal(denomination, matched.Amount);
+
+		// Above the limit: the remainder is kept in the output.
+		var unmatched = Assert.Single(Decompose(2999));
+		Assert.Equal(denomination + remainder, unmatched.Amount);
+		Assert.Equal(myInputSum, unmatched.EffectiveCost);
 	}
 
 	private static IEnumerable<Coin> GenerateRandomCoins()

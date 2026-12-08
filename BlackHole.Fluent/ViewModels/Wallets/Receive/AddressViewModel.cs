@@ -16,7 +16,7 @@ public partial class AddressViewModel : ViewModelBase
 	public AddressViewModel(UiContext uiContext, AddressAction onShow, IAddress address) : base(uiContext)
 	{
 		Address = address;
-		_addressText = address.ShortenedText;
+		_addressText = address.Text;
 
 		CopyAddressCommand = ReactiveCommand.CreateFromTask(() => UiContext.Clipboard.SetTextAsync(Address.Text));
 		HideAddressCommand = ReactiveCommand.CreateFromTask(PromptHideAddressAsync);
