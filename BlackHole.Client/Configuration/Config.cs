@@ -39,6 +39,8 @@ public class Config
 			[nameof(TerminateTorOnExit)] = GetBoolValue("TerminateTorOnExit", PersistentConfig.TerminateTorOnExit, cliArgs),
 			[nameof(BitcoinRpcCredentialString)] = GetStringValue("BitcoinRpcCredentialString", PersistentConfig.BitcoinRpcCredentialString, cliArgs),
 			[nameof(BitcoinRpcUri)] = GetUriStringValue("BitcoinRpcEndPoint", PersistentConfig.BitcoinRpcUri, cliArgs),
+			[nameof(RunBitcoinNode)] = GetBoolValue("RunBitcoinNode", PersistentConfig.RunBitcoinNode, cliArgs),
+			[nameof(BitcoinNodeDataDir)] = GetStringValue("BitcoinNodeDataDir", PersistentConfig.BitcoinNodeDataDir, cliArgs),
 			[nameof(JsonRpcServerEnabled)] = GetBoolValue("JsonRpcServerEnabled", PersistentConfig.JsonRpcServerEnabled, cliArgs),
 			[nameof(JsonRpcUser)] = GetStringValue("JsonRpcUser", PersistentConfig.JsonRpcUser, cliArgs),
 			[nameof(JsonRpcPassword)] = GetStringValue("JsonRpcPassword", PersistentConfig.JsonRpcPassword, cliArgs),
@@ -84,6 +86,8 @@ public class Config
 			[nameof(TerminateTorOnExit)] = "Stop the Tor process when Black Hole is closed",
 			[nameof(BitcoinRpcCredentialString)] = "Credentials for authenticating against the bitcoin node rpc server",
 			[nameof(BitcoinRpcUri)] = "-",
+			[nameof(RunBitcoinNode)] = "Run the Bitcoin Core node that is shipped with the application and synchronize the wallet with it. The node needs Tor and about 1 TB of disk space",
+			[nameof(BitcoinNodeDataDir)] = "Folder where the shipped Bitcoin Core node keeps the blockchain. Empty means the BitcoinNode folder inside the data folder",
 			[nameof(JsonRpcServerEnabled)] = "Start the Json RPC Server and accept requests",
 			[nameof(JsonRpcUser)] = "The user name that is authorized to make requests to the Json RPC server",
 			[nameof(JsonRpcPassword)] = "The user password that is authorized to make requests to the Json RPC server",
@@ -110,6 +114,8 @@ public class Config
 	public bool TerminateTorOnExit => GetEffectiveValue<bool>(nameof(TerminateTorOnExit));
 	public string BitcoinRpcCredentialString => GetEffectiveValue<string>(nameof(BitcoinRpcCredentialString));
 	public string BitcoinRpcUri => GetEffectiveValue<string>(nameof(BitcoinRpcUri));
+	public bool RunBitcoinNode => GetEffectiveValue<bool>(nameof(RunBitcoinNode));
+	public string BitcoinNodeDataDir => GetEffectiveValue<string>(nameof(BitcoinNodeDataDir));
 	public bool JsonRpcServerEnabled => GetEffectiveValue<bool>(nameof(JsonRpcServerEnabled));
 	public string JsonRpcUser => GetEffectiveValue<string>(nameof(JsonRpcUser));
 	public string JsonRpcPassword => GetEffectiveValue<string>(nameof(JsonRpcPassword));

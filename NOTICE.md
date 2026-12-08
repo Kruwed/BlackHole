@@ -10,6 +10,11 @@ This project incorporates code and dependencies from the following open source p
 **Copyright:** Copyright (c) AvaloniaUI OÜ All Rights Reserved<br/>
 **Included:** Cross-platform UI framework used for building the application interface.<br/>
 
+## Bitcoin Core
+**License:** MIT License<br/>
+**Copyright:** Copyright (c) 2009-2026 The Bitcoin Core developers<br/>
+**Included:** Unmodified `bitcoind` binaries of the official release, used as the built-in full node.<br/>
+
 ## Coverlet
 **License:** MIT License<br/>
 **Copyright:** Copyright (c) 2018 Toni Solarin-Sodara<br/>

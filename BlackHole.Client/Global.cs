@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using NBitcoin;
 using NBitcoin.RPC;
 using Nito.AsyncEx;
+using BlackHole.BitcoinNode;
 using BlackHole.BitcoinRpc;
 using BlackHole.Blockchain.Keys;
 using BlackHole.Blockchain.Mempool;
@@ -78,7 +79,21 @@ public class Global
 		ExternalSourcesHttpClientFactory = BuildHttpClientFactory();
 
 		// The wallet only talks to the configured Bitcoin full node: blocks, mempool and broadcasting all go through its RPC interface.
-		_bitcoinRpcClient = ConfigureBitcoinRpcClient();
+		if (Config.RunBitcoinNode)
+		{
+			// The wallet synchronizes with the Bitcoin Core node that is shipped with the application.
+			var bitcoinNodeDataDir = string.IsNullOrWhiteSpace(Config.BitcoinNodeDataDir)
+				? Path.Combine(DataDir, "BitcoinNode")
+				: Config.BitcoinNodeDataDir;
+			var bitcoinNodeSettings = new BitcoinNodeSettings(Network, bitcoinNodeDataDir, TorSettings.SocksEndpoint, TorSettings.ControlEndpoint);
+			_bitcoinRpcClient = new RpcClientBase(new RPCClient(bitcoinNodeSettings.RpcCredentials, bitcoinNodeSettings.RpcUri, Network));
+			_bitcoinNodeManager = new BitcoinNodeManager(bitcoinNodeSettings, _bitcoinRpcClient);
+		}
+		else
+		{
+			_bitcoinRpcClient = ConfigureBitcoinRpcClient();
+		}
+
 		if (_bitcoinRpcClient is null)
 		{
 			Logger.LogWarning("No Bitcoin full node is configured. Set the Bitcoin RPC endpoint and credentials in the settings, the wallet cannot synchronize without it.");
@@ -110,6 +125,7 @@ public class Global
 
 	private TorManager? _torManager;
 	private readonly IRPCClient? _bitcoinRpcClient;
+	private readonly BitcoinNodeManager? _bitcoinNodeManager;
 	private CoinPrison? _coinPrison;
 	private readonly Timer _ticker;
 	private readonly ComposedDisposable _disposables = new();
@@ -273,6 +289,8 @@ public class Global
 				InitializeBitcoinStoreAsync(linkedCtsToken))
 				.ConfigureAwait(false);
 
+			await StartBitcoinNodeAsync(linkedCtsToken).ConfigureAwait(false);
+
 			if (_disposeRequested)
 			{
 				return;
@@ -344,6 +362,30 @@ public class Global
 				Logger.LogWarning($"Failed to start {nameof(JsonRpcServer)} with error: {e.Message}.");
 				RpcServer = null;
 			}
+		}
+	}
+
+	/// <remarks>Tor must be running before the node is started: the node reaches the Bitcoin network through Tor only.</remarks>
+	private async Task StartBitcoinNodeAsync(CancellationToken cancellationToken)
+	{
+		if (_bitcoinNodeManager is null)
+		{
+			return;
+		}
+
+		if (Config.UseTor == TorMode.Disabled)
+		{
+			Logger.LogError("The Bitcoin node is not started: it connects through Tor only, and Tor is disabled.");
+			return;
+		}
+
+		try
+		{
+			await _bitcoinNodeManager.StartAsync(cancellationToken).ConfigureAwait(false);
+		}
+		catch (Exception ex) when (ex is not OperationCanceledException)
+		{
+			Logger.LogError($"The Bitcoin node could not be started: {ex.Message}");
 		}
 	}
 
@@ -476,6 +518,12 @@ public class Global
 					using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(21));
 					await backgroundServices.StopAllAsync(cts.Token).ConfigureAwait(false);
 					Logger.LogInfo("Stopped background services.");
+				}
+
+				// The node is stopped while Tor is still running.
+				if (_bitcoinNodeManager is not null)
+				{
+					await _bitcoinNodeManager.StopAsync().ConfigureAwait(false);
 				}
 
 				if (_torManager is not null)

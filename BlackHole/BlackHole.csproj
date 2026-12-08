@@ -37,6 +37,13 @@
 		<None Update="BundledApps\Binaries\linux-x64\Tor\**\*">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
+		<!-- Bitcoin Core. -->
+		<None Update="BundledApps\Binaries\linux-arm64\bitcoind">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+		<None Update="BundledApps\Binaries\linux-x64\bitcoind">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
 		<!-- GEOIP. -->
 		<None Update="Tor\Geoip\geoip">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

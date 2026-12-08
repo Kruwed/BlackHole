@@ -35,6 +35,8 @@ public partial class ApplicationSettings : ReactiveObject
 	[AutoNotify] private Network _network;
 
 	[AutoNotify] private string _bitcoinRpcUri;
+	[AutoNotify] private bool _runBitcoinNode;
+	[AutoNotify] private string _bitcoinNodeDataDir;
 	[AutoNotify] private string _bitcoinRpcCredentialString;
 
 	// Coordinator
@@ -66,6 +68,8 @@ public partial class ApplicationSettings : ReactiveObject
 		// Bitcoin
 		_network = persistentConfig.Network;
 		_bitcoinRpcUri = persistentConfig.BitcoinRpcUri;
+		_runBitcoinNode = persistentConfig.RunBitcoinNode;
+		_bitcoinNodeDataDir = persistentConfig.BitcoinNodeDataDir;
 		_bitcoinRpcCredentialString = persistentConfig.BitcoinRpcCredentialString;
 
 		// Coordinator
@@ -93,7 +97,9 @@ public partial class ApplicationSettings : ReactiveObject
 					x => x.BitcoinRpcUri,
 					x => x.UseTor,
 					x => x.TerminateTorOnExit,
-					(_, _, _, _, _) => Unit.Default)
+					x => x.RunBitcoinNode,
+					x => x.BitcoinNodeDataDir,
+					(_, _, _, _, _, _, _) => Unit.Default)
 				.Skip(1);
 		var configSaveTrigger2 =
 			this.WhenAnyValue(
@@ -169,6 +175,8 @@ public partial class ApplicationSettings : ReactiveObject
 		{
 			result = result with { BitcoinRpcUri = uri.ToString(), BitcoinRpcCredentialString = BitcoinRpcCredentialString };
 		}
+
+		result = result with { RunBitcoinNode = RunBitcoinNode, BitcoinNodeDataDir = BitcoinNodeDataDir.Trim() };
 
 		result = result with { CoordinatorUri = CoordinatorUri };
 

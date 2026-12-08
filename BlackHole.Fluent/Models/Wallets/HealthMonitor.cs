@@ -28,7 +28,8 @@ public partial class HealthMonitor : ReactiveObject
 		UseTor = services.GetUseTor();
 		TorStatus = UseTor == TorMode.Disabled ? TorStatus.TurnedOff : TorStatus.NotRunning;
 
-		var statusMessage = string.IsNullOrWhiteSpace(services.Config.BitcoinRpcUri) ? NoBitcoinRpcConfigured : NoBitcoinRpcDetected;
+		var isNodeConfigured = services.Config.RunBitcoinNode || !string.IsNullOrWhiteSpace(services.Config.BitcoinRpcUri);
+		var statusMessage = isNodeConfigured ? NoBitcoinRpcDetected : NoBitcoinRpcConfigured;
 		_bitcoinRpcStatus = Result<ConnectedRpcStatus, string>.Fail(statusMessage);
 
 		// Priority Fee
