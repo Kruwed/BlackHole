@@ -9,7 +9,8 @@
              x:Class="BlackHole.Fluent.Views.Wallets.Receive.Columns.AddressColumnView">
   <DockPanel LastChildFill="True" Margin="15 0 0 0">
     <!-- NOTE: We use UseOpacity=true so we do not trigger layout update in the TreeDataGrid -->
-    <ContentControl Content="{Binding AddressText}" VerticalAlignment="Center"
-                           Classes="monoSpaced bold" />
+    <TextBlock Text="{Binding AddressText}" VerticalAlignment="Center"
+               TextWrapping="Wrap"
+               Classes="monoSpaced bold" />
   </DockPanel>
 </UserControl>

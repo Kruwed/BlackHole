@@ -34,7 +34,6 @@ public class CoinViewModel : CoinListItem
 
 	public CoinModel Coin { get; }
 
-	public string ShortenedAddress => BtcAddress is { } address ? Address.ShortenAddress(address) : "";
 
 	public override string Key => Coin.Key.ToString();
 }

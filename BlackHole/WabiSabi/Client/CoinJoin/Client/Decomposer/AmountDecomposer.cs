@@ -41,8 +41,8 @@ public class AmountDecomposer
 	/// Most that may be given up to the miners in order to fit the whole amount into standard denominations.
 	/// </summary>
 	/// <remarks>
-	/// A remainder that is too small to be registered as an output cannot be kept, whatever the limit is.
-	/// Such a decomposition is only chosen when no decomposition respects the limit.
+	/// A remainder above the limit that is too small to be registered as an output on its own is added to the smallest output,
+	/// which thereby becomes change that matches no standard denomination.
 	/// </remarks>
 	public Money DustForfeitLimit { get; }
 
@@ -127,17 +127,11 @@ public class AmountDecomposer
 		var denomHashSet = denoms.ToHashSet();
 		var preCandidates = setCandidates.Select(x => x.Value).ToArray();
 
-		// Do not give up more than the limit. If every decomposition gives up more (the remainder is too small to be an output),
-		// then take the ones that give up the least.
-		var withinForfeitLimit = preCandidates.Where(x => FindForfeit(x.Decomposition, myInputSum) <= DustForfeitLimit).ToArray();
-		if (withinForfeitLimit.Length != 0)
+		// Never give up more than the limit.
+		preCandidates = preCandidates.Where(x => FindForfeit(x.Decomposition, myInputSum) <= DustForfeitLimit).ToArray();
+		if (preCandidates.Length == 0)
 		{
-			preCandidates = withinForfeitLimit;
-		}
-		else
-		{
-			var smallestForfeit = preCandidates.Min(x => FindForfeit(x.Decomposition, myInputSum));
-			preCandidates = preCandidates.Where(x => FindForfeit(x.Decomposition, myInputSum) == smallestForfeit).ToArray();
+			throw new InvalidOperationException("No decomposition respects the dust forfeit limit. Aborting.");
 		}
 
 		// If there are changeless candidates, don't even consider ones with change.
@@ -189,7 +183,7 @@ public class AmountDecomposer
 		{
 			throw new InvalidOperationException("The decomposer is creating money. Aborting.");
 		}
-		if (totalOutputAmount + Money.Max(DustForfeitLimit, MinAllowedOutputAmount + ChangeFee) < myInputSum)
+		if (totalOutputAmount + DustForfeitLimit < myInputSum)
 		{
 			throw new InvalidOperationException("The decomposer is losing money. Aborting.");
 		}
@@ -205,6 +199,41 @@ public class AmountDecomposer
 	/// <returns>What is given up to the miners: the part of the input sum that is neither in an output nor pays for an output.</returns>
 	private static Money FindForfeit(IEnumerable<Output> decomposition, Money myInputSum) =>
 		myInputSum - decomposition.Sum(x => x.EffectiveCost);
+
+	/// <summary>
+	/// Decides what happens to what is left after the standard denominations were taken.
+	/// </summary>
+	/// <returns>What is given up to the miners.</returns>
+	private Money KeepOrForfeitRemainder(List<Output> outputs, Money remaining, int remainingVsize)
+	{
+		// Large enough to be an output on its own.
+		if (remaining >= MinAllowedOutputAmount + ChangeFee)
+		{
+			outputs.Add(Output.FromAmount(remaining, ChangeScriptType, FeeRate));
+			return Money.Zero;
+		}
+
+		// Small enough to be given up.
+		if (remaining <= DustForfeitLimit || outputs.Count == 0)
+		{
+			return remaining;
+		}
+
+		// Too small to be an output, too large to be given up: add it to the smallest output, which becomes unmatched change.
+		var smallest = outputs.MinBy(x => x.EffectiveCost)!;
+		var scriptType = remainingVsize + smallest.ScriptType.EstimateOutputVsize() >= ChangeScriptType.EstimateOutputVsize()
+			? ChangeScriptType
+			: smallest.ScriptType;
+		var change = Output.FromAmount(smallest.EffectiveCost + remaining, scriptType, FeeRate);
+		if (change.Amount > MaxAllowedOutputAmount)
+		{
+			return remaining;
+		}
+
+		outputs.RemoveAt(outputs.LastIndexOf(smallest));
+		outputs.Add(change);
+		return Money.Zero;
+	}
 
 	private static Money FindChange(IEnumerable<Output> decomposition, HashSet<Output> denomHashSet)
 	{
@@ -284,17 +313,7 @@ public class AmountDecomposer
 				}
 			}
 
-			var loss = Money.Zero;
-			if (remaining >= MinAllowedOutputAmount + ChangeFee)
-			{
-				var change = Output.FromAmount(remaining, ChangeScriptType, FeeRate);
-				currentSet.Add(change);
-			}
-			else
-			{
-				// This goes to miners.
-				loss = remaining;
-			}
+			var loss = KeepOrForfeitRemainder(currentSet, remaining, remainingVsize);
 
 			setCandidates.TryAdd(
 				CalculateHash(currentSet), // Create hash to ensure uniqueness.
@@ -342,16 +361,7 @@ public class AmountDecomposer
 			}
 		}
 
-		var loss = Money.Zero;
-		if (remaining >= MinAllowedOutputAmount + ChangeFee)
-		{
-			naiveSet.Add(Output.FromAmount(remaining, ChangeScriptType, FeeRate));
-		}
-		else
-		{
-			// This goes to miners.
-			loss = remaining;
-		}
+		var loss = KeepOrForfeitRemainder(naiveSet, remaining, remainingVsize);
 
 		// This can happen when smallest denom is larger than the input sum.
 		if (naiveSet.Count == 0)
