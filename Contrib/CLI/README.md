@@ -70,7 +70,6 @@ To split the backup into several shares, give a threshold and a number of shares
 $ ./wcli.sh getwalletinfo
 
 {
-  "walletName": "Wallet",
   "walletFile": "/home/user/.blackhole/client/Wallets/Wallet.json",
   "state": "Started",
   "masterKeyFingerprint": "d415c529",

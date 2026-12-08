@@ -132,7 +132,6 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		var km = activeWallet.KeyManager;
 		var info = new JsonRpcResult
 		{
-			["walletName"] = activeWallet.WalletName,
 			["walletFile"] = km.FilePath,
 			["loaded"] = activeWallet.Loaded,
 			["masterKeyFingerprint"] = km.MasterFingerprint?.ToString() ?? "",

@@ -51,8 +51,7 @@
     </Style>
   </UserControl.Styles>
 
-  <ContentArea Title="{Binding WalletName, FallbackValue=My Wallet with a very long name}"
-               ScrollViewer.VerticalScrollBarVisibility="Disabled">
+  <ContentArea ScrollViewer.VerticalScrollBarVisibility="Disabled">
     <Panel>
       <Interaction.Behaviors>
         <AdaptiveBehavior>

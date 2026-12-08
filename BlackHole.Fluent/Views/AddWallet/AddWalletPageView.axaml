@@ -56,7 +56,7 @@
         </Style>
       </Grid.Styles>
 
-      <TileButton Text="Create the wallet"
+      <TileButton Text="Create wallet"
                     Grid.ColumnSpan="3"
                     Classes="action bottomtext"
                     Icon="{StaticResource add_regular}"
@@ -65,7 +65,7 @@
 
       <TextBlock Grid.ColumnSpan="3" Grid.Column="0" Grid.Row="1" TextAlignment="Center" Text="or" />
 
-      <TileButton Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Text="Recover the wallet from its SLIP39 backup"
+      <TileButton Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Text="Recover wallet"
                     Icon="{StaticResource recover_arrow_right_regular}"
                     Classes="bottomtext"
                     Command="{Binding RecoverWalletCommand}" />

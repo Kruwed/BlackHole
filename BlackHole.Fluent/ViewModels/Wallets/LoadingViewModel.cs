@@ -22,8 +22,6 @@ public partial class LoadingViewModel : RoutableViewModel
 		_wallet = wallet;
 	}
 
-	public string WalletName => _wallet.Name;
-
 	protected override void OnNavigatedTo(bool isInHistory, CompositeDisposable disposables)
 	{
 		_wallet.Loader.Progress

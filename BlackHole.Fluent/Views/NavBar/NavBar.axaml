@@ -158,11 +158,6 @@
         <ListBox.DataTemplates>
           <DataTemplate DataType="vmw:WalletPageViewModel">
             <NavBarItem Classes.selected="{Binding IsSelected}">
-              <ToolTip.Tip>
-                <StackPanel>
-                  <TextBlock Text="{Binding Title}" />
-                </StackPanel>
-              </ToolTip.Tip>
               <Panel>
                 <Ellipse Classes="loadingindicator"
                          Classes.isLoading="{Binding IsLoading}"
@@ -171,9 +166,6 @@
                 <StackPanel VerticalAlignment="Center" Spacing="2">
                   <PathIcon Classes="new size24 wallet"
                             Classes.isfocused="{Binding $parent[ListBoxItem].IsSelected}" />
-                  <LayoutTransformControl>
-                    <FadeOutTextControl Text="{Binding Title}" HorizontalAlignment="Center" FontSize="{StaticResource FontSizeH9}" />
-                  </LayoutTransformControl>
                 </StackPanel>
               </Panel>
             </NavBarItem>
