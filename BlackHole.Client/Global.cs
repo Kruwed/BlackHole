@@ -82,16 +82,13 @@ public class Global
 		if (Config.RunBitcoinNode)
 		{
 			// The wallet synchronizes with the Bitcoin Core node that is shipped with the application.
-			var bitcoinNodeDataDir = string.IsNullOrWhiteSpace(Config.BitcoinNodeDataDir)
-				? Path.Combine(DataDir, "BitcoinNode")
-				: Config.BitcoinNodeDataDir;
-			var bitcoinNodeSettings = new BitcoinNodeSettings(Network, bitcoinNodeDataDir, TorSettings.SocksEndpoint, TorSettings.ControlEndpoint);
+			var bitcoinNodeSettings = CreateBitcoinNodeSettings(Config.BitcoinNodeDataDir);
 			_bitcoinRpcClient = new RpcClientBase(new RPCClient(bitcoinNodeSettings.RpcCredentials, bitcoinNodeSettings.RpcUri, Network));
 			_bitcoinNodeManager = new BitcoinNodeManager(bitcoinNodeSettings, _bitcoinRpcClient);
 		}
-		else
+		else if (CreateBitcoinRpcClient(Config.BitcoinRpcUri, Config.BitcoinRpcCredentialString) is { } rpcClient)
 		{
-			_bitcoinRpcClient = ConfigureBitcoinRpcClient();
+			_bitcoinRpcClient = new RpcClientBase(rpcClient);
 		}
 
 		if (_bitcoinRpcClient is null)
@@ -124,8 +121,8 @@ public class Global
 	private readonly CancellationTokenSource _stoppingCts = new();
 
 	private TorManager? _torManager;
-	private readonly IRPCClient? _bitcoinRpcClient;
-	private readonly BitcoinNodeManager? _bitcoinNodeManager;
+	private readonly RpcClientBase? _bitcoinRpcClient;
+	private BitcoinNodeManager? _bitcoinNodeManager;
 	private CoinPrison? _coinPrison;
 	private readonly Timer _ticker;
 	private readonly ComposedDisposable _disposables = new();
@@ -148,9 +145,79 @@ public class Global
 	public Uri? OnionServiceUri { get; private set; }
 	public EventBus EventBus { get; }
 
-	private RpcClientBase? ConfigureBitcoinRpcClient()
+	private BitcoinNodeSettings CreateBitcoinNodeSettings(string bitcoinNodeDataDir) =>
+		new(
+			Network,
+			string.IsNullOrWhiteSpace(bitcoinNodeDataDir) ? Path.Combine(DataDir, "BitcoinNode") : bitcoinNodeDataDir,
+			TorSettings.SocksEndpoint,
+			TorSettings.ControlEndpoint);
+
+	/// <summary>
+	/// Starts the Bitcoin Core node that is shipped with the application and makes the wallet synchronize with it, without a restart.
+	/// </summary>
+	/// <returns><c>false</c> if the application must be restarted for the node to be used.</returns>
+	/// <exception cref="InvalidOperationException">The node cannot be started.</exception>
+	public async Task<bool> StartBuiltInBitcoinNodeAsync(string bitcoinNodeDataDir, CancellationToken cancellationToken)
 	{
-		var credentialString = Config.BitcoinRpcCredentialString;
+		if (Config.UseTor == TorMode.Disabled)
+		{
+			throw new InvalidOperationException("The node connects through Tor only, and Tor is disabled.");
+		}
+
+		// Tor is started during the initialization.
+		using (await _initializationAsyncLock.LockAsync(cancellationToken).ConfigureAwait(false))
+		{
+			if (_bitcoinNodeManager is not null)
+			{
+				return true;
+			}
+
+			if (_bitcoinRpcClient is null || _disposeRequested)
+			{
+				return false;
+			}
+
+			var settings = CreateBitcoinNodeSettings(bitcoinNodeDataDir);
+			var manager = new BitcoinNodeManager(settings, _bitcoinRpcClient);
+			var previousRpcClient = _bitcoinRpcClient.CurrentTarget;
+			_bitcoinRpcClient.Retarget(new RPCClient(settings.RpcCredentials, settings.RpcUri, Network));
+			try
+			{
+				await manager.StartAsync(cancellationToken).ConfigureAwait(false);
+			}
+			catch
+			{
+				_bitcoinRpcClient.Retarget(previousRpcClient);
+				throw;
+			}
+
+			_bitcoinNodeManager = manager;
+			return true;
+		}
+	}
+
+	/// <summary>
+	/// Makes the wallet synchronize with the given Bitcoin full node, without a restart.
+	/// </summary>
+	/// <returns><c>false</c> if the application must be restarted for the node to be used.</returns>
+	public bool ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString)
+	{
+		if (_bitcoinRpcClient is null || _bitcoinNodeManager is not null)
+		{
+			return false;
+		}
+
+		if (CreateBitcoinRpcClient(bitcoinRpcUri, credentialString) is not { } rpcClient)
+		{
+			return false;
+		}
+
+		_bitcoinRpcClient.Retarget(rpcClient);
+		return true;
+	}
+
+	private RPCClient? CreateBitcoinRpcClient(string bitcoinRpcUriString, string credentialString)
+	{
 		RPCCredentialString? credentials;
 
 		if (string.IsNullOrWhiteSpace(credentialString))
@@ -163,14 +230,14 @@ public class Global
 			return null;
 		}
 
-		if (string.IsNullOrWhiteSpace(Config.BitcoinRpcUri))
+		if (string.IsNullOrWhiteSpace(bitcoinRpcUriString))
 		{
 			return null;
 		}
 
-		if (!Uri.TryCreate(Config.BitcoinRpcUri, UriKind.Absolute, out var bitcoinRpcUri))
+		if (!Uri.TryCreate(bitcoinRpcUriString, UriKind.Absolute, out var bitcoinRpcUri))
 		{
-			throw new UriFormatException($"Config property '{nameof(Config.BitcoinRpcUri)}' was set to an invalid URI value: {Config.BitcoinRpcUri}");
+			throw new UriFormatException($"Config property '{nameof(Config.BitcoinRpcUri)}' was set to an invalid URI value: {bitcoinRpcUriString}");
 		}
 
 		RPCClient internalRpcClient;
@@ -192,7 +259,7 @@ public class Global
 		}
 
 		Logger.LogDebug($"Configured Bitcoin RPC to use {bitcoinRpcUri}.");
-		return new RpcClientBase(internalRpcClient);
+		return internalRpcClient;
 	}
 
 	private HttpClientFactory BuildHttpClientFactory(HttpClientHandlerConfiguration? config = null) =>

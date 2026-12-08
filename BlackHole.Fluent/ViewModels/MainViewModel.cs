@@ -9,6 +9,7 @@ using BlackHole.Fluent.Infrastructure;
 using BlackHole.Fluent.ViewModels.Dialogs.Base;
 using BlackHole.Services;
 using BlackHole.Fluent.ViewModels.NavBar;
+using BlackHole.Fluent.ViewModels.NodeSetup;
 using BlackHole.Fluent.ViewModels.Navigation;
 using BlackHole.Fluent.ViewModels.Settings;
 using BlackHole.Fluent.ViewModels.StatusIcon;
@@ -77,6 +78,12 @@ public partial class MainViewModel : ViewModelBase
 			if (!UiContext.WalletRepository.HasWallet)
 			{
 				IsOobeBackgroundVisible = true;
+
+				// The wallet synchronizes with a Bitcoin full node, which is chosen first.
+				if (!UiContext.ApplicationSettings.RunBitcoinNode)
+				{
+					await UiContext.Navigate().NavigateDialogAsync(new NodeSetupPageViewModel(UiContext));
+				}
 
 				await UiContext.Navigate().To().AddWalletPage().GetResultAsync();
 			}

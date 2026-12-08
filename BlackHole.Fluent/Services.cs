@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using NBitcoin;
 using BlackHole.Blockchain.Keys;
@@ -84,6 +85,10 @@ public class Services : IServices
 	public string GetWalletFilePath(string walletName) => WalletManager.WalletDirectories.GetWalletFilePaths(walletName);
 	public Task StartWalletAsync(Wallet wallet) => WalletManager.StartWalletAsync(wallet);
 	public void AddWallet(KeyManager keyManager) => WalletManager.AddWallet(keyManager);
+
+	// Bitcoin node
+	public Task<bool> StartBitcoinNodeAsync(string bitcoinNodeDataDir) => _global.StartBuiltInBitcoinNodeAsync(bitcoinNodeDataDir, CancellationToken.None);
+	public bool ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString) => _global.ConnectToBitcoinNode(bitcoinRpcUri, credentialString);
 
 	// Tor info
 	public string GetTorLogFilePath() => _torSettings.LogFilePath;

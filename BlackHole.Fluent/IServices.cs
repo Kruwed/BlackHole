@@ -35,6 +35,13 @@ public interface IServices
 	Task StartWalletAsync(Wallet wallet);
 	void AddWallet(KeyManager keyManager);
 
+	/// <summary>Starts the built-in Bitcoin Core node.</summary>
+	/// <returns><c>false</c> if the application must be restarted for the node to be used.</returns>
+	Task<bool> StartBitcoinNodeAsync(string bitcoinNodeDataDir);
+
+	/// <returns><c>false</c> if the application must be restarted for the node to be used.</returns>
+	bool ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString);
+
 	string GetTorLogFilePath();
 	TorMode GetUseTor();
 
