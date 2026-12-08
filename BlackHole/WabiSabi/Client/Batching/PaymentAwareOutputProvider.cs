@@ -22,9 +22,10 @@ public class PaymentAwareOutputProvider(
 		ImmutableArray<OutPoint> registeredInputs,
 		IEnumerable<Money> registeredCoinEffectiveValues,
 		IEnumerable<Money> theirCoinEffectiveValues,
-		int availableVsize)
+		int availableVsize,
+		Money? dustForfeitLimit = null)
 	{
-		return GetOutputsIncludingPayments(roundId, roundParameters, registeredInputs, registeredCoinEffectiveValues, theirCoinEffectiveValues, availableVsize);
+		return GetOutputsIncludingPayments(roundId, roundParameters, registeredInputs, registeredCoinEffectiveValues, theirCoinEffectiveValues, availableVsize, dustForfeitLimit);
 	}
 
 	private IEnumerable<TxOut> GetOutputsIncludingPayments(
@@ -33,7 +34,8 @@ public class PaymentAwareOutputProvider(
 		ImmutableArray<OutPoint> registeredInputs,
 		IEnumerable<Money> registeredCoinEffectiveValues,
 		IEnumerable<Money> theirCoinEffectiveValues,
-		int availableVsize)
+		int availableVsize,
+		Money? dustForfeitLimit = null)
 	{
 		// Get the best combination of payments that can be done with the current amount registered in the round.
 		var registeredValues = registeredCoinEffectiveValues.ToArray();
@@ -77,7 +79,8 @@ public class PaymentAwareOutputProvider(
 			roundParameters.AllowedOutputAmounts.Max,
 			availableVsize,
 			DestinationProvider.SupportedScriptTypes,
-			Random);
+			Random,
+			dustForfeitLimit);
 
 		var outputValues = amountDecomposer.Decompose(availableValues.Sum(), allCoinEffectiveValues, bestPaymentSet.TotalAmount > Money.Zero).ToArray();
 		var decomposedOutputs = GetTxOuts(outputValues, DestinationProvider);

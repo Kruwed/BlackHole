@@ -723,4 +723,5 @@ public class CoinJoinManager : BackgroundService
 	}
 }
 
-public record CoinJoinConfiguration(string CoordinatorIdentifier,  decimal MaxCoinJoinMiningFeeRate, int AbsoluteMinInputCount, bool AllowSoloCoinjoining);
+/// <param name="DustForfeitLimit">Most that a coinjoin may give up to the miners in order to fit the whole amount into standard denominations. <c>null</c> means the default.</param>
+public record CoinJoinConfiguration(string CoordinatorIdentifier, decimal MaxCoinJoinMiningFeeRate, int AbsoluteMinInputCount, bool AllowSoloCoinjoining, Money? DustForfeitLimit = null);

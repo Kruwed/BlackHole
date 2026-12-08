@@ -17,7 +17,6 @@ public partial class ReceiveAddressViewModel : RoutableViewModel
 		_wallet = wallet;
 		Model = model;
 		Address = model.Text;
-		ShortenedAddress = model.ShortenedText;
 
 		SetupCancel(enableCancel: false, enableCancelOnEscape: true, enableCancelOnPressed: true);
 
@@ -34,8 +33,6 @@ public partial class ReceiveAddressViewModel : RoutableViewModel
 	public ICommand CopyAddressCommand { get; }
 
 	public string Address { get; }
-	public string ShortenedAddress { get; }
-	public bool AddressHasBeenShortened => Address != ShortenedAddress;
 
 	public IObservable<bool[,]> QrCode { get; }
 

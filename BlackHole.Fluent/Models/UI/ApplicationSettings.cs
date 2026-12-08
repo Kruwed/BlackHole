@@ -40,6 +40,7 @@ public partial class ApplicationSettings : ReactiveObject
 	// Coordinator
 	[AutoNotify] private string _coordinatorUri;
 	[AutoNotify] private string _maxCoinJoinMiningFeeRate;
+	[AutoNotify] private string _dustForfeitLimit;
 	[AutoNotify] private string _absoluteMinInputCount;
 
 	// General
@@ -72,6 +73,7 @@ public partial class ApplicationSettings : ReactiveObject
 		_coordinatorUri = persistentConfig.CoordinatorUri;
 
 		_maxCoinJoinMiningFeeRate = persistentConfig.MaxCoinJoinMiningFeeRate.ToString(CultureInfo.InvariantCulture);
+		_dustForfeitLimit = persistentConfig.DustForfeitLimit.ToString("0.00000000", CultureInfo.InvariantCulture);
 		_absoluteMinInputCount = persistentConfig.AbsoluteMinInputCount.ToString(CultureInfo.InvariantCulture);
 
 		// General
@@ -100,7 +102,8 @@ public partial class ApplicationSettings : ReactiveObject
 					x => x.MaxCoinJoinMiningFeeRate,
 					x => x.AbsoluteMinInputCount,
 					x => x.CoordinatorUri,
-					(_, _, _) => Unit.Default)
+					x => x.DustForfeitLimit,
+					(_, _, _, _) => Unit.Default)
 				.Skip(1);
 
 		Observable
@@ -178,6 +181,9 @@ public partial class ApplicationSettings : ReactiveObject
 			MaxCoinJoinMiningFeeRate = decimal.TryParse(MaxCoinJoinMiningFeeRate, out var maxCoinjoinMiningFeeRate) ?
 				maxCoinjoinMiningFeeRate :
 				Constants.DefaultMaxCoinJoinMiningFeeRate,
+			DustForfeitLimit = decimal.TryParse(DustForfeitLimit.Replace(" ", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var dustForfeitLimit) ?
+				Math.Clamp(dustForfeitLimit, Constants.MinDustForfeitLimit, Constants.MaxDustForfeitLimit) :
+				Constants.DefaultDustForfeitLimit,
 			AbsoluteMinInputCount = int.TryParse(AbsoluteMinInputCount, out var absoluteMinInputCount) ?
 				absoluteMinInputCount :
 				Constants.DefaultAbsoluteMinInputCount,

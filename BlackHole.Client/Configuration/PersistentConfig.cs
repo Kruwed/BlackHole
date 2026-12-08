@@ -18,6 +18,7 @@ public record PersistentConfig(
 	ValueList<string> JsonRpcServerPrefixes,
 	string CoordinatorIdentifier,
 	decimal MaxCoinJoinMiningFeeRate,
+	decimal DustForfeitLimit,
 	int AbsoluteMinInputCount,
 	int MaxDaysInMempool,
 	int ConfigVersion

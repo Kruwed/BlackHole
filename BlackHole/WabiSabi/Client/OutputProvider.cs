@@ -21,7 +21,8 @@ public class OutputProvider
 		ImmutableArray<OutPoint> registeredInputs,
 		IEnumerable<Money> registeredCoinEffectiveValues,
 		IEnumerable<Money> theirCoinEffectiveValues,
-		int availableVsize)
+		int availableVsize,
+		Money? dustForfeitLimit = null)
 	{
 		AmountDecomposer amountDecomposer = new(
 			roundParameters.MiningFeeRate,
@@ -29,7 +30,8 @@ public class OutputProvider
 			roundParameters.AllowedOutputAmounts.Max,
 			availableVsize,
 			DestinationProvider.SupportedScriptTypes,
-			Random);
+			Random,
+			dustForfeitLimit);
 
 		var allCoinEffectiveValues = theirCoinEffectiveValues.Concat(registeredCoinEffectiveValues);
 		var outputValues = amountDecomposer.Decompose(registeredCoinEffectiveValues.Sum(), allCoinEffectiveValues).ToArray();

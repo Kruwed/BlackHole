@@ -48,6 +48,7 @@ public class Config
 			[nameof(LogModes)] = GetLogModeArrayValue("LogModes", arrayValues: DefaultLogModes, cliArgs),
 			[nameof(CoordinatorIdentifier)] = GetStringValue("CoordinatorIdentifier", PersistentConfig.CoordinatorIdentifier, cliArgs),
 			[nameof(MaxCoinjoinMiningFeeRate)] = GetDecimalValue("MaxCoinjoinMiningFeeRate", PersistentConfig.MaxCoinJoinMiningFeeRate, cliArgs),
+			[nameof(DustForfeitLimit)] = GetDecimalValue("DustForfeitLimit", PersistentConfig.DustForfeitLimit, cliArgs),
 			[nameof(AbsoluteMinInputCount)] = GetLongValue("AbsoluteMinInputCount", PersistentConfig.AbsoluteMinInputCount, cliArgs),
 			[nameof(DropUnconfirmedTransactionsAfterDays)] = GetLongValue("MaxDaysInMempool", PersistentConfig.MaxDaysInMempool, cliArgs),
 		};
@@ -93,6 +94,7 @@ public class Config
 			[nameof(LogModes)] = "The logging modes: console, and file (for multiple values use comma as a separator)",
 			[nameof(CoordinatorIdentifier)] = "-",
 			[nameof(MaxCoinjoinMiningFeeRate)] = "Max mining fee rate in sat/vB the client is willing to pay to participate into a round",
+			[nameof(DustForfeitLimit)] = "Most that a coinjoin may give up to the miners in order to fit the whole amount into standard denominations, in BTC (0.00000100 to 0.001, default 0.00005000)",
 			[nameof(AbsoluteMinInputCount)] = "Minimum number of inputs the client is willing to accept to participate into a round",
 			[nameof(DropUnconfirmedTransactionsAfterDays)] = "The number of days that unconfirmed wallet transactions will be remembered by Black Hole before dropping them",
 		};
@@ -119,6 +121,9 @@ public class Config
 
 	public string CoordinatorIdentifier => GetEffectiveValue<string>(nameof(CoordinatorIdentifier));
 	public decimal MaxCoinjoinMiningFeeRate => GetEffectiveValue<decimal>(nameof(MaxCoinjoinMiningFeeRate));
+
+	/// <remarks>A value outside of the allowed range is replaced by the closest allowed one.</remarks>
+	public decimal DustForfeitLimit => Math.Clamp(GetEffectiveValue<decimal>(nameof(DustForfeitLimit)), Constants.MinDustForfeitLimit, Constants.MaxDustForfeitLimit);
 	public int AbsoluteMinInputCount => int.Max(
 		GetEffectiveValue<int>(nameof(AbsoluteMinInputCount)),
 		Constants.AbsoluteMinInputCount);

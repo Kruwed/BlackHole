@@ -51,6 +51,11 @@ public static class Constants
 	public const int DefaultRegTestBitcoinCorePort = 18443;
 
 	public const decimal DefaultMaxCoinJoinMiningFeeRate = 50.0m;
+
+	/// <summary>Most that a coinjoin may give up to the miners in order to fit the whole amount into standard denominations, in BTC.</summary>
+	public const decimal DefaultDustForfeitLimit = 0.00005000m;
+	public const decimal MinDustForfeitLimit = 0.00000100m;
+	public const decimal MaxDustForfeitLimit = 0.001m;
 	public const int DefaultAbsoluteMinInputCount = 21;
 	public const int AbsoluteMinInputCount = 2;
 

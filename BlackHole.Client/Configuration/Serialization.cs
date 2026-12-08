@@ -30,6 +30,7 @@ public static class PersistentConfigEncode
 			("JsonRpcServerPrefixes", Array(cfg.JsonRpcServerPrefixes.Select(String))),
 			("CoordinatorIdentifier", String(cfg.CoordinatorIdentifier)),
 			("MaxCoinJoinMiningFeeRate", Decimal(cfg.MaxCoinJoinMiningFeeRate)),
+			("DustForfeitLimit", Decimal(cfg.DustForfeitLimit)),
 			("AbsoluteMinInputCount", Int(cfg.AbsoluteMinInputCount)),
 			("MaxDaysInMempool", Int(cfg.MaxDaysInMempool)),
 			("ConfigVersion", Int(PersistentConfigManager.CurrentConfigVersion))
@@ -62,6 +63,7 @@ public static class PersistentConfigDecode
 			JsonRpcServerPrefixes: get.Required("JsonRpcServerPrefixes", ValueList(Decode.String)),
 			CoordinatorIdentifier: get.Required("CoordinatorIdentifier", Decode.String),
 			MaxCoinJoinMiningFeeRate: get.Required("MaxCoinJoinMiningFeeRate", Decode.Decimal),
+			DustForfeitLimit: get.Optional("DustForfeitLimit", Decode.Decimal, Constants.DefaultDustForfeitLimit),
 			AbsoluteMinInputCount: get.Required("AbsoluteMinInputCount", Decode.Int),
 			MaxDaysInMempool: get.Optional("MaxDaysInMempool", Decode.Int, Constants.DefaultMaxDaysInMempool),
 			ConfigVersion: get.Required("ConfigVersion", Decode.Int)

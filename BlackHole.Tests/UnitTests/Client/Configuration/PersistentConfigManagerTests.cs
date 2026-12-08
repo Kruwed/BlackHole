@@ -62,6 +62,7 @@ public class PersistentConfigManagerTests
 			  ],
 			  "CoordinatorIdentifier": "CoinJoinCoordinatorIdentifier",
 			  "MaxCoinJoinMiningFeeRate": 50.0,
+			  "DustForfeitLimit": 0.00005000,
 			  "AbsoluteMinInputCount": 21,
 			  "MaxDaysInMempool": 30,
 			  "ConfigVersion": 4
