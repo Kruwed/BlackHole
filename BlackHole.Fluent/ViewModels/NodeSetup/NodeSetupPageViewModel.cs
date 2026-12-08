@@ -3,7 +3,6 @@ using System.Reactive.Disposables;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ReactiveUI;
-using BlackHole.Fluent.Helpers;
 using BlackHole.Fluent.Models.UI;
 using BlackHole.Fluent.ViewModels.Dialogs.Base;
 using BlackHole.Fluent.ViewModels.Navigation;
@@ -35,14 +34,8 @@ public partial class NodeSetupPageViewModel : DialogViewModelBase<Unit>
 		try
 		{
 			// The node starts to synchronize right away. It is started with the application from now on.
-			var isInUse = await Task.Run(() => UiContext.Services.StartBitcoinNodeAsync(settings.BitcoinNodeDataDir));
+			await Task.Run(() => UiContext.Services.StartBitcoinNodeAsync(settings.BitcoinNodeDataDir));
 			settings.RunBitcoinNode = true;
-
-			if (!isInUse)
-			{
-				AppLifetimeHelper.Shutdown(withShutdownPrevention: true, restart: true);
-				return;
-			}
 
 			Close();
 		}

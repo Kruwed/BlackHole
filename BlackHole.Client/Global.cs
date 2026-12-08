@@ -90,10 +90,13 @@ public class Global
 		{
 			_bitcoinRpcClient = new RpcClientBase(rpcClient);
 		}
-
-		if (_bitcoinRpcClient is null)
+		else
 		{
 			Logger.LogWarning("No Bitcoin full node is configured. Set the Bitcoin RPC endpoint and credentials in the settings, the wallet cannot synchronize without it.");
+
+			// The client exists nevertheless, so that a node can be chosen later without a restart. Until then it points to where the built-in node would listen.
+			var bitcoinNodeSettings = CreateBitcoinNodeSettings(Config.BitcoinNodeDataDir);
+			_bitcoinRpcClient = new RpcClientBase(new RPCClient(bitcoinNodeSettings.RpcCredentials, bitcoinNodeSettings.RpcUri, Network));
 		}
 
 		var walletFactory = Wallet.CreateFactory(
@@ -121,7 +124,7 @@ public class Global
 	private readonly CancellationTokenSource _stoppingCts = new();
 
 	private TorManager? _torManager;
-	private readonly RpcClientBase? _bitcoinRpcClient;
+	private readonly RpcClientBase _bitcoinRpcClient;
 	private BitcoinNodeManager? _bitcoinNodeManager;
 	private CoinPrison? _coinPrison;
 	private readonly Timer _ticker;
@@ -155,9 +158,8 @@ public class Global
 	/// <summary>
 	/// Starts the Bitcoin Core node that is shipped with the application and makes the wallet synchronize with it, without a restart.
 	/// </summary>
-	/// <returns><c>false</c> if the application must be restarted for the node to be used.</returns>
 	/// <exception cref="InvalidOperationException">The node cannot be started.</exception>
-	public async Task<bool> StartBuiltInBitcoinNodeAsync(string bitcoinNodeDataDir, CancellationToken cancellationToken)
+	public async Task StartBuiltInBitcoinNodeAsync(string bitcoinNodeDataDir, CancellationToken cancellationToken)
 	{
 		if (Config.UseTor == TorMode.Disabled)
 		{
@@ -169,12 +171,12 @@ public class Global
 		{
 			if (_bitcoinNodeManager is not null)
 			{
-				return true;
+				return;
 			}
 
-			if (_bitcoinRpcClient is null || _disposeRequested)
+			if (_disposeRequested)
 			{
-				return false;
+				throw new InvalidOperationException("The application is shutting down.");
 			}
 
 			var settings = CreateBitcoinNodeSettings(bitcoinNodeDataDir);
@@ -192,28 +194,26 @@ public class Global
 			}
 
 			_bitcoinNodeManager = manager;
-			return true;
 		}
 	}
 
 	/// <summary>
 	/// Makes the wallet synchronize with the given Bitcoin full node, without a restart.
 	/// </summary>
-	/// <returns><c>false</c> if the application must be restarted for the node to be used.</returns>
-	public bool ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString)
+	/// <exception cref="InvalidOperationException">The node cannot be used.</exception>
+	public void ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString)
 	{
-		if (_bitcoinRpcClient is null || _bitcoinNodeManager is not null)
+		if (_bitcoinNodeManager is not null)
 		{
-			return false;
+			throw new InvalidOperationException("The built-in node is running. Turn it off in the settings and restart to use another node.");
 		}
 
 		if (CreateBitcoinRpcClient(bitcoinRpcUri, credentialString) is not { } rpcClient)
 		{
-			return false;
+			throw new InvalidOperationException("The endpoint or the credentials cannot be used. If the credentials are left empty, the cookie file of the node must be in its default place.");
 		}
 
 		_bitcoinRpcClient.Retarget(rpcClient);
-		return true;
 	}
 
 	private RPCClient? CreateBitcoinRpcClient(string bitcoinRpcUriString, string credentialString)

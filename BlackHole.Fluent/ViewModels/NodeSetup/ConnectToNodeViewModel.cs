@@ -1,7 +1,7 @@
 using System.Reactive.Disposables;
+using System.Threading.Tasks;
 using NBitcoin.RPC;
 using ReactiveUI;
-using BlackHole.Fluent.Helpers;
 using BlackHole.Fluent.Models.UI;
 using BlackHole.Fluent.ViewModels.Dialogs.Base;
 using BlackHole.Fluent.ViewModels.Navigation;
@@ -28,16 +28,20 @@ public partial class ConnectToNodeViewModel : DialogViewModelBase<bool>
 				&& Uri.TryCreate(uri, UriKind.Absolute, out _)
 				&& (string.IsNullOrWhiteSpace(credentials) || RPCCredentialString.TryParse(credentials, out _)));
 
-		NextCommand = ReactiveCommand.Create(OnNext, canContinue);
+		NextCommand = ReactiveCommand.CreateFromTask(OnNextAsync, canContinue);
 	}
 
 	public BitcoinTabSettingsViewModel Bitcoin { get; }
 
-	private void OnNext()
+	private async Task OnNextAsync()
 	{
-		if (!UiContext.Services.ConnectToBitcoinNode(Bitcoin.BitcoinRpcUri, Bitcoin.BitcoinRpcCredentialString))
+		try
 		{
-			AppLifetimeHelper.Shutdown(withShutdownPrevention: true, restart: true);
+			UiContext.Services.ConnectToBitcoinNode(Bitcoin.BitcoinRpcUri, Bitcoin.BitcoinRpcCredentialString);
+		}
+		catch (Exception ex)
+		{
+			await ShowErrorAsync(Title, ex.Message, "The node cannot be used.");
 			return;
 		}
 

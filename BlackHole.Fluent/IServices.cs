@@ -36,11 +36,11 @@ public interface IServices
 	void AddWallet(KeyManager keyManager);
 
 	/// <summary>Starts the built-in Bitcoin Core node.</summary>
-	/// <returns><c>false</c> if the application must be restarted for the node to be used.</returns>
-	Task<bool> StartBitcoinNodeAsync(string bitcoinNodeDataDir);
+	/// <exception cref="InvalidOperationException">The node cannot be started.</exception>
+	Task StartBitcoinNodeAsync(string bitcoinNodeDataDir);
 
-	/// <returns><c>false</c> if the application must be restarted for the node to be used.</returns>
-	bool ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString);
+	/// <exception cref="InvalidOperationException">The node cannot be used.</exception>
+	void ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString);
 
 	string GetTorLogFilePath();
 	TorMode GetUseTor();

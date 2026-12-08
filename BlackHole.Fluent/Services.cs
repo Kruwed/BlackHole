@@ -87,8 +87,8 @@ public class Services : IServices
 	public void AddWallet(KeyManager keyManager) => WalletManager.AddWallet(keyManager);
 
 	// Bitcoin node
-	public Task<bool> StartBitcoinNodeAsync(string bitcoinNodeDataDir) => _global.StartBuiltInBitcoinNodeAsync(bitcoinNodeDataDir, CancellationToken.None);
-	public bool ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString) => _global.ConnectToBitcoinNode(bitcoinRpcUri, credentialString);
+	public Task StartBitcoinNodeAsync(string bitcoinNodeDataDir) => _global.StartBuiltInBitcoinNodeAsync(bitcoinNodeDataDir, CancellationToken.None);
+	public void ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString) => _global.ConnectToBitcoinNode(bitcoinRpcUri, credentialString);
 
 	// Tor info
 	public string GetTorLogFilePath() => _torSettings.LogFilePath;
