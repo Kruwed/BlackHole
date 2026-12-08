@@ -136,8 +136,7 @@ public partial class RecoverMultiShareWalletViewModel : RoutableViewModel
 		}
 		else
 		{
-			var dialogCaption = "The password encrypts the wallet on this computer and it is needed to open it.\n" +
-			                    "It is not part of your backup, so you can choose a new one.";
+			var dialogCaption = "Encrypt the wallet file (optional)";
 			var password = await Navigate().To().CreatePasswordDialog("Add Password", dialogCaption).GetResultAsync();
 
 			if (password is null)

@@ -55,8 +55,8 @@ public class Config
 		// Check if any config value is overridden (either by an environment value, or by a CLI argument).
 		foreach (string optionName in Data.Keys)
 		{
-			// It is allowed to override the network.
-			if (!string.Equals(optionName, nameof(Network)))
+			// Overriding the network or the log level does not make the settings read-only.
+			if (!string.Equals(optionName, nameof(Network)) && !string.Equals(optionName, nameof(LogLevel)))
 			{
 				IValue optionValue = Data[optionName];
 

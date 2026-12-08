@@ -18,7 +18,6 @@ public partial class LoginViewModel : RoutableViewModel
 		_password = "";
 		_errorMessage = "";
 		IsPasswordNeeded = !wallet.IsWatchOnlyWallet;
-		WalletName = wallet.Name;
 
 		NextCommand = ReactiveCommand.CreateFromTask(async () => await OnNextAsync(wallet));
 
@@ -26,8 +25,6 @@ public partial class LoginViewModel : RoutableViewModel
 
 		EnableAutoBusyOn(NextCommand);
 	}
-
-	public string WalletName { get; }
 
 	public ICommand OkCommand { get; }
 

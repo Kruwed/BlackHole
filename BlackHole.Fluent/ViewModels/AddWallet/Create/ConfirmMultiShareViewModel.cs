@@ -268,8 +268,7 @@ public partial class ConfirmMultiShareViewModel : RoutableViewModel
 
 		if (_currentShare >= multiShareBackup.Settings.Shares && _currentSharePage >= _totalCurrenSharePages)
 		{
-			var dialogCaption = "The password encrypts the wallet on this computer and it is needed to open it.\n" +
-			                    "It is not part of your backup: the shares alone recover the wallet.";
+			var dialogCaption = "Encrypt the wallet file (optional)";
 			var password = await Navigate().To()
 				.CreatePasswordDialog("Add Password", dialogCaption, enableEmpty: true).GetResultAsync();
 
