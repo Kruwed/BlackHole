@@ -12,24 +12,20 @@ public static class CoinListDataGridSource
 	public static HierarchicalTreeDataGridSource<CoinListItem> Create(IEnumerable<CoinListItem> source, bool allowSelection)
 	{
 		// [Column]			[View]					[Header]	[Width]		[CanUserSort]
+		// Selection		SelectionCellView		-			Auto		false
 		// Indicators		IndicatorsCellView		-			Auto		true
 		// Amount			AmountCellView			Amount		Auto		true
 		// Address			AddressCellView			Address		*			true
-		// Selection		SelectionCellView		-			Auto		false
-		var result = new HierarchicalTreeDataGridSource<CoinListItem>(source)
-		{
-			Columns =
-			{
-				IndicatorsColumn(),
-				AmountColumn(),
-				AddressColumn(),
-			}
-		};
+		var result = new HierarchicalTreeDataGridSource<CoinListItem>(source);
 
 		if (allowSelection)
 		{
 			result.Columns.Add(SelectionColumn());
 		}
+
+		result.Columns.Add(IndicatorsColumn());
+		result.Columns.Add(AmountColumn());
+		result.Columns.Add(AddressColumn());
 
 		return result;
 	}

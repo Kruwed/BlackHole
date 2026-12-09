@@ -38,8 +38,49 @@
         <!-- Coins the wallet owns -->
         <TabItem Header="Coins">
           <DockPanel>
-            <!-- Sending, receiving and coinjoining are done with the coins checked below -->
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0 0 0 12" TextElement.FontSize="{DynamicResource ControlContentThemeFontSize}">
+            <!-- One line: select all, balance, coin count on the left; the selection and the actions on the right -->
+            <DockPanel DockPanel.Dock="Top" Margin="0 0 0 8">
+              <DockPanel.Styles>
+                <Style Selector="Button.function">
+                  <Setter Property="Padding" Value="10,4" />
+                  <Setter Property="FontSize" Value="12" />
+                </Style>
+                <Style Selector="Button.function PathIcon">
+                  <Setter Property="Width" Value="13" />
+                  <Setter Property="Height" Value="13" />
+                </Style>
+                <Style Selector="Button.function StackPanel">
+                  <Setter Property="Spacing" Value="6" />
+                </Style>
+              </DockPanel.Styles>
+
+              <!-- Selects all the coins. It sits on the top of the column of the checkboxes of the coins. -->
+              <CheckBox DockPanel.Dock="Left" Padding="0" Margin="17 0 14 0" MinWidth="0" VerticalAlignment="Center"
+                        IsThreeState="False"
+                        IsChecked="{Binding CoinList.AreAllSelected}"
+                        ToolTip.Tip="Select all the coins" />
+
+              <!-- Balance of the wallet -->
+              <CopyableItem DockPanel.Dock="Left" ContentToCopy="{Binding Balance^.Btc}" VerticalAlignment="Center">
+                <AmountControl Amount="{Binding Balance^}" VerticalAlignment="Center" FontSize="16" />
+              </CopyableItem>
+
+              <!-- Count of the coins, with the unconfirmed ones in parentheses -->
+              <TextBlock DockPanel.Dock="Left" Text="{Binding CoinCountSummary^}" VerticalAlignment="Center" Opacity="0.7" Margin="14 0 0 0" />
+
+              <!-- Actions: done with the coins checked below -->
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <!-- Coinjoin button: submits the checked coins into the next round -->
+                <Button Classes="function"
+                        Command="{Binding CoinjoinCommand}"
+                        IsVisible="{Binding IsCoinjoinButtonVisible}"
+                        ToolTip.Tip="Coinjoin the checked coins in a single round. Payments can be added before the round is entered.">
+                  <StackPanel Orientation="Horizontal">
+                    <PathIcon Data="{StaticResource wallet_action_coinjoin}" />
+                    <TextBlock Text="Coinjoin" />
+                  </StackPanel>
+                </Button>
+
                 <!-- Send button: the coins to spend are always selected by the user -->
                 <Button Classes="function"
                         Command="{Binding SendCommand}"
@@ -47,39 +88,21 @@
                   <StackPanel Orientation="Horizontal">
                     <PathIcon Data="{StaticResource wallet_action_send}" />
                     <TextBlock Text="Send" />
-            </StackPanel>
-          </Button>
+                  </StackPanel>
+                </Button>
 
-          <!-- Coinjoin button: submits the coins checked on the Coins tab into the next round -->
-          <Button Classes="function"
-                  Command="{Binding CoinjoinCommand}"
-                  IsVisible="{Binding IsCoinjoinButtonVisible}"
-                  ToolTip.Tip="Coinjoin the checked coins in a single round. Payments can be added before the round is entered.">
-            <StackPanel Orientation="Horizontal">
-              <PathIcon Data="{StaticResource wallet_action_coinjoin}" />
-              <TextBlock Text="Coinjoin" />
-            </StackPanel>
-          </Button>
+                <!-- Receive button -->
+                <Button Classes="function"
+                        Command="{Binding ReceiveCommand}">
+                  <StackPanel Orientation="Horizontal">
+                    <PathIcon Data="{StaticResource wallet_action_receive}" />
+                    <TextBlock Text="Receive" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
 
-          <!-- Receive button -->
-          <Button Classes="function"
-                  Command="{Binding ReceiveCommand}">
-            <StackPanel Orientation="Horizontal">
-              <PathIcon Data="{StaticResource wallet_action_receive}" />
-              <TextBlock Text="Receive" />
-            </StackPanel>
-          </Button>
-            </StackPanel>
-
-            <DockPanel DockPanel.Dock="Top" Margin="0 0 0 4">
-
-              <!-- Selects all the coins. It sits on the top of the column of the checkboxes of the coins. -->
-              <CheckBox DockPanel.Dock="Right" Padding="0" Margin="12 0 17 0" MinWidth="0" VerticalAlignment="Center"
-                        IsThreeState="False"
-                        IsChecked="{Binding CoinList.AreAllSelected}"
-                        ToolTip.Tip="Select all the coins" />
-
-              <TextBlock Text="{Binding SelectionSummary^}" VerticalAlignment="Center" Opacity="0.7" />
+              <!-- The checked coins: their count and their value -->
+              <TextBlock Text="{Binding SelectionSummary^}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0 0 14 0" />
             </DockPanel>
             <coins:CoinListView DataContext="{Binding CoinList}" />
           </DockPanel>

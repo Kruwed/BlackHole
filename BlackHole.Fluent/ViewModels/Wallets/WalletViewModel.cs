@@ -90,8 +90,23 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			.ToObservableChangeSet()
 			.ToCollection()
 			.Select(coins => coins.Count == 0
-				? "Check the coins to send or to coinjoin"
-				: $"{coins.Count} coin{TextHelpers.AddSIfPlural(coins.Count)} selected: {Amount.Create(coins.TotalAmount()).FormattedBtc} BTC")
+				? ""
+				: $"{coins.Count} selected: {Amount.Create(coins.TotalAmount()).FormattedBtc} BTC")
+			.StartWith("")
+			.ObserveOn(RxApp.MainThreadScheduler);
+
+		CoinCountSummary = CoinList.CoinItems
+			.ToObservableChangeSet()
+			.AutoRefreshOnObservable(coin => coin.Coin.WhenAnyValue(x => x.IsConfirmed))
+			.ToCollection()
+			.Select(coins =>
+			{
+				var unconfirmedCount = coins.Count(coin => !coin.Coin.IsConfirmed);
+				var total = $"{coins.Count} coin{TextHelpers.AddSIfPlural(coins.Count)}";
+
+				return unconfirmedCount > 0 ? $"{total} ({unconfirmedCount} unconfirmed)" : total;
+			})
+			.StartWith("0 coins")
 			.ObserveOn(RxApp.MainThreadScheduler);
 
 		CoinJoinStateViewModel = WalletModel.IsCoinJoinEnabled
@@ -137,8 +152,13 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	/// <summary>The coins the wallet owns, shown on the Coins tab.</summary>
 	public CoinListViewModel CoinList { get; }
 
-	/// <summary>How many coins are checked on the Coins tab and how much they are worth.</summary>
+	/// <summary>How many coins are checked on the Coins tab and how much they are worth, empty if no coin is checked.</summary>
 	public IObservable<string> SelectionSummary { get; }
+
+	/// <summary>How many coins the wallet has and how many of them are unconfirmed.</summary>
+	public IObservable<string> CoinCountSummary { get; }
+
+	public IObservable<Amount> Balance => WalletModel.Balances;
 
 	public ICommand SendCommand { get; private set; }
 

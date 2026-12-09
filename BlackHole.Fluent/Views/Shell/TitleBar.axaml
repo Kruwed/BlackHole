@@ -21,14 +21,7 @@
                   Foreground="{DynamicResource AcrylicTrimForeground}" />
       </Button>
 
-      <!-- Balance of the wallet -->
-      <CopyableItem DockPanel.Dock="Right" ContentToCopy="{Binding Balance^.Btc}"
-                    IsVisible="{Binding Balance^, Converter={x:Static ObjectConverters.IsNotNull}}"
-                    VerticalAlignment="Center" Margin="0 0 10 0">
-        <AmountControl Amount="{Binding Balance^}" VerticalAlignment="Center" FontSize="{DynamicResource TabItemHeaderFontSize}" />
-      </CopyableItem>
-
-      <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 12 0" />
+      <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 10 0" />
 
       <!-- The tabs that change what the wallet screen shows -->
       <TabStrip HorizontalAlignment="Left" VerticalAlignment="Center"
