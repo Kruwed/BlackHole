@@ -1,4 +1,5 @@
-using System.Linq;
+using System.Collections.Generic;
+using NBitcoin;
 using System.Reactive.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -6,7 +7,6 @@ using Avalonia.Threading;
 using BlackHole.Fluent.Infrastructure;
 using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.State;
-using BlackHole.Fluent.ViewModels.Wallets.Coinjoins;
 using BlackHole.WabiSabi.Client.CoinJoinProgressEvents;
 using BlackHole.WabiSabi.Client.StatusChangedEvents;
 using BlackHole.WabiSabi.Coordinator.Rounds;
@@ -25,7 +25,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	private const string CoinjoinMiningFeeRateTooHighMessage = "Mining fee rate was too high, retrying...";
 	private const string MinInputCountTooLowMessage = "Min input count was too low, retrying...";
 	private const string StoppedMessage = "Coinjoin is stopped";
-	private const string PressPlayToStartMessage = "Press Play to select coins";
+	private const string SelectCoinsToStartMessage = "Check coins on the Coins tab to coinjoin";
 	private const string RoundSucceedMessage = "Coinjoin successful!";
 	private const string RoundFinishedMessage = "Round ended, awaiting next round";
 	private const string AbortedNotEnoughAlicesMessage = "Insufficient participants, retrying...";
@@ -42,12 +42,11 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	private const string CoordinatorLiedMessage = "Coordinator lied and might be malicious!";
 
 	private readonly IWalletModel _wallet;
+	private readonly WalletCoinjoinModel _walletCoinjoinModel;
 	private readonly Wallet _walletInstance;
 	private readonly StateMachine<State, Trigger> _stateMachine;
 	private readonly DispatcherTimer _countdownTimer;
 
-	[AutoNotify] private bool _playVisible;
-	[AutoNotify] private bool _playEnabled = true;
 	[AutoNotify] private bool _stopSpreading;
 	[AutoNotify] private bool _stopVisible;
 	[AutoNotify] private string _currentStatus = "";
@@ -66,6 +65,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	public CoinJoinStateViewModel(UiContext uiContext, IWalletModel wallet, Wallet walletInstance, WalletCoinjoinModel walletCoinjoinModel) : base(uiContext)
 	{
 		_wallet = wallet;
+		_walletCoinjoinModel = walletCoinjoinModel;
 		_walletInstance = walletInstance;
 
 		walletCoinjoinModel.StatusUpdated
@@ -77,23 +77,6 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 		_stateMachine = new StateMachine<State, Trigger>(initialState);
 
 		ConfigureStateMachine();
-
-		PlayCommand = ReactiveCommand.CreateFromTask(async () =>
-		{
-			// Coins are never selected automatically: the user decides which coins take part in the coinjoin.
-			var dialog = new SelectCoinjoinCoinsViewModel(UiContext, _wallet, walletCoinjoinModel);
-			var result = await UiContext.Navigate().NavigateDialogAsync(dialog, NavigationTarget.DialogScreen);
-
-			if (result.Result is { } selectedCoins)
-			{
-				var outpoints = selectedCoins.Select(x => x.Outpoint).ToArray();
-				if (outpoints.Length > 0)
-				{
-					_stopReason = null;
-					walletCoinjoinModel.Start(outpoints);
-				}
-			}
-		});
 
 		var stopCommandCanExecute =
 			this.WhenAnyValue(
@@ -138,7 +121,19 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 
 	private bool IsCounting => _countdownTimer.IsEnabled;
 
-	public ICommand PlayCommand { get; }
+	/// <summary>
+	/// Submits the coins to the next round. Coins are never selected automatically: the user decides which coins take part in the coinjoin.
+	/// </summary>
+	public void Start(IReadOnlyCollection<OutPoint> coins)
+	{
+		if (coins.Count == 0)
+		{
+			return;
+		}
+
+		_stopReason = null;
+		_walletCoinjoinModel.Start(coins);
+	}
 
 	public ICommand StopCommand { get; }
 	public ICommand NavigateToCoordinatorSettingsCommand { get; }
@@ -155,10 +150,8 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 				StopCountDown();
 				StopSpreading = false;
 				StopVisible = false;
-				PlayVisible = true;
-				PlayEnabled = true;
 				CurrentStatus = _stopReason ?? StoppedMessage;
-				LeftText = PressPlayToStartMessage;
+				LeftText = SelectCoinsToStartMessage;
 			})
 			.OnExit(() => LeftText = "");
 
@@ -166,7 +159,6 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 			.Permit(Trigger.WalletStoppedCoinJoin, State.Stopped)
 			.OnEntry(() =>
 			{
-				PlayVisible = false;
 				StopVisible = true;
 
 				CurrentStatus = WaitingMessage;

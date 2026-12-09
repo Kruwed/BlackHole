@@ -22,6 +22,7 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 	private readonly ReadOnlyObservableCollection<CoinListItem> _itemsCollection;
 	private readonly bool _allowCoinjoiningCoinSelection;
 	private readonly Func<CoinModel, bool> _filter;
+	private bool? _areAllSelected = false;
 
 	/// <param name="filter">Only the coins that satisfy the condition are listed, <c>null</c> to list all the coins.</param>
 	[SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Uses DisposeWith()")]
@@ -66,6 +67,18 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 
 		Selection = selection;
 
+		// Keeps the checkbox that selects all the coins in line with the checkboxes of the coins.
+		coinItems.AutoRefresh(x => x.IsSelected)
+			.AutoRefresh(x => x.CanBeSelected)
+			.ToCollection()
+			.Select(GetAreAllSelected)
+			.Subscribe(value =>
+			{
+				_areAllSelected = value;
+				this.RaisePropertyChanged(nameof(AreAllSelected));
+			})
+			.DisposeWith(_disposables);
+
 		availableCoins.List
 			.Connect(suppressEmptyChangeSets: false)
 			.ToCollection()
@@ -97,6 +110,24 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 
 	public ReadOnlyObservableCollection<CoinModel> Selection { get; }
 
+	/// <summary>
+	/// <c>true</c> if all the coins that can be selected are selected, <c>false</c> if none of them is and <c>null</c> if only some of them are.
+	/// Setting it selects or deselects all the coins.
+	/// </summary>
+	public bool? AreAllSelected
+	{
+		get => _areAllSelected;
+		set
+		{
+			var select = value == true;
+
+			foreach (var coin in CoinItems)
+			{
+				coin.IsSelected = select && coin.CanBeSelected;
+			}
+		}
+	}
+
 	public HierarchicalTreeDataGridSource<CoinListItem> TreeDataGridSource { get; }
 
 	public IEnumerable<SortableItem> Sortables { get; private set; }
@@ -116,6 +147,18 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 		{
 			coinItem.IsSelected = true;
 		}
+	}
+
+	private static bool? GetAreAllSelected(IReadOnlyCollection<CoinViewModel> coins)
+	{
+		var selected = coins.Count(x => x.IsSelected == true);
+
+		if (selected == 0)
+		{
+			return false;
+		}
+
+		return selected == coins.Count(x => x.CanBeSelected) ? true : null;
 	}
 
 	private void Rebuild(ISourceList<CoinViewModel> source, IEnumerable<CoinModel> coins)
