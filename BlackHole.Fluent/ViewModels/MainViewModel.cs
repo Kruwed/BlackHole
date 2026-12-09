@@ -72,15 +72,6 @@ public partial class MainViewModel : ViewModelBase
 				.WhereNotNull()
 				.OfType<WalletViewModel>();
 
-		// The header shows the balance as soon as the wallet is loaded, whichever page is open.
-		Balance =
-			this.WhenAnyValue(x => x.NavBar.SelectedWallet, x => x.NavBar.SelectedWallet!.WalletViewModel, (_, walletViewModel) => walletViewModel)
-				.Select(walletViewModel => walletViewModel is null
-					? Observable.Return<Amount?>(null)
-					: walletViewModel.WalletModel.Balances.Select(Amount? (amount) => amount))
-				.Switch()
-				.ObserveOn(RxApp.MainThreadScheduler);
-
 		// The header selects the tab of the wallet once the wallet is loaded.
 		this.WhenAnyValue(x => x.NavBar.SelectedWallet, x => x.NavBar.SelectedWallet!.WalletViewModel, (_, walletViewModel) => walletViewModel)
 			.ObserveOn(RxApp.MainThreadScheduler)
@@ -123,9 +114,6 @@ public partial class MainViewModel : ViewModelBase
 	public string NetworkBadgeName { get; }
 
 	public IObservable<WalletViewModel> CurrentWallet { get; }
-
-	/// <summary>The balance of the wallet, or <c>null</c> while the wallet is not loaded.</summary>
-	public IObservable<Amount?> Balance { get; }
 
 	public ICommand OpenSettingsCommand { get; }
 
