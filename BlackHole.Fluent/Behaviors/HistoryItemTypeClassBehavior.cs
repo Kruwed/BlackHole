@@ -68,10 +68,6 @@ public class HistoryItemTypeClassBehavior : AttachedToVisualTreeBehavior<Avaloni
 				row.Classes.Add(CoinJoinClass);
 				break;
 
-			case CoinJoinsHistoryItemViewModel:
-				row.Classes.Add(CoinJoinsClass);
-				break;
-
 			case SpeedUpHistoryItemViewModel:
 				row.Classes.Add(SpeedUpClass);
 				break;

@@ -6,7 +6,6 @@
              xmlns:history="using:BlackHole.Fluent.Views.Wallets.Home.History"
              xmlns:shell="clr-namespace:BlackHole.Fluent.Views.Shell"
              xmlns:coins="clr-namespace:BlackHole.Fluent.Views.Wallets.Coins"
-             xmlns:sorting="clr-namespace:BlackHole.Fluent.Controls.Sorting"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="850"
              x:DataType="wallets:WalletViewModel"
              x:CompileBindings="True"
@@ -79,14 +78,6 @@
                         IsThreeState="False"
                         IsChecked="{Binding CoinList.AreAllSelected}"
                         ToolTip.Tip="Select all the coins" />
-
-              <Button DockPanel.Dock="Right" Theme="{StaticResource DialogSortButton}" ToolTip.Tip="Sorting">
-                <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedRight">
-                    <sorting:SortControl Sortables="{Binding CoinList.Sortables}" />
-                  </Flyout>
-                </Button.Flyout>
-              </Button>
 
               <TextBlock Text="{Binding SelectionSummary^}" VerticalAlignment="Center" Opacity="0.7" />
             </DockPanel>

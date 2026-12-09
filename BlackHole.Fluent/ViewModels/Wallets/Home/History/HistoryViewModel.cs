@@ -48,8 +48,6 @@ public partial class HistoryViewModel : ActivatableViewModel
 
 	public IObservableCollection<HistoryItemViewModelBase> Transactions { get; } = new ObservableCollectionExtended<HistoryItemViewModelBase>();
 
-	public IEnumerable<SortableItem> Sortables { get; private set; } = [];
-
 	private static IColumn<HistoryItemViewModelBase> IndicatorsColumn()
 	{
 		return new HierarchicalExpanderColumn<HistoryItemViewModelBase>(
@@ -60,9 +58,7 @@ public partial class HistoryViewModel : ActivatableViewModel
 				options: new TemplateColumnOptions<HistoryItemViewModelBase>
 				{
 					CanUserResizeColumn = false,
-					CanUserSortColumn = true,
-					CompareAscending = HistoryItemViewModelBase.SortAscending(x => x.Transaction is CoinJoinTransactionModel or CoinJoinTransactionGroupModel),
-					CompareDescending = HistoryItemViewModelBase.SortDescending(x => x.Transaction is CoinJoinTransactionModel or CoinJoinTransactionGroupModel),
+					CanUserSortColumn = false,
 				},
 				width: new GridLength(0, GridUnitType.Auto)),
 			x => x.Children,
@@ -79,9 +75,7 @@ public partial class HistoryViewModel : ActivatableViewModel
 			options: new ColumnOptions<HistoryItemViewModelBase>
 			{
 				CanUserResizeColumn = false,
-				CanUserSortColumn = true,
-				CompareAscending = HistoryItemViewModelBase.SortAscending(x => x.Transaction.Date),
-				CompareDescending = HistoryItemViewModelBase.SortDescending(x => x.Transaction.Date),
+				CanUserSortColumn = false,
 			},
 			width: new GridLength(0, GridUnitType.Auto));
 	}
@@ -96,9 +90,7 @@ public partial class HistoryViewModel : ActivatableViewModel
 			new TemplateColumnOptions<HistoryItemViewModelBase>
 			{
 				CanUserResizeColumn = false,
-				CanUserSortColumn = true,
-				CompareAscending = HistoryItemViewModelBase.SortAscending(x => x.Transaction.Amount),
-				CompareDescending = HistoryItemViewModelBase.SortDescending(x => x.Transaction.Amount),
+				CanUserSortColumn = false,
 			});
 	}
 
@@ -118,15 +110,7 @@ public partial class HistoryViewModel : ActivatableViewModel
 	public void SelectTransaction(uint256 txid)
 	{
 		var transactionsSnapshot = Transactions.ToArray();
-		var txnItem = transactionsSnapshot.FirstOrDefault(item =>
-		{
-			if (item is CoinJoinsHistoryItemViewModel cjGroup)
-			{
-				return cjGroup.Children.Any(x => x.Transaction.Id == txid);
-			}
-
-			return item.Transaction.Id == txid;
-		});
+		var txnItem = transactionsSnapshot.FirstOrDefault(item => item.Transaction.Id == txid);
 
 		if (txnItem is { } && Source?.RowSelection is { } selection)
 		{
@@ -138,19 +122,7 @@ public partial class HistoryViewModel : ActivatableViewModel
 			var index = transactionsSnapshot.IndexOf(txnItem);
 			Dispatcher.UIThread.Post(() => selection.SelectedIndex = new IndexPath(index));
 
-			if (txnItem is CoinJoinsHistoryItemViewModel cjGroup &&
-			    cjGroup.Children.FirstOrDefault(x => x.Transaction.Id == txid) is { } child)
-			{
-				txnItem.IsExpanded = true;
-				child.IsFlashing = true;
-
-				var childIndex = cjGroup.Children.IndexOf(child);
-				Dispatcher.UIThread.Post(() => selection.SelectedIndex = new IndexPath(index, childIndex));
-			}
-			else
-			{
-				txnItem.IsFlashing = true;
-			}
+			txnItem.IsFlashing = true;
 		}
 	}
 
@@ -180,13 +152,6 @@ public partial class HistoryViewModel : ActivatableViewModel
 #pragma warning restore CA2000 // Dispose objects before losing scope
 
 		Source.RowSelection!.SingleSelect = true;
-
-		Sortables =
-		[
-			new SortableItem("Status") { SortByAscendingCommand = ReactiveCommand.Create(() => Source!.SortBy(Source.Columns[0], ListSortDirection.Ascending)), SortByDescendingCommand = ReactiveCommand.Create(() => Source!.SortBy(Source.Columns[0], ListSortDirection.Descending)) },
-			new SortableItem("Date") { SortByAscendingCommand = ReactiveCommand.Create(() => Source!.SortBy(Source.Columns[1], ListSortDirection.Ascending)), SortByDescendingCommand = ReactiveCommand.Create(() => Source!.SortBy(Source.Columns[1], ListSortDirection.Descending)) },
-			new SortableItem("Amount") { SortByAscendingCommand = ReactiveCommand.Create(() => Source!.SortBy(Source.Columns[2], ListSortDirection.Ascending)), SortByDescendingCommand = ReactiveCommand.Create(() => Source!.SortBy(Source.Columns[2], ListSortDirection.Descending)) },
-		];
 	}
 
 	public HistoryItemViewModelBase CreateViewModel(TransactionModel transaction, HistoryItemViewModelBase? parent = null)
@@ -194,7 +159,6 @@ public partial class HistoryViewModel : ActivatableViewModel
 		HistoryItemViewModelBase viewModel = transaction switch
 		{
 			CoinJoinTransactionModel coinjoin => new CoinJoinHistoryItemViewModel(UiContext, _wallet, coinjoin),
-			CoinJoinTransactionGroupModel coinjoinGroup => new CoinJoinsHistoryItemViewModel(UiContext, _wallet, coinjoinGroup),
 			RegularTransactionModel { Type: TransactionType.CPFP } cpfp => new SpeedUpHistoryItemViewModel(UiContext, _wallet, cpfp, parent),
 			RegularTransactionModel regular => new TransactionHistoryItemViewModel(UiContext, _wallet, regular),
 			_ => throw new NotSupportedException($"Unknown kind of history row: {transaction.GetType().Name}.")
@@ -202,7 +166,6 @@ public partial class HistoryViewModel : ActivatableViewModel
 
 		IReadOnlyList<TransactionModel> children = transaction switch
 		{
-			CoinJoinTransactionGroupModel coinjoinGroup => coinjoinGroup.Children,
 			SpeedUpTransactionGroupModel speedUpGroup => speedUpGroup.Children,
 			_ => []
 		};

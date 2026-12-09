@@ -24,39 +24,14 @@ public class TransactionTreeBuilder
 
 	public IEnumerable<TransactionModel> Build(List<TransactionSummary> summaries)
 	{
-		var coinjoins = new List<CoinJoinTransactionModel>();
-
 		var result = new List<TransactionModel>();
 
 		for (var i = 0; i < summaries.Count; i++)
 		{
 			var item = summaries[i];
 
-			if (!item.IsOwnCoinjoin())
-			{
-				result.Add(CreateRegular(i, item));
-			}
-
-			if (item.IsOwnCoinjoin())
-			{
-				coinjoins.Add(CreateCoinjoinTransaction(i, item));
-			}
-
-			if (coinjoins.Count > 0 &&
-				((i + 1 < summaries.Count && !summaries[i + 1].IsOwnCoinjoin()) || // The next item is not CJ so add the group.
-				 i == summaries.Count - 1)) // There is no following item in the list so add the group.
-			{
-				if (coinjoins.Count == 1)
-				{
-					result.Add(coinjoins[0]);
-				}
-				else
-				{
-					result.Add(CreateCoinjoinGroup(coinjoins));
-				}
-
-				coinjoins = new List<CoinJoinTransactionModel>();
-			}
+			// Every coinjoin has its own row, coinjoins are not grouped.
+			result.Add(item.IsOwnCoinjoin() ? CreateCoinjoinTransaction(i, item) : CreateRegular(i, item));
 		}
 
 		// This second iteration is necessary to transform the flat list of speed-ups into actual groups.
@@ -191,46 +166,6 @@ public class TransactionTreeBuilder
 		}
 
 		return result;
-	}
-
-	private CoinJoinTransactionGroupModel CreateCoinjoinGroup(IReadOnlyList<CoinJoinTransactionModel> coinjoins)
-	{
-		var first = coinjoins[0];
-
-		var dates = coinjoins.Select(tx => tx.Date).ToImmutableArray();
-		var firstDate = dates.Min().ToLocalTime();
-		var lastDate = dates.Max().ToLocalTime();
-		var isSameDay = firstDate.Day == lastDate.Day;
-
-		foreach (var coinjoin in coinjoins)
-		{
-			coinjoin.IsChild = true;
-
-			if (isSameDay)
-			{
-				coinjoin.DateString = coinjoin.Date.ToLocalTime().ToOnlyTimeString();
-			}
-		}
-
-		return new CoinJoinTransactionGroupModel
-		{
-			Id = first.Id,
-			OrderIndex = first.OrderIndex,
-			Date = lastDate,
-			DateString = lastDate.ToUserFacingFriendlyString(),
-			DateToolTipString = isSameDay
-				? $"{firstDate.ToUserFacingString(withTime: false)}"
-				: $"{firstDate.ToUserFacingString(withTime: true)} - {lastDate.ToUserFacingString(withTime: true)}",
-			Status = coinjoins.All(x => x.IsConfirmed)
-				? TransactionStatus.Confirmed
-				: TransactionStatus.Pending,
-			ConfirmedTooltip = coinjoins.MinBy(x => x.Confirmations)?.ConfirmedTooltip ?? "",
-			Amount = coinjoins.Sum(x => x.Amount),
-			CoinjoinCosts = coinjoins.All(x => x.CoinjoinCosts is not null)
-				? coinjoins.Aggregate(CoinjoinCosts.Zero, (total, coinjoin) => total + coinjoin.CoinjoinCosts!)
-				: null,
-			Children = coinjoins,
-		};
 	}
 
 	private CoinJoinTransactionModel CreateCoinjoinTransaction(int index, TransactionSummary transactionSummary)

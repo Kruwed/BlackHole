@@ -5,7 +5,6 @@
              xmlns:history="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Home.History"
              xmlns:historyItems="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Home.History.HistoryItems"
              xmlns:treeDataGrid="clr-namespace:BlackHole.Fluent.TreeDataGrid"
-             xmlns:sorting="clr-namespace:BlackHole.Fluent.Controls.Sorting"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:DataType="history:HistoryViewModel"
              x:CompileBindings="True"
@@ -94,15 +93,6 @@
       </MenuItem>
     </ContextMenu>
 
-    <ContextMenu x:Key="CoinJoinsTransactionContextMenu" x:DataType="historyItems:CoinJoinsHistoryItemViewModel">
-      <MenuItem Header="Show Details"
-                Command="{Binding ShowDetailsCommand}">
-        <MenuItem.Icon>
-          <PathIcon Data="{StaticResource details_regular}" />
-        </MenuItem.Icon>
-      </MenuItem>
-    </ContextMenu>
-
     <ContextMenu x:Key="SpeedUpContextMenu" x:DataType="historyItems:SpeedUpHistoryItemViewModel">
       <MenuItem Header="Speed Up Transaction" IsVisible="{Binding CanBeSpedUp}"
                 Command="{Binding SpeedUpTransactionCommand}">
@@ -127,16 +117,6 @@
   </UserControl.Resources>
 
   <DockPanel>
-    <StackPanel Margin="0 20 0 20" HorizontalAlignment="Left" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-      <TextBlock VerticalAlignment="Center" Text="Transactions" FontSize="{StaticResource FontSizeH5}" />
-      <Button IsVisible="{Binding !IsTransactionHistoryEmpty}" Theme="{StaticResource HistorySortButton}" ToolTip.Tip="Sorting">
-        <Button.Flyout>
-          <Flyout Placement="BottomEdgeAlignedLeft">
-            <sorting:SortControl Sortables="{Binding Sortables}" />
-          </Flyout>
-        </Button.Flyout>
-      </Button>
-    </StackPanel>
     <Panel>
       <TreeDataGrid Source="{Binding Source}"
                     CanUserResizeColumns="False"
@@ -196,9 +176,6 @@
           </Style>
           <Style Selector="TreeDataGridRow.CoinJoin">
             <Setter Property="ContextMenu" Value="{StaticResource CoinJoinContextMenu}" />
-          </Style>
-          <Style Selector="TreeDataGridRow.CoinJoins">
-            <Setter Property="ContextMenu" Value="{StaticResource CoinJoinsTransactionContextMenu}" />
           </Style>
           <Style Selector="TreeDataGridRow.SpeedUp">
             <Setter Property="ContextMenu" Value="{StaticResource SpeedUpContextMenu}" />

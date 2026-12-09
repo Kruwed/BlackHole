@@ -17,7 +17,7 @@
       <!-- Settings of the application -->
       <Button DockPanel.Dock="Right" Classes="plain" Command="{Binding OpenSettingsCommand}"
               VerticalAlignment="Center" Padding="6" Cursor="Hand" ToolTip.Tip="Settings">
-        <PathIcon Data="{StaticResource nav_settings_24_regular}" Width="16" Height="16"
+        <PathIcon Data="{StaticResource nav_settings_24_regular}" Width="24" Height="24"
                   Foreground="{DynamicResource AcrylicTrimForeground}" />
       </Button>
 
@@ -25,7 +25,7 @@
       <CopyableItem DockPanel.Dock="Right" ContentToCopy="{Binding Balance^.Btc}"
                     IsVisible="{Binding Balance^, Converter={x:Static ObjectConverters.IsNotNull}}"
                     VerticalAlignment="Center" Margin="0 0 10 0">
-        <AmountControl Amount="{Binding Balance^}" VerticalAlignment="Center" />
+        <AmountControl Amount="{Binding Balance^}" VerticalAlignment="Center" FontSize="{DynamicResource TabItemHeaderFontSize}" />
       </CopyableItem>
 
       <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 12 0" />

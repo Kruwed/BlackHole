@@ -57,14 +57,14 @@
       <!-- Balance -->
       <ContentControl DockPanel.Dock="Top" HorizontalAlignment="Center" Classes="h8" Opacity="0.6">
         <StackPanel Orientation="Horizontal" Spacing="5">
-          <TextBlock Text="Selected coins:" Margin="0 1 0 0"/>
-          <Button Focusable="False" Classes="plainHyperlink h8" Command="{Binding InsertMaxCommand}">
+          <TextBlock Text="Selected coins:" VerticalAlignment="Center" />
+          <Button Focusable="False" Classes="plainHyperlink h8" Command="{Binding InsertMaxCommand}" VerticalAlignment="Center" Padding="0">
             <Interaction.Behaviors>
               <EventTriggerBehavior EventName="Click">
                 <InvokeCommandAction Command="{Binding #amountTb.FocusCommand}" />
               </EventTriggerBehavior>
             </Interaction.Behaviors>
-            <AmountControl Amount="{Binding Balance^}"/>
+            <AmountControl Amount="{Binding Balance^}" VerticalAlignment="Center" />
           </Button>
         </StackPanel>
       </ContentControl>
@@ -104,7 +104,7 @@
         <Label DockPanel.Dock="Left" Content="_To:" Target="toTb" />
 
         <TextBox x:Name="toTb" MaxLength="250" Text="{Binding To}" Classes="monoSpaced"
-                 Watermark="(e.g. Bitcoin address or Silent Payment address)"
+                 Watermark="Bitcoin address"
                  ScrollViewer.HorizontalScrollBarVisibility="Hidden"
                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
                  AcceptsReturn="False">
@@ -197,7 +197,7 @@
                 <DockPanel Margin="0,0,0,10">
                   <Label DockPanel.Dock="Left" Content="To:" MinWidth="80" />
                   <TextBox Text="{Binding Value.To}" Classes="monoSpaced" MaxLength="250"
-                           Watermark="(e.g. Bitcoin address or Silent Payment address)">
+                           Watermark="Bitcoin address">
                     <TextBox.InnerRightContent>
                       <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10" Margin="10 0">
                         <AnimatedButton KeyboardNavigation.IsTabStop="False"
