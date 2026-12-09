@@ -3,7 +3,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:wallets="clr-namespace:BlackHole.Fluent.ViewModels.Wallets"
-             xmlns:home="using:BlackHole.Fluent.Views.Wallets.Home"
              xmlns:history="using:BlackHole.Fluent.Views.Wallets.Home.History"
              xmlns:shell="clr-namespace:BlackHole.Fluent.Views.Shell"
              xmlns:coins="clr-namespace:BlackHole.Fluent.Views.Wallets.Coins"
@@ -76,9 +75,6 @@
       </StackPanel>
     </ContentArea.TopContent>
     <DockPanel Name="Panel" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
-
-      <!-- Balance, privacy progress, exchange rate -->
-      <home:WalletTiles DataContext="{Binding Tiles}" DockPanel.Dock="Top" Margin="-6 -6 0 0" />
 
       <!-- The tabs change what the rest of the screen shows -->
       <TabControl SelectedIndex="{Binding SelectedTab, Mode=TwoWay}"

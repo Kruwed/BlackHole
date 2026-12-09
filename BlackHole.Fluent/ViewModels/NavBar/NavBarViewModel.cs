@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive.Linq;
-using System.Threading.Tasks;
 using BlackHole.Fluent.Infrastructure;
 using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.Navigation;
@@ -10,7 +9,7 @@ using BlackHole.Fluent.ViewModels.Wallets;
 namespace BlackHole.Fluent.ViewModels.NavBar;
 
 /// <summary>
-/// The ViewModel that represents the structure of the sidebar.
+/// Holds the wallet and which one is selected. There is no sidebar anymore: the settings are opened from the header.
 /// </summary>
 [AppLifetime]
 public partial class NavBarViewModel : ViewModelBase, IWalletSelector
@@ -19,8 +18,6 @@ public partial class NavBarViewModel : ViewModelBase, IWalletSelector
 
 	public NavBarViewModel(UiContext uiContext) : base(uiContext)
 	{
-		BottomItems = new ObservableCollection<NavBarItemViewModel>();
-
 		UiContext.WalletRepository
 			.Wallets
 			.Connect()
@@ -36,8 +33,6 @@ public partial class NavBarViewModel : ViewModelBase, IWalletSelector
 
 		Wallets = wallets;
 	}
-
-	public ObservableCollection<NavBarItemViewModel> BottomItems { get; }
 
 	public ReadOnlyObservableCollection<WalletPageViewModel> Wallets { get; }
 
@@ -74,21 +69,6 @@ public partial class NavBarViewModel : ViewModelBase, IWalletSelector
 			.BindTo(this, x => x.SelectedWalletModel);
 
 		SelectedWallet = Wallets.FirstOrDefault();
-	}
-
-	public async Task InitialiseAsync()
-	{
-		var bottomItems = NavigationManager.MetaData.Where(x => x.NavBarPosition == NavBarPosition.Bottom);
-
-		foreach (var item in bottomItems)
-		{
-			var viewModel = await NavigationManager.MaterializeViewModelAsync(item);
-
-			if (viewModel is INavBarItem navBarItem)
-			{
-				BottomItems.Add(new NavBarItemViewModel(UiContext, navBarItem));
-			}
-		}
 	}
 
 	IWalletViewModel? IWalletNavigation.To(IWalletModel wallet)

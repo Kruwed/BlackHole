@@ -13,7 +13,6 @@ using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.Navigation;
 using BlackHole.Fluent.ViewModels.Wallets.Coins;
 using BlackHole.Fluent.ViewModels.Wallets.Home.History;
-using BlackHole.Fluent.ViewModels.Wallets.Home.Tiles;
 using BlackHole.Fluent.ViewModels.Wallets.Settings;
 using BlackHole.Wallets;
 
@@ -133,8 +132,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		});
 
 
-		Tiles = GetTiles().ToList();
-
 		this.WhenAnyValue(x => x.Settings.PreferPsbtWorkflow)
 			.Do(x => this.RaisePropertyChanged(nameof(PreferPsbtWorkflow)))
 			.Subscribe();
@@ -163,8 +160,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	/// <summary>The coins the wallet owns, shown on the Coins tab.</summary>
 	public CoinListViewModel CoinList { get; }
-
-	public IEnumerable<ActivatableViewModel> Tiles { get; }
 
 	public ICommand SendCommand { get; private set; }
 
@@ -207,19 +202,9 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	{
 		History.Activate(disposables);
 
-		foreach (var tile in Tiles)
-		{
-			tile.Activate(disposables);
-		}
-
 		WalletModel.Loaded
 			.BindTo(this, x => x.Loaded)
 			.DisposeWith(disposables);
-	}
-
-	private IEnumerable<ActivatableViewModel> GetTiles()
-	{
-		yield return new WalletBalanceTileViewModel(UiContext, WalletModel.Balances);
 	}
 
 	private async Task<bool> AuthorizeForPasswordAsync()

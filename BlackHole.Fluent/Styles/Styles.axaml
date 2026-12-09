@@ -37,7 +37,6 @@
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/FlyoutPresenter.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/ToggleSwitch.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/ScrollViewer.axaml" />
-  <StyleInclude Source="avares://BlackHole.Fluent/Styles/CuedScrollViewer.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/TileButton.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/PreviewItem.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/TagsBox.axaml" />
