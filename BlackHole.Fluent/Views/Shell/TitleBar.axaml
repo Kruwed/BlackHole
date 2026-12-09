@@ -33,6 +33,10 @@
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="Padding" Value="8 0" />
           </Style>
+          <!-- Room between the text and the underline of the selected tab, so the underline does not cross letters like "y" -->
+          <Style Selector="TabStripItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Margin" Value="0 0 0 7" />
+          </Style>
         </TabStrip.Styles>
         <TabStripItem Content="History" />
         <TabStripItem Content="Coins" />

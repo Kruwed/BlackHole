@@ -61,7 +61,7 @@
                         ToolTip.Tip="Select all the coins" />
 
               <!-- Balance of the wallet -->
-              <AmountControl DockPanel.Dock="Left" Classes="NoSymbol" Amount="{Binding Balance^}" VerticalAlignment="Center" FontSize="20" />
+              <AmountControl DockPanel.Dock="Left" Amount="{Binding Balance^}" VerticalAlignment="Center" FontSize="20" />
 
               <!-- Count of the coins, with the unconfirmed ones in parentheses -->
               <TextBlock DockPanel.Dock="Left" Text="{Binding CoinCountSummary^}" VerticalAlignment="Center" Opacity="0.7" Margin="14 0 0 0" />
