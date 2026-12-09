@@ -15,7 +15,6 @@ public partial class WalletSettingsModel : ReactiveObject
 	private bool _isDirty;
 
 	[AutoNotify] private bool _isNewWallet;
-	[AutoNotify] private bool _preferPsbtWorkflow;
 
 	public WalletSettingsModel(IServices services, KeyManager keyManager, bool isNewWallet = false)
 	{
@@ -24,13 +23,6 @@ public partial class WalletSettingsModel : ReactiveObject
 
 		_isNewWallet = isNewWallet;
 		_isDirty = isNewWallet;
-
-		_preferPsbtWorkflow = _keyManager.PreferPsbtWorkflow;
-
-		this.WhenAnyValue(x => x.PreferPsbtWorkflow)
-			.Skip(1)
-			.Do(_ => SetValues())
-			.Subscribe();
 	}
 
 	public int MinGapLimit => _keyManager.MinGapLimit;
@@ -55,12 +47,6 @@ public partial class WalletSettingsModel : ReactiveObject
 		}
 
 		return _services.GetWalletByName(_keyManager.WalletName).WalletId;
-	}
-
-	private void SetValues()
-	{
-		_keyManager.PreferPsbtWorkflow = PreferPsbtWorkflow;
-		_isDirty = true;
 	}
 
 	public void RescanWallet(uint startingHeight, int minGapLimit)

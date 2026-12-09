@@ -11,7 +11,7 @@
              x:Name="UserControl">
 
   <!-- The header: a thin line on the top of the window whose information is always visible -->
-  <Border Height="34" BorderBrush="{DynamicResource AcrylicTrimForeground}" BorderThickness="0 0 0 1">
+  <Border Height="46" BorderBrush="{DynamicResource AcrylicTrimForeground}" BorderThickness="0 0 0 1">
     <DockPanel Margin="12 0 6 0">
 
       <!-- Settings of the application -->
@@ -21,14 +21,22 @@
                   Foreground="{DynamicResource AcrylicTrimForeground}" />
       </Button>
 
-      <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 8 0" />
-
       <!-- Balance of the wallet -->
-      <CopyableItem ContentToCopy="{Binding Balance^.Btc}"
+      <CopyableItem DockPanel.Dock="Right" ContentToCopy="{Binding Balance^.Btc}"
                     IsVisible="{Binding Balance^, Converter={x:Static ObjectConverters.IsNotNull}}"
-                    HorizontalAlignment="Left" VerticalAlignment="Center">
+                    VerticalAlignment="Center" Margin="0 0 10 0">
         <AmountControl Amount="{Binding Balance^}" VerticalAlignment="Center" />
       </CopyableItem>
+
+      <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 12 0" />
+
+      <!-- The tabs that change what the wallet screen shows -->
+      <TabStrip HorizontalAlignment="Left" VerticalAlignment="Center"
+                SelectedIndex="{Binding LoadedWallet.SelectedTab, Mode=TwoWay, FallbackValue=0}"
+                IsVisible="{Binding LoadedWallet, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TabStripItem Content="History" />
+        <TabStripItem Content="Coins" />
+      </TabStrip>
     </DockPanel>
   </Border>
 </UserControl>

@@ -1,11 +1,11 @@
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 
-namespace BlackHole.Fluent.Views.Wallets.Settings;
+namespace BlackHole.Fluent.Views.Settings;
 
-public class WalletSettingsView : UserControl
+public class WalletTabSettingsView : UserControl
 {
-	public WalletSettingsView()
+	public WalletTabSettingsView()
 	{
 		InitializeComponent();
 	}

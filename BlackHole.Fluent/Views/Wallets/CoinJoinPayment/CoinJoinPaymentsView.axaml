@@ -11,8 +11,8 @@
   <ContentArea Title="{Binding Title}"
                EnableBack="{Binding EnableBack}"
                EnableNext="True"
-               NextContent="Done"
-               EnableCancel="False"
+               NextContent="{Binding NextText}"
+               EnableCancel="{Binding StartsCoinjoin}"
                IsBusy="{Binding IsBusy}"
                ScrollViewer.VerticalScrollBarVisibility="Auto">
     <ContentArea.Caption>

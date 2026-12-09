@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Windows.Input;
@@ -11,7 +10,7 @@ using BlackHole.Wallets;
 namespace BlackHole.Fluent.ViewModels.Wallets.CoinJoinPayment;
 
 [NavigationMetaData(Title = "Coinjoin Payments", NavigationTarget = NavigationTarget.DialogScreen)]
-public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<Unit>
+public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 {
 	private readonly Wallet _wallet;
 	private readonly IWalletModel _walletModel;
@@ -26,13 +25,16 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<Unit>
 	[AutoNotify] private bool _hasCompletedPayments;
 	[AutoNotify] private int _totalPaymentCount;
 
-	public CoinJoinPaymentsViewModel(UiContext uiContext, IWalletModel walletModel, Wallet wallet) : base(uiContext)
+	/// <param name="startsCoinjoin"><c>true</c> if the dialog is the last step before a coinjoin is started: the user can add payments and then starts the coinjoin or cancels it.</param>
+	public CoinJoinPaymentsViewModel(UiContext uiContext, IWalletModel walletModel, Wallet wallet, bool startsCoinjoin = false) : base(uiContext)
 	{
+		StartsCoinjoin = startsCoinjoin;
+
 		_wallet = wallet;
 		_walletModel = walletModel;
 
 		SetupCancel(enableCancel: true, enableCancelOnEscape: true, enableCancelOnPressed: true);
-		NextCommand = ReactiveCommand.Create(() => Close());
+		NextCommand = ReactiveCommand.Create(() => Close(DialogResultKind.Normal, true));
 
 		AddPaymentCommand = ReactiveCommand.Create(OnAddPayment);
 		CancelPaymentCommand = ReactiveCommand.Create<CoinJoinPaymentViewModel>(OnCancelPayment);
@@ -43,6 +45,10 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<Unit>
 
 	public ICommand AddPaymentCommand { get; }
 	public ICommand CancelPaymentCommand { get; }
+
+	public bool StartsCoinjoin { get; }
+
+	public string NextText => StartsCoinjoin ? "Start coinjoin" : "Done";
 
 	public int MaxPaymentsPerRound => 4;
 

@@ -35,6 +35,7 @@ public partial class SettingsPageViewModel : DialogViewModelBase<Unit>
 		BitcoinTabSettings = new BitcoinTabSettingsViewModel(UiContext, UiContext.ApplicationSettings);
 		CoordinatorTabSettings = new CoordinatorTabSettingsViewModel(UiContext, UiContext.ApplicationSettings);
 		ConnectionsSettingsTab = new ConnectionsSettingsTabViewModel(UiContext, UiContext.ApplicationSettings);
+		WalletTabSettings = new WalletTabSettingsViewModel(UiContext);
 
 		RestartCommand = ReactiveCommand.Create(() => AppLifetimeHelper.Shutdown(withShutdownPrevention: true, restart: true));
 		NextCommand = ReactiveCommand.Create(() => Close());
@@ -57,15 +58,28 @@ public partial class SettingsPageViewModel : DialogViewModelBase<Unit>
 	public BitcoinTabSettingsViewModel BitcoinTabSettings { get; }
 	public CoordinatorTabSettingsViewModel CoordinatorTabSettings { get; }
 	public ConnectionsSettingsTabViewModel ConnectionsSettingsTab { get; }
+	public WalletTabSettingsViewModel WalletTabSettings { get; }
+
+	protected override void OnNavigatedFrom(bool isInHistory)
+	{
+		base.OnNavigatedFrom(isInHistory);
+
+		if (!isInHistory)
+		{
+			WalletTabSettings.Clear();
+		}
+	}
 
 	public async Task Activate()
 	{
+		WalletTabSettings.Refresh();
 		await NavigateDialogAsync(this);
 	}
 
 	public async Task ActivateCoordinatorTabAsync()
 	{
 		SelectedTab = 1;
+		WalletTabSettings.Refresh();
 		await NavigateDialogAsync(this);
 	}
 }

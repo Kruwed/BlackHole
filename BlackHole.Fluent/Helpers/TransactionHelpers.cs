@@ -144,31 +144,4 @@ public static class TransactionHelpers
 
 		return new PaymentIntent(requests);
 	}
-
-	public static async Task<bool> ExportTransactionToBinaryAsync(UnsignedTransactionResult unsignedTransaction)
-	{
-		var psbtExtension = "psbt";
-		string initialFileName = unsignedTransaction.Transaction.GetHash().ToString();
-		var file = await FileDialogHelper.SaveFileAsync("Export transaction", new[] { psbtExtension }, initialFileName);
-		if (file is null)
-		{
-			return false;
-		}
-
-		var filePath = file.Path.LocalPath;
-
-		if (!string.IsNullOrWhiteSpace(filePath))
-		{
-			var ext = Path.GetExtension(filePath);
-			if (string.IsNullOrWhiteSpace(ext))
-			{
-				filePath = $"{filePath}.{psbtExtension}";
-			}
-			await File.WriteAllBytesAsync(filePath, unsignedTransaction.Psbt.ToBytes());
-
-			return true;
-		}
-
-		return false;
-	}
 }
