@@ -52,6 +52,57 @@
       </Setter>
     </Style>
 
+    <!-- Same as default, without the Bitcoin symbol -->
+    <Style Selector="^.NoSymbol">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <TextBlock MinWidth="{TemplateBinding MinWidth}" FontFamily="{StaticResource AmountsFont}" DataContext="{Binding Path=Amount, RelativeSource={RelativeSource TemplatedParent}}" Classes="" TextWrapping="Wrap"
+                     IsVisible="{Binding Path=Amount, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock.Inlines>
+              <!-- It is important not to add line breaks here as line breaks add a whitespace -->
+              <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnlyNoSymbol}}" Foreground="#A0B8B8B8"/><Run FontWeight="Bold" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnlyNoSymbol}}" />
+            </TextBlock.Inlines>
+          </TextBlock>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+
+    <!-- Same as WithSign, without the Bitcoin symbol -->
+    <Style Selector="^.WithSign.NoSymbol">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <StackPanel>
+
+            <!-- Positive -->
+            <StackPanel Orientation="Horizontal"
+                        IsVisible="{Binding Path=IsPositive, RelativeSource={RelativeSource TemplatedParent}}">
+              <TextBlock MinWidth="160"
+                         FontFamily="{StaticResource AmountsFont}"
+                         DataContext="{Binding Path=Amount, RelativeSource={RelativeSource TemplatedParent}}">
+                <TextBlock.Inlines>
+                  <Run FontWeight="Bold" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToSign}}" Foreground="#A058A553"/>
+                  <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnlyNoSymbol}}" Foreground="#A0B8B8B8"/><Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnlyNoSymbol}}" />
+                </TextBlock.Inlines>
+              </TextBlock>
+            </StackPanel>
+
+            <!-- Negative -->
+            <StackPanel Orientation="Horizontal"
+                        IsVisible="{Binding Path=IsNegative, RelativeSource={RelativeSource TemplatedParent}}">
+              <TextBlock MinWidth="160"
+                         FontFamily="{StaticResource AmountsFont}"
+                         DataContext="{Binding Path=Amount, RelativeSource={RelativeSource TemplatedParent}}">
+                <TextBlock.Inlines>
+                  <Run FontWeight="Bold" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToSign}}" Foreground="#A0B43434"/>
+                  <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnlyNoSymbol}}" Foreground="#A0B8B8B8"/><Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnlyNoSymbol}}"/>
+                </TextBlock.Inlines>
+              </TextBlock>
+            </StackPanel>
+          </StackPanel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+
   </ControlTheme>
 
 </ResourceDictionary>

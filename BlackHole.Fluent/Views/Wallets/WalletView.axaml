@@ -42,12 +42,12 @@
             <DockPanel DockPanel.Dock="Top" Margin="0 0 0 8">
               <DockPanel.Styles>
                 <Style Selector="Button.function">
-                  <Setter Property="Padding" Value="10,4" />
-                  <Setter Property="FontSize" Value="12" />
+                  <Setter Property="Padding" Value="10,2" />
+                  <Setter Property="FontSize" Value="15" />
                 </Style>
                 <Style Selector="Button.function PathIcon">
-                  <Setter Property="Width" Value="13" />
-                  <Setter Property="Height" Value="13" />
+                  <Setter Property="Width" Value="17" />
+                  <Setter Property="Height" Value="17" />
                 </Style>
                 <Style Selector="Button.function StackPanel">
                   <Setter Property="Spacing" Value="6" />
@@ -55,15 +55,13 @@
               </DockPanel.Styles>
 
               <!-- Selects all the coins. It sits on the top of the column of the checkboxes of the coins. -->
-              <CheckBox DockPanel.Dock="Left" Padding="0" Margin="17 0 17 0" MinWidth="0" VerticalAlignment="Center"
+              <CheckBox DockPanel.Dock="Left" Padding="0" Margin="18 0 16 0" MinWidth="0" VerticalAlignment="Center"
                         IsThreeState="False"
                         IsChecked="{Binding CoinList.AreAllSelected}"
                         ToolTip.Tip="Select all the coins" />
 
               <!-- Balance of the wallet -->
-              <CopyableItem DockPanel.Dock="Left" ContentToCopy="{Binding Balance^.Btc}" VerticalAlignment="Center">
-                <AmountControl Amount="{Binding Balance^}" VerticalAlignment="Center" FontSize="16" />
-              </CopyableItem>
+              <AmountControl DockPanel.Dock="Left" Classes="NoSymbol" Amount="{Binding Balance^}" VerticalAlignment="Center" FontSize="20" />
 
               <!-- Count of the coins, with the unconfirmed ones in parentheses -->
               <TextBlock DockPanel.Dock="Left" Text="{Binding CoinCountSummary^}" VerticalAlignment="Center" Opacity="0.7" Margin="14 0 0 0" />
