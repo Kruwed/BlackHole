@@ -13,8 +13,6 @@ namespace BlackHole.Fluent.Models.Wallets;
 public partial class HealthMonitor : ReactiveObject
 {
 	[AutoNotify] private decimal _priorityFee;
-	[AutoNotify] private uint _blockchainTip;
-	[AutoNotify] private uint _clientTip;
 	[AutoNotify] private TorStatus _torStatus;
 	[AutoNotify] private Result<ConnectedRpcStatus, string> _bitcoinRpcStatus;
 	[AutoNotify] private HealthMonitorState _state;
@@ -39,20 +37,6 @@ public partial class HealthMonitor : ReactiveObject
 			.ObserveOn(RxApp.MainThreadScheduler)
 			.Subscribe(priorityFee => PriorityFee = priorityFee.SatoshiPerByte);
 
-		// Blockchain Tip
-		services.EventBus.AsObservable<NetworkTipHeightChanged>()
-			.Select(value => value.Height)
-			.WhereNotNull()
-			.ObserveOn(RxApp.MainThreadScheduler)
-			.Subscribe(blockchainTip => BlockchainTip = blockchainTip);
-
-		// Local Tip
-		services.EventBus.AsObservable<ClientTipHeightChanged>()
-			.Select(value => value.Height)
-			.WhereNotNull()
-			.ObserveOn(RxApp.MainThreadScheduler)
-			.Subscribe(clientTip => ClientTip = clientTip);
-
 		// Tor Status
 		services.EventBus.AsObservable<TorConnectionStateChanged>()
 			.ObserveOn(RxApp.MainThreadScheduler)
@@ -75,8 +59,6 @@ public partial class HealthMonitor : ReactiveObject
 		// State
 		this.WhenAnyValue(
 				x => x.TorStatus,
-				x => x.BlockchainTip,
-				x => x.ClientTip,
 				x => x.BitcoinRpcStatus)
 			.Throttle(TimeSpan.FromMilliseconds(100))
 			.ObserveOn(RxApp.MainThreadScheduler)
@@ -102,9 +84,9 @@ public partial class HealthMonitor : ReactiveObject
 		return _bitcoinRpcStatus.Match(
 			r => !r.Synchronized
 				? HealthMonitorState.BitcoinRpcSynchronizing
-				: !torConnected || BlockchainTip == 0 || BlockchainTip > ClientTip
-					? HealthMonitorState.Loading
-					: HealthMonitorState.Ready,
+				: torConnected
+					? HealthMonitorState.Ready
+					: HealthMonitorState.Loading,
 			e => HealthMonitorState.BitcoinRpcIssueDetected);
 	}
 }

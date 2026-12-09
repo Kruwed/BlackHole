@@ -207,12 +207,6 @@ public partial class FluentNavigate
 		UiContext.Navigate(navigationTarget).To(new ConfirmMultiShareViewModel(UiContext, options, wordsDictionary), navigationMode);
 	}
 
-	public void AddCoinJoinPayment(IWalletModel walletModel, Wallet wallet, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
-	{
-		var viewModel = new AddCoinJoinPaymentViewModel(UiContext, walletModel, wallet, ShowQrCodeCameraDialogAsync);
-		UiContext.Navigate(navigationTarget).To(viewModel, navigationMode);
-	}
-
 	public void MultiShare(WalletCreationOptions.AddNewWallet options, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
 	{
 		UiContext.Navigate(navigationTarget).To(new MultiShareViewModel(UiContext, options), navigationMode);
@@ -235,7 +229,7 @@ public partial class FluentNavigate
 
 	public FluentDialog<bool> CoinJoinPayments(IWalletModel walletModel, Wallet wallet, bool startsCoinjoin = false, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
 	{
-		var dialog = new CoinJoinPaymentsViewModel(UiContext, walletModel, wallet, startsCoinjoin);
+		var dialog = new CoinJoinPaymentsViewModel(UiContext, walletModel, wallet, ShowQrCodeCameraDialogAsync, startsCoinjoin);
 		var target = UiContext.Navigate(navigationTarget);
 		target.To(dialog, navigationMode);
 

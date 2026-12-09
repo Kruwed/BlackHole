@@ -11,6 +11,6 @@
   <ContentControl
                          VerticalAlignment="Center"
                          ToolTip.Tip="{Binding BtcAddress}">
-    <AmountControl Classes="NoSymbol" Amount="{Binding Amount}"/>
+    <AmountControl Amount="{Binding Amount}"/>
   </ContentControl>
 </UserControl>

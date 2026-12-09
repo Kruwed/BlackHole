@@ -7,24 +7,14 @@ namespace BlackHole.Fluent.Converters;
 
 public static class MoneyConverters
 {
-	private const string BtcAscii = "\u20bf ";
-
 	public static readonly IValueConverter ToBtcRelevantOnly =
-		new FuncValueConverter<Money, string?>(n => GetRelevantPart(n, BtcAscii));
+		new FuncValueConverter<Money, string?>(n => GetRelevantPart(n));
 
 	public static readonly IValueConverter ToBtcIrrelevantOnly =
-		new FuncValueConverter<Money, string?>(n => GetIrrelevantPart(n, BtcAscii));
+		new FuncValueConverter<Money, string?>(n => GetIrrelevantPart(n));
 
-	/// <summary>Same as <see cref="ToBtcRelevantOnly"/>, without the Bitcoin symbol.</summary>
-	public static readonly IValueConverter ToBtcRelevantOnlyNoSymbol =
-		new FuncValueConverter<Money, string?>(n => GetRelevantPart(n, ""));
-
-	/// <summary>Same as <see cref="ToBtcIrrelevantOnly"/>, without the Bitcoin symbol.</summary>
-	public static readonly IValueConverter ToBtcIrrelevantOnlyNoSymbol =
-		new FuncValueConverter<Money, string?>(n => GetIrrelevantPart(n, ""));
-
-	/// <summary>The part of the amount that starts at its first digit that is not zero.</summary>
-	private static string? GetRelevantPart(Money? n, string symbol)
+	/// <summary>The part of the amount that starts at its first digit that is not zero. Amounts are shown without the Bitcoin symbol.</summary>
+	private static string? GetRelevantPart(Money? n)
 	{
 		if (n?.Satoshi == 0)
 		{
@@ -49,21 +39,16 @@ public static class MoneyConverters
 			break;
 		}
 
-		if (n?.Satoshi is >= 100000000 or <= -100000000)
-		{
-			result = symbol + result;
-		}
-
 		return result;
 	}
 
 	/// <summary>The leading zeros of the amount.</summary>
-	private static string? GetIrrelevantPart(Money? n, string symbol)
+	private static string? GetIrrelevantPart(Money? n)
 	{
 		switch (n?.Satoshi)
 		{
 			case 0:
-				return symbol;
+				return "";
 			case >= 100000000 or <= -100000000:
 				return "";
 		}
@@ -74,7 +59,7 @@ public static class MoneyConverters
 			return null;
 		}
 
-		var result = symbol;
+		var result = "";
 		foreach (var t in fullString)
 		{
 			switch (t)

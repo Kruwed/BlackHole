@@ -16,32 +16,103 @@
                IsBusy="{Binding IsBusy}"
                ScrollViewer.VerticalScrollBarVisibility="Auto">
     <ContentArea.Caption>
-      Payments queued here will be sent via coinjoin for enhanced privacy. Maximum 4 payments per round. This list is cleared when you close Black Hole.
+      Payments queued here are made by the coinjoin, if the coins you selected cover them. Maximum 4 payments per round. The queue is cleared when you close Black Hole.
     </ContentArea.Caption>
-    <ContentArea.TopContent>
-      <Button Content="Add Payment" Command="{Binding AddPaymentCommand}" HorizontalAlignment="Right" Cursor="Hand"/>
-    </ContentArea.TopContent>
 
+    <StackPanel>
+      <StackPanel.Styles>
+        <Style Selector="DockPanel > Label">
+          <Setter Property="MinWidth" Value="80" />
+        </Style>
+        <Style Selector="AnimatedButton.flash">
+          <Setter Property="InitialOpacity" Value="0.8" />
+        </Style>
+        <Style Selector="AnimatedButton.flash /template/ PathIcon#PART_IconNormal">
+          <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" />
+          <Style.Animations>
+            <Animation Duration="0.25" IterationCount="6"
+                       PlaybackDirection="AlternateReverse"
+                       Easing="{StaticResource FluentEasing}">
+              <KeyFrame KeyTime="0:0:0.0">
+                <Setter Property="Opacity" Value="0.1" />
+              </KeyFrame>
+              <KeyFrame KeyTime="0:0:0.25">
+                <Setter Property="Opacity" Value="1" />
+              </KeyFrame>
+            </Animation>
+          </Style.Animations>
+        </Style>
+      </StackPanel.Styles>
+
+      <!-- To Address -->
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10" MaxHeight="63">
+        <Label DockPanel.Dock="Left" Content="_To:" Target="toTb" />
+        <TextBox x:Name="toTb"
+                 MaxLength="250"
+                 Text="{Binding To}"
+                 Classes="monoSpaced"
+                 Watermark="Bitcoin address"
+                 ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                 AcceptsReturn="False">
+          <Interaction.Behaviors>
+            <FocusOnAttachedBehavior />
+            <FocusNextWhenValidBehavior />
+            <WhitespacePasteRemovalBehavior />
+            <WhitespaceInputRemovalBehavior />
+            <KeyDownTrigger Key="Enter" EventRoutingStrategy="Tunnel" MarkAsHandled="False">
+              <InvokeCommandAction Command="{Binding #amountTb.FocusCommand}"/>
+            </KeyDownTrigger>
+          </Interaction.Behaviors>
+          <TextBox.InnerRightContent>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10" Margin="10 0">
+              <AnimatedButton KeyboardNavigation.IsTabStop="False"
+                              Focusable="False"
+                              Command="{Binding PasteCommand}"
+                              ToolTip.Tip="Paste"
+                              NormalIcon="{StaticResource paste_regular}"
+                              ClickIcon="{StaticResource copy_confirmed}">
+                <Interaction.Behaviors>
+                  <PasteButtonFlashBehavior FlashAnimation="flash" CurrentAddress="{Binding To}" />
+                </Interaction.Behaviors>
+              </AnimatedButton>
+              <!-- Scan QR code button. -->
+              <AnimatedButton IsVisible="{Binding IsQrButtonVisible}"
+                              KeyboardNavigation.IsTabStop="False"
+                              Focusable="False"
+                              Command="{Binding QrCommand}"
+                              ToolTip.Tip="Scan QR Code"
+                              NormalIcon="{StaticResource qr_code_regular}" />
+            </StackPanel>
+          </TextBox.InnerRightContent>
+        </TextBox>
+      </DockPanel>
+
+      <!-- Amount, with the button that adds the payment to the queue on its right -->
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,15">
+        <Label DockPanel.Dock="Left" Content="_Amount:" Target="amountTb" />
+        <Button DockPanel.Dock="Right" Content="Add Payment" Command="{Binding AddPaymentCommand}"
+                Classes="function" Margin="10 0 0 0" VerticalAlignment="Center" Cursor="Hand" />
+        <BtcEntryBox x:Name="amountTb"
+                     Classes="standalone"
+                     AmountBtc="{Binding AmountBtc}">
+          <Interaction.Behaviors>
+            <KeyDownTrigger Key="Enter" EventRoutingStrategy="Tunnel" MarkAsHandled="False">
+              <InvokeCommandAction Command="{Binding AddPaymentCommand}"/>
+            </KeyDownTrigger>
+          </Interaction.Behaviors>
+        </BtcEntryBox>
+      </DockPanel>
+
+      <!-- The queue of the payments -->
     <DockPanel>
       <!-- Empty state -->
-      <StackPanel DockPanel.Dock="Top"
-                  IsVisible="{Binding !HasAnyPayments}"
-                  HorizontalAlignment="Center"
-                  VerticalAlignment="Center"
-                  Margin="0,40,0,40">
-        <PathIcon Data="{StaticResource embedded_payment}"
-                  Width="48"
-                  Height="48"
-                  Opacity="0.3"
-                  HorizontalAlignment="Center" />
-        <TextBlock Text="No payments queued"
-                   HorizontalAlignment="Center"
-                   Margin="0,16,0,4"
-                   Classes="h7" />
-        <TextBlock Text="Click 'Add Payment' to queue a payment for coinjoin"
-                   HorizontalAlignment="Center"
-                   Opacity="0.6" />
-      </StackPanel>
+      <TextBlock DockPanel.Dock="Top"
+                 IsVisible="{Binding !HasAnyPayments}"
+                 Text="No payments queued"
+                 HorizontalAlignment="Center"
+                 Opacity="0.6"
+                 Margin="0,20,0,20" />
 
       <!-- Payments list -->
       <StackPanel IsVisible="{Binding HasAnyPayments}" Spacing="20">
@@ -152,5 +223,6 @@
 
       </StackPanel>
     </DockPanel>
+    </StackPanel>
   </ContentArea>
 </UserControl>

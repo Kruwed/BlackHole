@@ -8,7 +8,7 @@
              x:CompileBindings="True"
              x:Class="BlackHole.Fluent.Views.CoinControl.Core.Cells.IndicatorsCellView">
 
-  <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Spacing="3" Margin="14 0 20 0">
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Spacing="3" Margin="14 0 6 0">
 
     <Panel>
       <!-- Confirmed -->
