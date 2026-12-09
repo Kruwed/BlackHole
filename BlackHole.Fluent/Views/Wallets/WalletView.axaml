@@ -43,6 +43,17 @@
               </StackPanel>
             </Button>
 
+            <!-- Coinjoin button: submits the coins checked on the Coins tab into the next round -->
+            <Button Classes="function"
+                    Command="{Binding CoinjoinCommand}"
+                    IsVisible="{Binding IsCoinjoinButtonVisible}"
+                    ToolTip.Tip="Coinjoin the coins checked on the Coins tab in a single round">
+              <StackPanel Orientation="Horizontal">
+                <PathIcon Data="{StaticResource wallet_action_coinjoin}" />
+                <TextBlock Text="Coinjoin" />
+              </StackPanel>
+            </Button>
+
             <!-- Receive button -->
             <Button Classes="function"
                     Command="{Binding ReceiveCommand}">
@@ -90,13 +101,24 @@
         <!-- Coins the wallet owns -->
         <TabItem Header="Coins">
           <DockPanel>
-            <Button DockPanel.Dock="Top" HorizontalAlignment="Right" Theme="{StaticResource DialogSortButton}" ToolTip.Tip="Sorting">
-              <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedRight">
-                  <sorting:SortControl Sortables="{Binding CoinList.Sortables}" />
-                </Flyout>
-              </Button.Flyout>
-            </Button>
+            <DockPanel DockPanel.Dock="Top" Margin="0 0 0 4">
+
+              <!-- Selects all the coins. It sits on the top of the column of the checkboxes of the coins. -->
+              <CheckBox DockPanel.Dock="Right" Padding="0" Margin="12 0 17 0" MinWidth="0" VerticalAlignment="Center"
+                        IsThreeState="False"
+                        IsChecked="{Binding CoinList.AreAllSelected}"
+                        ToolTip.Tip="Select all the coins" />
+
+              <Button DockPanel.Dock="Right" Theme="{StaticResource DialogSortButton}" ToolTip.Tip="Sorting">
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight">
+                    <sorting:SortControl Sortables="{Binding CoinList.Sortables}" />
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+
+              <TextBlock Text="{Binding SelectionSummary^}" VerticalAlignment="Center" Opacity="0.7" />
+            </DockPanel>
             <coins:CoinListView DataContext="{Binding CoinList}" />
           </DockPanel>
         </TabItem>

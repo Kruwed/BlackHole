@@ -3,19 +3,11 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:wallets="clr-namespace:BlackHole.Fluent.ViewModels.Wallets"
-             xmlns:converters="clr-namespace:BlackHole.Fluent.Converters"
              Background="Transparent"
              x:DataType="wallets:WalletViewModel"
              x:CompileBindings="True"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="64"
              x:Class="BlackHole.Fluent.Views.Wallets.MusicControlsView">
-  <UserControl.Resources>
-    <converters:ReplaceWordsByContentConverter x:Key="ReplaceWordsByContentConverter">
-      <ResourceDictionary x:CompileBindings="False">
-        <StaticResource x:Key="Play" ResourceKey="play_regular" />
-      </ResourceDictionary>
-    </converters:ReplaceWordsByContentConverter>
-  </UserControl.Resources>
   <Interaction.Behaviors>
     <BindPointerOverBehavior IsPointerOver="{Binding IsPointerOver}" />
   </Interaction.Behaviors>
@@ -90,14 +82,7 @@
 
               <Separator Classes="vertical" />
 
-              <Button Classes="plain"
-                      IsVisible="{Binding CoinJoinStateViewModel.PlayVisible}"
-                      IsEnabled="{Binding CoinJoinStateViewModel.PlayEnabled}"
-                      Command="{Binding CoinJoinStateViewModel.PlayCommand}"
-                      ToolTip.Tip="Select coins and coinjoin them in a single round">
-                <PathIcon Data="{StaticResource play_regular}" />
-              </Button>
-
+              <!-- A coinjoin is started with the Coinjoin button of the wallet, here it can only be stopped -->
               <Button Classes="plain"
                       IsVisible="{Binding CoinJoinStateViewModel.StopVisible}"
                       Command="{Binding CoinJoinStateViewModel.StopCommand}"
