@@ -26,29 +26,16 @@
 
       <Separator />
 
-      <!-- Date -->
+      <!-- Date, with the confirmation status and the block height -->
       <PreviewItem Icon="{StaticResource timer_regular}"
-                     Label="Date"
+                     Label="Date / Time"
                      CopyableContent="{Binding Date}">
-        <TextBlock Text="{Binding Date}" />
+        <TextBlock Text="{Binding Date}" Classes="monoSpaced" />
       </PreviewItem>
 
       <Separator />
-
-      <!-- Status -->
-      <PreviewItem Icon="{StaticResource status_regular}"
-                     Label="Status">
-        <StackPanel Orientation="Horizontal">
-          <Panel>
-            <TextBlock Text="Confirmed" IsVisible="{Binding IsConfirmed}" />
-            <TextBlock Text="Pending" IsVisible="{Binding !IsConfirmed}" />
-          </Panel>
-          <TextBlock IsVisible="{Binding IsConfirmed}" Margin="4 0 0 0 " Text="{Binding Confirmations, StringFormat='({0} confirmations)'}" />
-        </StackPanel>
-      </PreviewItem>
 
       <!-- Inputs/Outputs -->
-      <Separator />
       <PreviewItem Icon="{StaticResource input_count}" />
       <DockPanel Margin="0 -35 0 0" LastChildFill="True">
         <Grid ColumnDefinitions="*,30,*">

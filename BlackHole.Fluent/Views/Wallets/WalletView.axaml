@@ -55,7 +55,7 @@
               </DockPanel.Styles>
 
               <!-- Selects all the coins. It sits on the top of the column of the checkboxes of the coins. -->
-              <CheckBox DockPanel.Dock="Left" Padding="0" Margin="17 0 14 0" MinWidth="0" VerticalAlignment="Center"
+              <CheckBox DockPanel.Dock="Left" Padding="0" Margin="17 0 17 0" MinWidth="0" VerticalAlignment="Center"
                         IsThreeState="False"
                         IsChecked="{Binding CoinList.AreAllSelected}"
                         ToolTip.Tip="Select all the coins" />

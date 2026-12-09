@@ -97,7 +97,7 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 		CoinItems = coinItemsCollection;
 
 		// The checkboxes are the first column when coins can be selected.
-		var amountColumn = allowSelection ? 2 : 1;
+		var amountColumn = allowSelection ? 1 : 0;
 
 		Sortables =
 		[
