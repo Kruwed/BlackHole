@@ -11,8 +11,8 @@ using NBitcoin;
 using BlackHole.Fluent.Infrastructure;
 using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.Navigation;
+using BlackHole.Fluent.ViewModels.Wallets.Coins;
 using BlackHole.Fluent.ViewModels.Wallets.Home.History;
-using BlackHole.Fluent.ViewModels.Wallets.Home.Tiles;
 using BlackHole.Fluent.ViewModels.Wallets.Settings;
 using BlackHole.Wallets;
 
@@ -32,6 +32,11 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isWalletBalanceZero;
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _hasMusicBoxBeenDisplayed;
 	[AutoNotify] private bool _isMusicBoxFlyoutDisplayed;
+
+	/// <summary>The tab that is shown: History (0), Coins (1) or Market (2).</summary>
+	[AutoNotify] private int _selectedTab;
+
+	public const int HistoryTab = 0;
 
 	// This proxy fixes a stack overflow bug in Avalonia
 	public bool IsMusicBoxFlyoutOpenedProxy
@@ -110,7 +115,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 				Navigate(NavigationTarget.DialogScreen).To(Settings);
 			});
 
-		WalletCoinsCommand = ReactiveCommand.Create(() => Navigate(NavigationTarget.DialogScreen).To().WalletCoins(WalletModel));
+		CoinList = new CoinListViewModel(uiContext, WalletModel.Coins, new List<CoinModel>(), allowCoinjoiningCoinSelection: false, allowSelection: false);
 
 		CoinJoinStateViewModel = WalletModel.IsCoinJoinEnabled
 			? new CoinJoinStateViewModel(uiContext, WalletModel, Wallet, WalletModel.Coinjoin!)
@@ -126,8 +131,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			}
 		});
 
-
-		Tiles = GetTiles().ToList();
 
 		this.WhenAnyValue(x => x.Settings.PreferPsbtWorkflow)
 			.Do(x => this.RaisePropertyChanged(nameof(PreferPsbtWorkflow)))
@@ -155,7 +158,8 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	public HistoryViewModel History { get; }
 
-	public IEnumerable<ActivatableViewModel> Tiles { get; }
+	/// <summary>The coins the wallet owns, shown on the Coins tab.</summary>
+	public CoinListViewModel CoinList { get; }
 
 	public ICommand SendCommand { get; private set; }
 
@@ -166,8 +170,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	public ICommand WalletInfoCommand { get; private set; }
 
 	public ICommand WalletSettingsCommand { get; private set; }
-
-	public ICommand WalletCoinsCommand { get; private set; }
 
 	public ICommand CoinJoinPaymentsCommand { get; private set; }
 
@@ -183,6 +185,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	{
 		RxApp.MainThreadScheduler.Schedule(async () =>
 		{
+			SelectedTab = HistoryTab;
 			await Task.Delay(500);
 			History.SelectTransaction(txid);
 		});
@@ -199,19 +202,9 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	{
 		History.Activate(disposables);
 
-		foreach (var tile in Tiles)
-		{
-			tile.Activate(disposables);
-		}
-
 		WalletModel.Loaded
 			.BindTo(this, x => x.Loaded)
 			.DisposeWith(disposables);
-	}
-
-	private IEnumerable<ActivatableViewModel> GetTiles()
-	{
-		yield return new WalletBalanceTileViewModel(UiContext, WalletModel.Balances);
 	}
 
 	private async Task<bool> AuthorizeForPasswordAsync()

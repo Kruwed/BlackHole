@@ -1,11 +1,13 @@
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using Avalonia.Controls;
 using NBitcoin;
 using BlackHole.Fluent.Extensions;
 using BlackHole.Fluent.Helpers;
 using BlackHole.Fluent.Infrastructure;
+using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.Dialogs.Base;
 using BlackHole.Services;
 using BlackHole.Fluent.ViewModels.NavBar;
@@ -51,8 +53,6 @@ public partial class MainViewModel : ViewModelBase
 
 		this.RegisterAllViewModels(UiContext);
 
-		RxApp.MainThreadScheduler.Schedule(async () => await NavBar.InitialiseAsync());
-
 		this.WhenAnyValue(x => x.WindowState)
 			.Where(state => state != WindowState.Minimized)
 			.ObserveOn(RxApp.MainThreadScheduler)
@@ -70,6 +70,17 @@ public partial class MainViewModel : ViewModelBase
 			this.WhenAnyValue(x => x.MainScreen.CurrentPage)
 				.WhereNotNull()
 				.OfType<WalletViewModel>();
+
+		// The header shows the balance as soon as the wallet is loaded, whichever page is open.
+		Balance =
+			this.WhenAnyValue(x => x.NavBar.SelectedWallet, x => x.NavBar.SelectedWallet!.WalletViewModel, (_, walletViewModel) => walletViewModel)
+				.Select(walletViewModel => walletViewModel is null
+					? Observable.Return<Amount?>(null)
+					: walletViewModel.WalletModel.Balances.Select(Amount? (amount) => amount))
+				.Switch()
+				.ObserveOn(RxApp.MainThreadScheduler);
+
+		OpenSettingsCommand = ReactiveCommand.CreateFromTask(SettingsPage.Activate);
 
 		IsOobeBackgroundVisible = UiContext.ApplicationSettings.Oobe;
 		RxApp.MainThreadScheduler.Schedule(async () =>
@@ -106,6 +117,11 @@ public partial class MainViewModel : ViewModelBase
 	public string NetworkBadgeName { get; }
 
 	public IObservable<WalletViewModel> CurrentWallet { get; }
+
+	/// <summary>The balance of the wallet, or <c>null</c> while the wallet is not loaded.</summary>
+	public IObservable<Amount?> Balance { get; }
+
+	public ICommand OpenSettingsCommand { get; }
 
 	public TargettedNavigationStack MainScreen { get; }
 
