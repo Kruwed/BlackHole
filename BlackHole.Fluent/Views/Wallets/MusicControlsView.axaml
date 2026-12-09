@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:wallets="clr-namespace:BlackHole.Fluent.ViewModels.Wallets"
              Background="Transparent"
+             IsVisible="{Binding IsMusicBoxVisible^, FallbackValue=False}"
              x:DataType="wallets:WalletViewModel"
              x:CompileBindings="True"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="64"
