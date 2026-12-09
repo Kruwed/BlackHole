@@ -56,6 +56,12 @@
           </ScrollViewer>
         </TabItem>
 
+        <TabItem Header="Wallet">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <v:WalletTabSettingsView DataContext="{Binding WalletTabSettings}" />
+          </ScrollViewer>
+        </TabItem>
+
       </TabControl>
     </DockPanel>
   </ContentArea>

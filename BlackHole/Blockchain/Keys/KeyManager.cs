@@ -92,8 +92,6 @@ public class KeyManager
 
 	private readonly BlockchainState _blockchainState;
 
-	public bool PreferPsbtWorkflow { get; set; }
-
 	/// <summary><c>true</c> if the wallet was recovered and the keys after the last used one were not skipped yet.</summary>
 	public bool IsRecoverySkipPending { get; private set; }
 
@@ -519,7 +517,6 @@ public class KeyManager
 			("MinGapLimit", Encode.Int(keyManager.MinGapLimit)),
 			("TaprootAccountKeyPath", Encode.KeyPath(keyManager.AccountKeyPath)),
 			("BlockchainState", Encode.BlockchainState(keyManager._blockchainState)),
-			("PreferPsbtWorkflow", Encode.Bool(keyManager.PreferPsbtWorkflow)),
 			("RecoverySkipPending", Encode.Bool(keyManager.IsRecoverySkipPending)),
 			("CoinjoinCosts", Encode.Array(keyManager.CoinjoinCosts.Select(Encode.CoinjoinCosts))),
 			("HdPubKeys", Encode.Array(keyManager._hdPubKeyCache.HdPubKeys.Select(Encode.HdPubKey)))
@@ -544,7 +541,6 @@ public class KeyManager
 				get.Optional("TaprootAccountKeyPath", Decode.KeyPath)
 			)
 			{
-				PreferPsbtWorkflow = get.Optional("PreferPsbtWorkflow", Decode.Bool, false),
 				IsRecoverySkipPending = get.Optional("RecoverySkipPending", Decode.Bool, false),
 				CoinjoinCosts = get.Optional("CoinjoinCosts", Decode.Array(Decode.CoinjoinCosts))?.ToDictionary() ?? []
 			};

@@ -20,6 +20,15 @@
       </TextBox>
     </DockPanel>
 
+    <DockPanel ToolTip.Tip="The client will refuse to participate in rounds with a minimum input count lower than the value indicated here.">
+      <TextBlock Text="Min Input Count" />
+      <TextBox Classes="standalone" Name="AbsoluteMinInputCountTextBox" Text="{Binding AbsoluteMinInputCount}">
+        <Interaction.Behaviors>
+          <TextBoxAutoSelectTextBehavior />
+        </Interaction.Behaviors>
+      </TextBox>
+    </DockPanel>
+
     <DockPanel ToolTip.Tip="The client will refuse to participate in rounds with a mining fee rate (sat/vB) higher than the value indicated here.">
       <TextBlock Text="Max Coinjoin Mining Fee Rate" />
       <CurrencyEntryBox Classes="standalone" Name="CoinJoinMiningFeeRateTextBox" Text="{Binding MaxCoinJoinMiningFeeRate}" CurrencyCode="sat/vB"/>
@@ -28,15 +37,6 @@
     <DockPanel ToolTip.Tip="The most that a coinjoin may give up to the miners in order to fit your whole amount into standard denominations. A higher limit avoids non-standard change more often, a lower limit loses less. Between 0.00000100 and 0.00100000 BTC.">
       <TextBlock Text="Dust Forfeit Limit" />
       <CurrencyEntryBox Classes="standalone" Name="DustForfeitLimitTextBox" Text="{Binding DustForfeitLimit}" CurrencyCode="BTC"/>
-    </DockPanel>
-
-    <DockPanel ToolTip.Tip="The client will refuse to participate in rounds with a minimum input count lower than the value indicated here.">
-      <TextBlock Text="Min Input Count" />
-      <TextBox Classes="standalone" Name="AbsoluteMinInputCountTextBox" Text="{Binding AbsoluteMinInputCount}">
-        <Interaction.Behaviors>
-          <TextBoxAutoSelectTextBehavior />
-        </Interaction.Behaviors>
-      </TextBox>
     </DockPanel>
   </StackPanel>
 </UserControl>
