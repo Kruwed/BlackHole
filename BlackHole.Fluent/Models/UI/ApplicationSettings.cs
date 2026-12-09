@@ -5,6 +5,7 @@ using NBitcoin;
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
+using System.Threading.Tasks;
 using BlackHole.Client.Configuration;
 using BlackHole.Fluent.Extensions;
 using BlackHole.Fluent.Helpers;
@@ -137,9 +138,27 @@ public partial class ApplicationSettings : ReactiveObject
 
 	public IObservable<bool> IsRestartNeeded => _isRestartNeeded;
 
+	/// <remarks>
+	/// Only the network and the Tor settings need a restart. Everything else is applied to the running application.
+	/// </remarks>
 	public bool CheckIfRestartIsNeeded(PersistentConfig config)
 	{
-		return _startupConfig != config;
+		return _startupConfig.Network != config.Network
+			|| _startupConfig.UseTor != config.UseTor
+			|| _startupConfig.TerminateTorOnExit != config.TerminateTorOnExit;
+	}
+
+	private async Task ApplyToRunningApplicationAsync(PersistentConfig config)
+	{
+		try
+		{
+			await Task.Run(() => _services.ApplyConfigAsync(config));
+		}
+		catch (Exception ex)
+		{
+			Logger.LogError(ex);
+			NotificationHelpers.ShowError("Settings", ex.Message);
+		}
 	}
 
 	private void Save()
@@ -155,6 +174,7 @@ public partial class ApplicationSettings : ReactiveObject
 					PersistentConfigManager.UpdateNetwork(_persistentConfigFilePath, newConfig.Network);
 
 					_isRestartNeeded.OnNext(CheckIfRestartIsNeeded(newConfig));
+					_ = ApplyToRunningApplicationAsync(newConfig);
 				}
 				catch (Exception ex)
 				{

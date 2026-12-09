@@ -36,6 +36,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	private const string NoCoinsEligibleToMixMessage = "The selected coins cannot be coinjoined";
 	private const string UserInSendWorkflowMessage = "Awaiting closure of send dialog";
 	private const string GeneralErrorMessage = "Awaiting valid conditions";
+	private const string NoCoordinatorConfiguredMessage = "No coordinator is configured. Set one in the settings";
 	private const string WaitingForConfirmedFunds = "The selected coins are not confirmed";
 	private const string CoinsRejectedMessage = "The selected coins are rejected from coinjoining";
 	private const string OnlyImmatureCoinsAvailableMessage = "The selected coins are immature";
@@ -225,6 +226,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 					CoinjoinError.MiningFeeRateTooHigh => CoinjoinMiningFeeRateTooHighMessage,
 					CoinjoinError.MinInputCountTooLow => MinInputCountTooLowMessage,
 					CoinjoinError.CoordinatorLiedAboutInputs => CoordinatorLiedMessage,
+					CoinjoinError.NoCoordinatorConfigured => NoCoordinatorConfiguredMessage,
 					_ => GeneralErrorMessage
 				};
 
@@ -233,7 +235,8 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 					or CoinjoinError.NoConfirmedCoinsEligibleToMix
 					or CoinjoinError.CoinsRejected
 					or CoinjoinError.OnlyImmatureCoinsAvailable
-					or CoinjoinError.CoordinatorLiedAboutInputs)
+					or CoinjoinError.CoordinatorLiedAboutInputs
+					or CoinjoinError.NoCoordinatorConfigured)
 				{
 					_stopReason = message;
 				}

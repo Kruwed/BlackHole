@@ -10,11 +10,13 @@ public class CoinJoinTracker : IDisposable
 	public CoinJoinTracker(
 		Wallet wallet,
 		CoinJoinClient coinJoinClient,
+		CoordinatorConnection coordinator,
 		ImmutableArray<OutPoint> selectedCoins,
 		Func<IEnumerable<SmartCoin>> coinCandidatesFunc,
 		CancellationToken cancellationToken)
 	{
 		Wallet = wallet;
+		Coordinator = coordinator;
 		_coinJoinClient = coinJoinClient;
 		_coinJoinClient.CoinJoinClientProgress += CoinJoinClient_CoinJoinClientProgress;
 
@@ -30,6 +32,10 @@ public class CoinJoinTracker : IDisposable
 	private readonly CancellationTokenSource _cancellationTokenSource;
 
 	public Wallet Wallet { get; }
+
+	/// <summary>The coordinator this coinjoin is made with.</summary>
+	public CoordinatorConnection Coordinator { get; }
+
 	public Task<CoinJoinResult> CoinJoinTask { get; }
 
 	/// <summary>The coins the user selected for this coinjoin.</summary>

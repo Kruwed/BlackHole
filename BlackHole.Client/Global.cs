@@ -94,10 +94,11 @@ public class Global
 		{
 			Logger.LogWarning("No Bitcoin full node is configured. Set the Bitcoin RPC endpoint and credentials in the settings, the wallet cannot synchronize without it.");
 
-			// The client exists nevertheless, so that a node can be chosen later without a restart. Until then it points to where the built-in node would listen.
-			var bitcoinNodeSettings = CreateBitcoinNodeSettings(Config.BitcoinNodeDataDir);
-			_bitcoinRpcClient = new RpcClientBase(new RPCClient(bitcoinNodeSettings.RpcCredentials, bitcoinNodeSettings.RpcUri, Network));
+			// The client exists nevertheless, so that a node can be chosen later without a restart.
+			_bitcoinRpcClient = new RpcClientBase(CreateStandbyBitcoinRpcClient());
 		}
+
+		_externalBitcoinNode = (Config.BitcoinRpcUri, Config.BitcoinRpcCredentialString);
 
 		var walletFactory = Wallet.CreateFactory(
 			Config.Network,
@@ -126,7 +127,11 @@ public class Global
 	private TorManager? _torManager;
 	private readonly RpcClientBase _bitcoinRpcClient;
 	private BitcoinNodeManager? _bitcoinNodeManager;
-	private CoinPrison? _coinPrison;
+
+	/// <summary>The RPC endpoint and the credentials that were applied the last time the wallet was pointed to a node other than the built-in one.</summary>
+	private (string Uri, string CredentialString) _externalBitcoinNode;
+
+	private CoinJoinManager? _coinJoinManager;
 	private readonly Timer _ticker;
 	private readonly ComposedDisposable _disposables = new();
 	private readonly MempoolService _mempoolService;
@@ -139,7 +144,8 @@ public class Global
 	public ChainTip ChainTip { get; }
 	public AllTransactionStore TransactionStore { get; }
 	public IHttpClientFactory ExternalSourcesHttpClientFactory { get; }
-	public Config Config { get; }
+	/// <summary>The configuration in effect. It is replaced when the settings are changed while the application runs, see <see cref="ApplyConfigAsync"/>.</summary>
+	public Config Config { get; private set; }
 	public WalletManager WalletManager { get; }
 	public TransactionBroadcaster TransactionBroadcaster { get; }
 	public HostedServices HostedServices { get; }
@@ -161,40 +167,183 @@ public class Global
 	/// <exception cref="InvalidOperationException">The node cannot be started.</exception>
 	public async Task StartBuiltInBitcoinNodeAsync(string bitcoinNodeDataDir, CancellationToken cancellationToken)
 	{
+		// Tor is started during the initialization.
+		using (await _initializationAsyncLock.LockAsync(cancellationToken).ConfigureAwait(false))
+		{
+			await StartBuiltInBitcoinNodeNoLockAsync(bitcoinNodeDataDir, cancellationToken).ConfigureAwait(false);
+		}
+	}
+
+	private async Task StartBuiltInBitcoinNodeNoLockAsync(string bitcoinNodeDataDir, CancellationToken cancellationToken)
+	{
 		if (Config.UseTor == TorMode.Disabled)
 		{
 			throw new InvalidOperationException("The node connects through Tor only, and Tor is disabled.");
 		}
 
-		// Tor is started during the initialization.
-		using (await _initializationAsyncLock.LockAsync(cancellationToken).ConfigureAwait(false))
+		if (_disposeRequested)
 		{
-			if (_bitcoinNodeManager is not null)
+			throw new InvalidOperationException("The application is shutting down.");
+		}
+
+		var settings = CreateBitcoinNodeSettings(bitcoinNodeDataDir);
+		if (_bitcoinNodeManager is { } runningNode)
+		{
+			if (Path.GetFullPath(runningNode.Settings.DataDir) == Path.GetFullPath(settings.DataDir))
 			{
 				return;
 			}
 
+			// The blockchain folder was changed: the node is restarted with the new one.
+			await StopBuiltInBitcoinNodeNoLockAsync().ConfigureAwait(false);
+		}
+
+		var manager = new BitcoinNodeManager(settings, _bitcoinRpcClient);
+		var previousRpcClient = _bitcoinRpcClient.CurrentTarget;
+		_bitcoinRpcClient.Retarget(new RPCClient(settings.RpcCredentials, settings.RpcUri, Network));
+		try
+		{
+			await manager.StartAsync(cancellationToken).ConfigureAwait(false);
+		}
+		catch
+		{
+			_bitcoinRpcClient.Retarget(previousRpcClient);
+			throw;
+		}
+
+		_bitcoinNodeManager = manager;
+	}
+
+	private async Task StopBuiltInBitcoinNodeNoLockAsync()
+	{
+		if (_bitcoinNodeManager is { } manager)
+		{
+			// The stop request goes through the RPC client, which still points to the node.
+			await manager.StopAsync().ConfigureAwait(false);
+			_bitcoinNodeManager = null;
+		}
+	}
+
+	/// <summary>The client of a node that is not there: nothing is configured that could be used.</summary>
+	/// <remarks>It points to where the built-in node would listen.</remarks>
+	private RPCClient CreateStandbyBitcoinRpcClient()
+	{
+		var bitcoinNodeSettings = CreateBitcoinNodeSettings(Config.BitcoinNodeDataDir);
+		return new RPCClient(bitcoinNodeSettings.RpcCredentials, bitcoinNodeSettings.RpcUri, Network);
+	}
+
+	/// <summary>
+	/// Makes the running application follow the given settings: the Bitcoin node, the coinjoin coordinator and the coinjoin settings
+	/// are switched without a restart. The network and the Tor settings are the only ones that need a restart, they are left as they are.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">A setting could not be applied. The others are applied nevertheless.</exception>
+	public async Task ApplyConfigAsync(PersistentConfig persistentConfig, CancellationToken cancellationToken)
+	{
+		using (await _initializationAsyncLock.LockAsync(cancellationToken).ConfigureAwait(false))
+		{
 			if (_disposeRequested)
 			{
-				throw new InvalidOperationException("The application is shutting down.");
+				return;
 			}
 
-			var settings = CreateBitcoinNodeSettings(bitcoinNodeDataDir);
-			var manager = new BitcoinNodeManager(settings, _bitcoinRpcClient);
-			var previousRpcClient = _bitcoinRpcClient.CurrentTarget;
-			_bitcoinRpcClient.Retarget(new RPCClient(settings.RpcCredentials, settings.RpcUri, Network));
+			// What cannot be switched keeps the value the application was started with.
+			var newConfig = new Config(
+				Config.PersistentConfig with
+				{
+					CoordinatorUri = persistentConfig.CoordinatorUri,
+					CoordinatorIdentifier = persistentConfig.CoordinatorIdentifier,
+					MaxCoinJoinMiningFeeRate = persistentConfig.MaxCoinJoinMiningFeeRate,
+					DustForfeitLimit = persistentConfig.DustForfeitLimit,
+					AbsoluteMinInputCount = persistentConfig.AbsoluteMinInputCount,
+					BitcoinRpcUri = persistentConfig.BitcoinRpcUri,
+					BitcoinRpcCredentialString = persistentConfig.BitcoinRpcCredentialString,
+					RunBitcoinNode = persistentConfig.RunBitcoinNode,
+					BitcoinNodeDataDir = persistentConfig.BitcoinNodeDataDir,
+				},
+				Config.CliArgs);
+
+			var previousConfig = Config;
+			Config = newConfig;
+
+			ApplyCoinJoinConfig(newConfig);
+
 			try
 			{
-				await manager.StartAsync(cancellationToken).ConfigureAwait(false);
+				await ApplyBitcoinNodeConfigNoLockAsync(newConfig, cancellationToken).ConfigureAwait(false);
 			}
-			catch
+			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
-				_bitcoinRpcClient.Retarget(previousRpcClient);
-				throw;
+				// The next change of the settings tries again.
+				Config = new Config(
+					newConfig.PersistentConfig with
+					{
+						RunBitcoinNode = previousConfig.PersistentConfig.RunBitcoinNode,
+						BitcoinNodeDataDir = previousConfig.PersistentConfig.BitcoinNodeDataDir,
+					},
+					Config.CliArgs);
+				throw new InvalidOperationException($"The Bitcoin node could not be started: {ex.Message}", ex);
 			}
-
-			_bitcoinNodeManager = manager;
 		}
+	}
+
+	private void ApplyCoinJoinConfig(Config config)
+	{
+		if (_coinJoinManager is not { } coinJoinManager)
+		{
+			return;
+		}
+
+		coinJoinManager.Configuration = CreateCoinJoinConfiguration(config);
+
+		config.TryGetCoordinatorUri(out var coordinatorUri);
+		if (coordinatorUri == coinJoinManager.Coordinator?.Uri)
+		{
+			return;
+		}
+
+		// A coinjoin that is in progress finishes with the coordinator it was started with.
+		var coordinator = coordinatorUri is null ? null : CreateCoordinatorConnection(coordinatorUri);
+		coinJoinManager.Coordinator = coordinator;
+		Logger.LogInfo(coordinatorUri is null ? "No coinjoin coordinator is used anymore." : $"The coinjoin coordinator is {coordinatorUri} from now on.");
+
+		if (coordinator is not null)
+		{
+			foreach (var wallet in WalletManager.GetWallets())
+			{
+				coordinator.CoinPrison.UpdateWallet(wallet);
+			}
+		}
+	}
+
+	private async Task ApplyBitcoinNodeConfigNoLockAsync(Config config, CancellationToken cancellationToken)
+	{
+		if (config.RunBitcoinNode)
+		{
+			await StartBuiltInBitcoinNodeNoLockAsync(config.BitcoinNodeDataDir, cancellationToken).ConfigureAwait(false);
+			return;
+		}
+
+		var externalBitcoinNode = (config.BitcoinRpcUri, config.BitcoinRpcCredentialString);
+		if (_bitcoinNodeManager is null && externalBitcoinNode == _externalBitcoinNode)
+		{
+			return;
+		}
+
+		RPCClient? rpcClient;
+		try
+		{
+			rpcClient = CreateBitcoinRpcClient(config.BitcoinRpcUri, config.BitcoinRpcCredentialString);
+		}
+		catch (UriFormatException)
+		{
+			rpcClient = null;
+		}
+
+		// The built-in node is stopped through the client that still points to it.
+		await StopBuiltInBitcoinNodeNoLockAsync().ConfigureAwait(false);
+		_bitcoinRpcClient.Retarget(rpcClient ?? CreateStandbyBitcoinRpcClient());
+		_externalBitcoinNode = externalBitcoinNode;
+		Logger.LogInfo(rpcClient is null ? "No Bitcoin full node is configured." : $"The wallet synchronizes with the Bitcoin node at {config.BitcoinRpcUri} from now on.");
 	}
 
 	/// <summary>
@@ -205,7 +354,7 @@ public class Global
 	{
 		if (_bitcoinNodeManager is not null)
 		{
-			throw new InvalidOperationException("The built-in node is running. Turn it off in the settings and restart to use another node.");
+			throw new InvalidOperationException("The built-in node is running. Turn it off in the settings to use another node.");
 		}
 
 		if (CreateBitcoinRpcClient(bitcoinRpcUri, credentialString) is not { } rpcClient)
@@ -214,6 +363,7 @@ public class Global
 		}
 
 		_bitcoinRpcClient.Retarget(rpcClient);
+		_externalBitcoinNode = (bitcoinRpcUri, credentialString);
 	}
 
 	private RPCClient? CreateBitcoinRpcClient(string bitcoinRpcUriString, string credentialString)
@@ -365,14 +515,12 @@ public class Global
 
 			try
 			{
-				if (Config.TryGetCoordinatorUri(out var coordinatorUri))
-				{
-					RegisterCoinJoinComponents(coordinatorUri);
+				// The coinjoin manager always runs. The coordinator is given to it when one is configured, which can happen later as well.
+				RegisterCoinJoinManager();
 
-					if (initializeSleepInhibitor)
-					{
-						await CreateSleepInhibitorAsync().ConfigureAwait(false);
-					}
+				if (initializeSleepInhibitor)
+				{
+					await CreateSleepInhibitorAsync().ConfigureAwait(false);
 				}
 
 				await HostedServices.StartAllAsync(linkedCtsToken).ConfigureAwait(false);
@@ -484,15 +632,35 @@ public class Global
 		}
 	}
 
-	private void RegisterCoinJoinComponents(Uri coordinatorUri)
+	private void RegisterCoinJoinManager()
 	{
-		var prisonForCoordinator = Path.Combine(DataDir, coordinatorUri.Host);
-		_coinPrison = CoinPrison.CreateOrLoadFromFile(prisonForCoordinator);
-		_coinPrison.DisposeUsing(_disposables);
+		var coordinator = Config.TryGetCoordinatorUri(out var coordinatorUri)
+			? CreateCoordinatorConnection(coordinatorUri)
+			: null;
+
+		var coinJoinManager = new CoinJoinManager(WalletManager.GetWalletsAsync, coordinator, CreateCoinJoinConfiguration(Config), CreateInputVerifier(), EventBus);
+		HostedServices.Register<CoinJoinManager>(() => coinJoinManager, "CoinJoin Manager");
+		_coinJoinManager = coinJoinManager;
 
 		EventBus
-			.Subscribe<WalletLoaded>(e => _coinPrison.UpdateWallet(e.Wallet))
+			.Subscribe<WalletLoaded>(e => coinJoinManager.Coordinator?.CoinPrison.UpdateWallet(e.Wallet))
 			.DisposeUsing(_disposables);
+	}
+
+	private static CoinJoinConfiguration CreateCoinJoinConfiguration(Config config) =>
+		new(config.CoordinatorIdentifier, config.MaxCoinjoinMiningFeeRate, config.AbsoluteMinInputCount, AllowSoloCoinjoining: false, DustForfeitLimit: Money.Coins(config.DustForfeitLimit));
+
+	/// <summary>
+	/// Creates what is needed to make coinjoins with a coordinator.
+	/// </summary>
+	/// <remarks>The connection lives until the application stops, because a coinjoin that is in progress keeps using it after another coordinator is chosen.</remarks>
+	private CoordinatorConnection CreateCoordinatorConnection(Uri coordinatorUri)
+	{
+		var prisonForCoordinator = Path.Combine(DataDir, coordinatorUri.Host);
+#pragma warning disable CA2000 // Dispose objects before losing scope: it is disposed with the application.
+		var coinPrison = CoinPrison.CreateOrLoadFromFile(prisonForCoordinator);
+#pragma warning restore CA2000
+		coinPrison.DisposeUsing(_disposables);
 
 		// Aggressively retry
 		var coordinatorHttpClientConfig = new HttpClientHandlerConfiguration
@@ -516,8 +684,7 @@ public class Global
 			.DisposeUsing(_disposables);
 
 		Func<string, WabiSabiHttpApiClient> wabiSabiHttpClientFactory = (identity) => new WabiSabiHttpApiClient(identity, coordinatorHttpClientFactory);
-		var coinJoinConfiguration = new CoinJoinConfiguration(Config.CoordinatorIdentifier, Config.MaxCoinjoinMiningFeeRate, Config.AbsoluteMinInputCount, AllowSoloCoinjoining: false, DustForfeitLimit: Money.Coins(Config.DustForfeitLimit));
-		HostedServices.Register<CoinJoinManager>(() => new CoinJoinManager(WalletManager.GetWalletsAsync, new RoundStateProvider(roundUpdater), wabiSabiHttpClientFactory, coinJoinConfiguration, _coinPrison, CreateInputVerifier(), EventBus), "CoinJoin Manager");
+		return new CoordinatorConnection(coordinatorUri, wabiSabiHttpClientFactory, new RoundStateProvider(roundUpdater), coinPrison);
 	}
 
 	private List<IBroadcaster> CreateBroadcasters()

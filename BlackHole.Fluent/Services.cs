@@ -56,7 +56,6 @@ public class Services : IServices
 		PersistentConfig = global.Config.PersistentConfig;
 		WalletManager = global.WalletManager;
 		UiConfig = uiConfig;
-		Config = global.Config;
 		EventBus = global.EventBus;
 	}
 
@@ -65,7 +64,7 @@ public class Services : IServices
 	public PersistentConfig PersistentConfig { get; }
 	public WalletManager WalletManager { get; }
 	public UiConfig UiConfig { get; }
-	public Config Config { get; }
+	public Config Config => _global.Config;
 	public EventBus EventBus { get; }
 
 	// Chain info
@@ -85,6 +84,9 @@ public class Services : IServices
 	public string GetWalletFilePath(string walletName) => WalletManager.WalletDirectories.GetWalletFilePaths(walletName);
 	public Task StartWalletAsync(Wallet wallet) => WalletManager.StartWalletAsync(wallet);
 	public void AddWallet(KeyManager keyManager) => WalletManager.AddWallet(keyManager);
+
+	// Settings
+	public Task ApplyConfigAsync(PersistentConfig config) => _global.ApplyConfigAsync(config, CancellationToken.None);
 
 	// Bitcoin node
 	public Task StartBitcoinNodeAsync(string bitcoinNodeDataDir) => _global.StartBuiltInBitcoinNodeAsync(bitcoinNodeDataDir, CancellationToken.None);

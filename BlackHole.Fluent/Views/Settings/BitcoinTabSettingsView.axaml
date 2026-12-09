@@ -30,7 +30,8 @@
     <DockPanel IsVisible="{Binding Settings.RunBitcoinNode}"
                ToolTip.Tip="Folder where the built-in node keeps the blockchain. Leave it empty to use the BitcoinNode folder inside the data folder of Black Hole.">
       <TextBlock Text="Blockchain folder" />
-      <TextBox Text="{Binding Settings.BitcoinNodeDataDir}" Watermark="(default)" />
+      <!-- The node is restarted with the new folder, so the change is taken when the field is left. -->
+      <TextBox Text="{Binding Settings.BitcoinNodeDataDir, UpdateSourceTrigger=LostFocus}" Watermark="(default)" />
     </DockPanel>
 
     <DockPanel IsVisible="{Binding !Settings.RunBitcoinNode}"

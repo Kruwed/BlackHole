@@ -13,7 +13,7 @@ Black Hole is a Bitcoin wallet for Linux that does two things: WabiSabi coinjoin
 
 ## Built-in Bitcoin Core node
 
-Black Hole ships with Bitcoin Core 32.1. On the first start, before the wallet is set up, choose "Create a Node" and the node starts to synchronize right away ("Connect to Node" asks for the RPC interface of a node that you already run). Later, turn on "Run the built-in Bitcoin Core node" in the Bitcoin tab of the settings (or start with `--runbitcoinnode=true`) and the wallet starts the node and synchronizes with it, with nothing else to configure. The node runs while Black Hole or its daemon runs.
+Black Hole ships with Bitcoin Core 32.1. On the first start, before the wallet is set up, choose "Create a Node" and the node starts to synchronize right away ("Connect to Node" asks for the RPC interface of a node that you already run). Later, turn on "Run the built-in Bitcoin Core node" in the Bitcoin tab of the settings (or start with `--runbitcoinnode=true`) and the wallet starts the node and synchronizes with it, with nothing else to configure. The node runs while Black Hole or its daemon runs. The node, the coinjoin coordinator and the coinjoin settings can be changed in the settings while the application runs. Only the network and the Tor settings need a restart.
 
 The node is not configurable on purpose:
 
