@@ -1,6 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:navbar="using:BlackHole.Fluent.Views.NavBar"
              xmlns:wallets="clr-namespace:BlackHole.Fluent.Views.Wallets"
              xmlns:viewModels="clr-namespace:BlackHole.Fluent.ViewModels"
              x:Class="BlackHole.Fluent.Views.Shell.MainScreen"
@@ -13,11 +12,7 @@
   <DockPanel IsEnabled="True">
     <shell:TitleBar DockPanel.Dock="Top" />
     <DockPanel>
-      <navbar:NavBar DockPanel.Dock="Left" DataContext="{Binding NavBar}" />
-      <Border x:Name="ContentPart" CornerRadius="10 0 0 0" ClipToBounds="True" Background="{DynamicResource RegionColor}">
-        <Border.Effect>
-          <DynamicResource ResourceKey="MainAreaDropShadowEffect" />
-        </Border.Effect>
+      <Border x:Name="ContentPart" ClipToBounds="True" Background="{DynamicResource RegionColor}">
         <Panel>
           <DockPanel>
             <DockPanel.Styles>

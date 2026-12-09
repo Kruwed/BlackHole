@@ -3,20 +3,32 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:shell="clr-namespace:BlackHole.Fluent.Views.Shell"
+             xmlns:viewModels="clr-namespace:BlackHole.Fluent.ViewModels"
              mc:Ignorable="d" d:DesignWidth="1000"
              x:Class="BlackHole.Fluent.Views.Shell.TitleBar"
+             x:DataType="viewModels:MainViewModel"
+             x:CompileBindings="True"
              x:Name="UserControl">
 
-  <Grid>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="82" />
-      <ColumnDefinition Width="1*" />
-    </Grid.ColumnDefinitions>
+  <!-- The header: a thin line on the top of the window whose information is always visible -->
+  <Border Height="34" BorderBrush="{DynamicResource AcrylicTrimForeground}" BorderThickness="0 0 0 1">
+    <DockPanel Margin="12 0 6 0">
 
-    <Viewbox Height="18" Width="18" IsHitTestVisible="False">
-      <ThemeImage Source="{DynamicResource blackhole_logo_dynamic}" />
-    </Viewbox>
+      <!-- Settings of the application -->
+      <Button DockPanel.Dock="Right" Classes="plain" Command="{Binding OpenSettingsCommand}"
+              VerticalAlignment="Center" Padding="6" Cursor="Hand" ToolTip.Tip="Settings">
+        <PathIcon Data="{StaticResource nav_settings_24_regular}" Width="16" Height="16"
+                  Foreground="{DynamicResource AcrylicTrimForeground}" />
+      </Button>
 
-    <shell:NetworkBadge VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0 0 8 0" Grid.Column="1" />
-  </Grid>
+      <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 8 0" />
+
+      <!-- Balance of the wallet -->
+      <CopyableItem ContentToCopy="{Binding Balance^.Btc}"
+                    IsVisible="{Binding Balance^, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    HorizontalAlignment="Left" VerticalAlignment="Center">
+        <AmountControl Amount="{Binding Balance^}" VerticalAlignment="Center" />
+      </CopyableItem>
+    </DockPanel>
+  </Border>
 </UserControl>
