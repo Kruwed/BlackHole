@@ -90,42 +90,8 @@
                       ToolTip.Tip="Stop the coinjoin">
                 <PathIcon Data="{StaticResource stop_regular}" />
               </Button>
-
-              <Button Classes="plain">
-                <Button.Flyout>
-                  <MenuFlyout Placement="Top" IsOpen="{Binding IsMusicBoxFlyoutOpenedProxy, Mode=OneWayToSource}">
-                    <MenuItem Header="Coordinator Settings" Command="{Binding CoinJoinStateViewModel.NavigateToCoordinatorSettingsCommand}">
-                      <MenuItem.Icon>
-                        <PathIcon Data="{StaticResource coordinator}" />
-                      </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Coinjoin Payments" Command="{Binding CoinJoinStateViewModel.CoinJoinPaymentsCommand}">
-                      <MenuItem.Icon>
-                        <PathIcon Data="{StaticResource embedded_payment}" />
-                      </MenuItem.Icon>
-                    </MenuItem>
-                  </MenuFlyout>
-                </Button.Flyout>
-                <PathIcon Data="{StaticResource more_regular}" Opacity="0.6" />
-              </Button>
             </StackPanel>
             <DockPanel VerticalAlignment="Center" Width="406" IsVisible="{Binding !WalletModel.IsCoinJoinEnabled}" >
-              <Button Classes="plain" DockPanel.Dock="Right" Margin="2.5 0">
-                <Button.Content>
-                  <PathIcon Margin="3 0 0 0" Data="{StaticResource more_regular}" Opacity="0.6" />
-                </Button.Content>
-                <Button.Flyout>
-                  <MenuFlyout Placement="Top" IsOpen="{Binding IsMusicBoxFlyoutOpenedProxy, Mode=OneWayToSource}">
-                    <MenuItem Header="Coordinator Settings" Command="{Binding NavigateToCoordinatorSettingsCommand}">
-                      <MenuItem.Icon>
-                        <PathIcon Data="{StaticResource coordinator}" />
-                      </MenuItem.Icon>
-                    </MenuItem>
-                  </MenuFlyout>
-                </Button.Flyout>
-              </Button>
-              <Separator Classes="vertical" DockPanel.Dock="Right" Margin="2.5 0" />
-
               <StackPanel Spacing="4" HorizontalAlignment="Center">
                 <TextBlock TextAlignment="Center" Text="Coordinator not configured" />
                 <TextBlock TextAlignment="Center" Text="Coinjoin not available" />

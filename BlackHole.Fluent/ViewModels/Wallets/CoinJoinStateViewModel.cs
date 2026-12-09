@@ -90,15 +90,6 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 		_countdownTimer.Tick += (_, _) => _stateMachine.Fire(Trigger.Tick);
 
 		_stateMachine.Start();
-
-		NavigateToCoordinatorSettingsCommand = ReactiveCommand.CreateFromTask(async () =>
-		{
-			if (UiContext.MainViewModel is { } mainViewModel)
-			{
-				await mainViewModel.SettingsPage.ActivateCoordinatorTabAsync();
-			}
-		});
-		CoinJoinPaymentsCommand = ReactiveCommand.Create(() => UiContext.Navigate(NavigationTarget.DialogScreen).To().CoinJoinPayments(_wallet, _walletInstance));
 	}
 
 	private enum State
@@ -136,8 +127,6 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	}
 
 	public ICommand StopCommand { get; }
-	public ICommand NavigateToCoordinatorSettingsCommand { get; }
-	public ICommand CoinJoinPaymentsCommand { get; }
 
 	private void ConfigureStateMachine()
 	{

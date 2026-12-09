@@ -32,7 +32,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isCoinjoinButtonVisible;
 
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isWalletBalanceZero;
-	[AutoNotify] private bool _isMusicBoxFlyoutDisplayed;
 
 	/// <summary>The tab that is shown: History (0), Coins (1) or Market (2).</summary>
 	[AutoNotify] private int _selectedTab;
@@ -41,13 +40,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	public const int CoinsTab = 1;
 
 	private static readonly TimeSpan CoinjoinBoxLingerTime = TimeSpan.FromSeconds(15);
-
-	// This proxy fixes a stack overflow bug in Avalonia
-	public bool IsMusicBoxFlyoutOpenedProxy
-	{
-		get => IsMusicBoxFlyoutDisplayed;
-		set => IsMusicBoxFlyoutDisplayed = value;
-	}
 
 	private string _title = "";
 	[AutoNotify(SetterModifier = AccessModifier.Protected)] private bool _loaded;
@@ -88,7 +80,8 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			Navigate().To().Send(WalletModel, new SendFlowModel(Wallet, WalletModel, coins, UiContext.Services));
 		});
 
-		ReceiveCommand = ReactiveCommand.Create(() => Navigate().To().Receive(WalletModel));
+		// A new address is generated right away: every address is handed out only once.
+		ReceiveCommand = ReactiveCommand.Create(() => Navigate().To().ReceiveAddress(WalletModel, WalletModel.Addresses.NextReceiveAddress(), isNewAddress: true));
 
 		// Coins that are being coinjoined cannot be selected.
 		CoinList = new CoinListViewModel(uiContext, WalletModel.Coins, new List<CoinModel>(), allowCoinjoiningCoinSelection: false, allowSelection: true);
@@ -121,13 +114,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		var canCoinjoin = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible, isRunning => !isRunning) ?? Observable.Return(false);
 		CoinjoinCommand = ReactiveCommand.CreateFromTask(CoinjoinSelectedCoinsAsync, canCoinjoin.ObserveOn(RxApp.MainThreadScheduler));
 
-		NavigateToCoordinatorSettingsCommand = ReactiveCommand.CreateFromTask(async () =>
-		{
-			if (UiContext.MainViewModel is { } mainViewModel)
-			{
-				await mainViewModel.SettingsPage.ActivateCoordinatorTabAsync();
-			}
-		});
 
 
 		this.WhenAnyValue(x => x.WalletModel.Name).BindTo(this, x => x.Title);
@@ -159,8 +145,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	public ICommand CoinjoinCommand { get; }
 
 	public ICommand ReceiveCommand { get; private set; }
-
-	public ICommand NavigateToCoordinatorSettingsCommand { get; }
 
 	public override string Title
 	{

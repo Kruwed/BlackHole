@@ -7,12 +7,18 @@
              x:DataType="receive:ReceiveAddressViewModel"
              x:CompileBindings="True"
              x:Class="BlackHole.Fluent.Views.Wallets.Receive.ReceiveAddressView">
-  <ContentArea Title="Address Awaiting Payment"
+  <ContentArea Title="Receive"
                  EnableCancel="{Binding EnableCancel}"
                  EnableBack="{Binding EnableBack}"
                  EnableNext="True" NextContent="OK"
                  ScrollViewer.VerticalScrollBarVisibility="Disabled">
     <DockPanel LastChildFill="True">
+
+      <!-- The addresses that were generated earlier and were not paid yet -->
+      <Button DockPanel.Dock="Bottom" Focusable="False" Content="Addresses Awaiting Payment"
+              IsVisible="{Binding HasOtherUnusedAddresses^, FallbackValue=False}"
+              Classes="h8 plain activeHyperLink" Command="{Binding ShowExistingAddressesCommand}" Cursor="Hand"
+              HorizontalAlignment="Center" Margin="0 16 0 0" />
 
       <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Stretch" Spacing="20">
         <DockPanel HorizontalAlignment="Center">

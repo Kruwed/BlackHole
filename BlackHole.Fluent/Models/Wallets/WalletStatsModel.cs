@@ -88,19 +88,13 @@ public partial class WalletStatsModel : ReactiveObject, IWalletStatsModel, IDisp
 									.OfType<CoinJoinTransactionModel>()
 									.ToList();
 
-		var groupedCoinjoins =
-			walletModel.Transactions.Cache.Items
-									.OfType<CoinJoinTransactionGroupModel>()
-									.ToList();
-
-		var nestedCoinjoins = groupedCoinjoins.SelectMany(x => x.Children).ToList();
 		var nonCoinjoins =
 			walletModel.Transactions.Cache.Items
-									.Where(x => x is not (CoinJoinTransactionModel or CoinJoinTransactionGroupModel))
+									.Where(x => x is not CoinJoinTransactionModel)
 									.ToList();
 
-		TotalTransactionCount = singleCoinjoins.Count + nestedCoinjoins.Count + nonCoinjoins.Count;
+		TotalTransactionCount = singleCoinjoins.Count + nonCoinjoins.Count;
 		NonCoinjointransactionCount = nonCoinjoins.Count;
-		CoinjoinTransactionCount = singleCoinjoins.Count + nestedCoinjoins.Count;
+		CoinjoinTransactionCount = singleCoinjoins.Count;
 	}
 }
