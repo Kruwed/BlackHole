@@ -11,6 +11,6 @@
   <ContentControl
                          VerticalAlignment="Center"
                          Margin="15 0 0 0">
-    <AmountControl Classes="WithSign" Amount="{Binding Transaction.AmountAmount}"/>
+    <AmountControl Classes="WithSign NoSymbol" Amount="{Binding Transaction.AmountAmount}"/>
   </ContentControl>
 </UserControl>

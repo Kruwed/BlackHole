@@ -11,13 +11,13 @@
              x:Name="UserControl">
 
   <!-- The header: a thin line on the top of the window whose information is always visible -->
-  <Border Height="46" BorderBrush="{DynamicResource AcrylicTrimForeground}" BorderThickness="0 0 0 1">
+  <Border Height="38" BorderBrush="{DynamicResource AcrylicTrimForeground}" BorderThickness="0 0 0 1">
     <DockPanel Margin="12 0 6 0">
 
       <!-- Settings of the application -->
       <Button DockPanel.Dock="Right" Classes="plain" Command="{Binding OpenSettingsCommand}"
               VerticalAlignment="Center" Padding="6" Cursor="Hand" ToolTip.Tip="Settings">
-        <PathIcon Data="{StaticResource nav_settings_24_regular}" Width="24" Height="24"
+        <PathIcon Data="{StaticResource nav_settings_24_regular}" Width="19" Height="19"
                   Foreground="{DynamicResource AcrylicTrimForeground}" />
       </Button>
 
@@ -27,6 +27,13 @@
       <TabStrip HorizontalAlignment="Left" VerticalAlignment="Center"
                 SelectedIndex="{Binding LoadedWallet.SelectedTab, Mode=TwoWay, FallbackValue=0}"
                 IsVisible="{Binding LoadedWallet, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TabStrip.Styles>
+          <Style Selector="TabStripItem">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="8 0" />
+          </Style>
+        </TabStrip.Styles>
         <TabStripItem Content="History" />
         <TabStripItem Content="Coins" />
         <TabStripItem Content="Market" />
