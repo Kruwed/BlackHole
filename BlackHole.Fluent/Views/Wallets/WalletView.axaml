@@ -19,6 +19,8 @@
 
           <!-- Buttons -->
           <StackPanel HorizontalAlignment="Right" Margin="0 -5 0 0" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" TextElement.FontSize="{DynamicResource ControlContentThemeFontSize}">
+            <!-- Sending, receiving and coinjoining are done on the Coins tab -->
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsCoinsTabSelected}">
             <Button Classes="function"
                     Command="{Binding BroadcastPsbtCommand}">
               <Button.IsVisible>
@@ -62,6 +64,7 @@
                 <TextBlock Text="Receive" />
               </StackPanel>
             </Button>
+            </StackPanel>
 
             <!-- Three-dot button -->
             <Button Classes="transparentFunction">
@@ -70,6 +73,11 @@
                   <MenuItem Header="Wallet Settings" Command="{Binding WalletSettingsCommand}">
                     <MenuItem.Icon>
                       <PathIcon Data="{StaticResource settings_wallet_regular}" />
+                    </MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem Header="Coinjoin Payments" Command="{Binding CoinJoinPaymentsCommand}" IsVisible="{Binding IsCoinjoinButtonVisible}">
+                    <MenuItem.Icon>
+                      <PathIcon Data="{StaticResource embedded_payment}" />
                     </MenuItem.Icon>
                   </MenuItem>
                   <MenuItem Header="Wallet Info" Command="{Binding WalletInfoCommand}">

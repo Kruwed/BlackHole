@@ -33,7 +33,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isCoinjoinButtonVisible;
 
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isWalletBalanceZero;
-	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _hasMusicBoxBeenDisplayed;
+	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isCoinsTabSelected;
 	[AutoNotify] private bool _isMusicBoxFlyoutDisplayed;
 
 	/// <summary>The tab that is shown: History (0), Coins (1) or Market (2).</summary>
@@ -41,6 +41,8 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	public const int HistoryTab = 0;
 	public const int CoinsTab = 1;
+
+	private static readonly TimeSpan CoinjoinBoxLingerTime = TimeSpan.FromSeconds(15);
 
 	// This proxy fixes a stack overflow bug in Avalonia
 	public bool IsMusicBoxFlyoutOpenedProxy
@@ -73,34 +75,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 				IsSendButtonVisible = !IsWalletBalanceZero && !WalletModel.IsWatchOnlyWallet;
 				IsCoinjoinButtonVisible = IsSendButtonVisible && WalletModel.IsCoinJoinEnabled;
 			});
-
-		IsMusicBoxVisible = this.WhenAnyValue(
-			 x => x.HasMusicBoxBeenDisplayed,
-			 x => x.IsSelected,
-			 x => x.IsWalletBalanceZero,
-			 x => x.IsPointerOver,
-			 x => x.IsMusicBoxFlyoutDisplayed,
-			 (hasBeenDisplayed, isSelected, hasNoBalance, isPointerOver, isMusicBoxFlyoutDisplayed) =>
-			 {
-				 if (!hasBeenDisplayed)
-				 {
-					 if (!WalletModel.IsCoinJoinEnabled)
-					 {
-						 // If there is no coordinator configured and it's the first time, display MusicBox even without pointer over
-						 Task.Run(() => DelaySwitchHasMusicBoxBeenDisplayedAsync(CancellationToken.None));
-						 return isSelected && !WalletModel.IsCoinJoinEnabled;
-					 }
-
-					 HasMusicBoxBeenDisplayed = true;
-				 }
-
-				 if (!WalletModel.IsCoinJoinEnabled)
-				 {
-					 return isSelected && !WalletModel.IsCoinJoinEnabled && (isPointerOver || isMusicBoxFlyoutDisplayed);
-				 }
-
-				 return isSelected && !hasNoBalance && !WalletModel.IsWatchOnlyWallet;
-			 });
 
 		// Coins are never selected automatically: the coins the user checked on the Coins tab are the ones that are spent.
 		SendCommand = ReactiveCommand.Create(() =>
@@ -149,6 +123,22 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		CoinJoinStateViewModel = WalletModel.IsCoinJoinEnabled
 			? new CoinJoinStateViewModel(uiContext, WalletModel, Wallet, WalletModel.Coinjoin!)
 			: null;
+
+		// The coinjoin box is shown from the moment the user starts a coinjoin. Once the coinjoin is over, it stays for a while to show how it ended.
+		var isCoinjoinStarted = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible) ?? Observable.Return(false);
+		IsMusicBoxVisible = isCoinjoinStarted
+			.Select(isStarted => isStarted
+				? Observable.Return(true)
+				: Observable.Return(false).Delay(CoinjoinBoxLingerTime, RxApp.MainThreadScheduler))
+			.Switch()
+			.StartWith(false)
+			.DistinctUntilChanged()
+			.CombineLatest(this.WhenAnyValue(x => x.IsSelected), (isShown, isSelected) => isShown && isSelected)
+			.ObserveOn(RxApp.MainThreadScheduler);
+
+		// Sending, receiving and coinjoining are done on the Coins tab, so their buttons are only there.
+		this.WhenAnyValue(x => x.SelectedTab)
+			.Subscribe(tab => IsCoinsTabSelected = tab == CoinsTab);
 
 		// The checked coins are submitted into the next round. A coinjoin that is running has to end before another one is started.
 		var canCoinjoin = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible, isRunning => !isRunning) ?? Observable.Return(false);
@@ -296,9 +286,4 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		return true;
 	}
 
-	private async Task DelaySwitchHasMusicBoxBeenDisplayedAsync(CancellationToken cancellationToken)
-	{
-		await Task.Delay(10000, cancellationToken);
-		HasMusicBoxBeenDisplayed = true;
-	}
 }
