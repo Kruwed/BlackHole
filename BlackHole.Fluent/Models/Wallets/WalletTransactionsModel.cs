@@ -68,13 +68,9 @@ public class WalletTransactionsModel : ReactiveObject, IDisposable
 
 	public IObservable<(IWalletModel Wallet, ProcessedResult EventArgs)> NewTransactionArrived { get; }
 
-	// The type of a coinjoin group has the same id as its first coinjoin
 	public bool TryGetById<T>(uint256 transactionId, [NotNullWhen(true)] out T? transaction) where T : TransactionModel
 	{
-		var groupedCoinjoins = Cache.Items.OfType<CoinJoinTransactionGroupModel>().SelectMany(x => x.Children);
-
 		transaction = Cache.Items
-			.Concat(groupedCoinjoins)
 			.OfType<T>()
 			.FirstOrDefault(x => x.Id == transactionId);
 

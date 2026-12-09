@@ -38,7 +38,7 @@
 
       <TabControl SelectedIndex="{Binding SelectedTab, Mode=TwoWay}"
                   Classes="Settings">
-        <TabItem Header="Bitcoin">
+        <TabItem Header="Node">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <v:BitcoinTabSettingsView DataContext="{Binding BitcoinTabSettings}" IsEnabled="{Binding !IsReadOnly}" />
           </ScrollViewer>
@@ -50,7 +50,7 @@
           </ScrollViewer>
         </TabItem>
 
-        <TabItem Header="Connections">
+        <TabItem Header="Tor">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <v:ConnectionsSettingsTabView DataContext="{Binding ConnectionsSettingsTab}" IsEnabled="{Binding !IsReadOnly}" />
           </ScrollViewer>
