@@ -31,7 +31,7 @@ public partial class TransactionPreviewViewModel : RoutableViewModel
 	private TransactionInfo _info;
 	private TransactionInfo _currentTransactionInfo;
 	[AutoNotify] private UnsignedTransactionResult? _transaction;
-	[AutoNotify] private string _nextButtonText;
+	[AutoNotify] private string _nextButtonText = "Confirm";
 	[AutoNotify] private bool _canUndo;
 	[AutoNotify] private bool _isFeeAdjustable = true;
 	[AutoNotify] private string _feeAdjustToolTip = "Change transaction fee";
@@ -51,19 +51,7 @@ public partial class TransactionPreviewViewModel : RoutableViewModel
 		SetupCancel(enableCancel: true, enableCancelOnEscape: true, enableCancelOnPressed: false);
 		EnableBack = true;
 
-		if (PreferPsbtWorkflow)
-		{
-			SkipCommand = ReactiveCommand.CreateFromTask(OnConfirmAsync);
-			NextCommand = ReactiveCommand.CreateFromTask(OnExportPsbtAsync);
-
-			_nextButtonText = "Save PSBT file";
-		}
-		else
-		{
-			NextCommand = ReactiveCommand.CreateFromTask(OnConfirmAsync);
-
-			_nextButtonText = "Confirm";
-		}
+		NextCommand = ReactiveCommand.CreateFromTask(OnConfirmAsync);
 
 		AdjustFeeCommand = ReactiveCommand.CreateFromTask(OnAdjustFeeAsync);
 
@@ -83,35 +71,11 @@ public partial class TransactionPreviewViewModel : RoutableViewModel
 
 	public TransactionSummaryViewModel TransactionSummary { get; }
 
-	public bool PreferPsbtWorkflow => _walletModel.Settings.PreferPsbtWorkflow;
-
 	public ICommand AdjustFeeCommand { get; }
 
 	public ICommand ChangeCoinsCommand { get; }
 
 	public ICommand UndoCommand { get; }
-
-	private async Task OnExportPsbtAsync()
-	{
-		if (Transaction is { })
-		{
-			bool saved = false;
-			try
-			{
-				saved = await TransactionHelpers.ExportTransactionToBinaryAsync(Transaction);
-			}
-			catch (Exception ex)
-			{
-				Logger.LogError(ex);
-				await ShowErrorAsync("Transaction Export", ex.ToUserFriendlyString(), "Black Hole was unable to export the PSBT.");
-			}
-
-			if (saved)
-			{
-				Navigate().To().Success();
-			}
-		}
-	}
 
 	private void UpdateTransaction(UnsignedTransactionResult unsignedTransaction, bool addToUndoHistory = true)
 	{

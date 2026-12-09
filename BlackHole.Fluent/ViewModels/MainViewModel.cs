@@ -27,6 +27,7 @@ public partial class MainViewModel : ViewModelBase
 	[AutoNotify] private WindowState _windowState;
 	[AutoNotify] private bool _isOobeBackgroundVisible;
 	[AutoNotify] private bool _isCoinJoinActive;
+	[AutoNotify(SetterModifier = AccessModifier.Private)] private WalletViewModel? _loadedWallet;
 
 	public MainViewModel(UiContext uiContext) : base(uiContext)
 	{
@@ -78,6 +79,11 @@ public partial class MainViewModel : ViewModelBase
 					: walletViewModel.WalletModel.Balances.Select(Amount? (amount) => amount))
 				.Switch()
 				.ObserveOn(RxApp.MainThreadScheduler);
+
+		// The header selects the tab of the wallet once the wallet is loaded.
+		this.WhenAnyValue(x => x.NavBar.SelectedWallet, x => x.NavBar.SelectedWallet!.WalletViewModel, (_, walletViewModel) => walletViewModel)
+			.ObserveOn(RxApp.MainThreadScheduler)
+			.Subscribe(walletViewModel => LoadedWallet = walletViewModel);
 
 		OpenSettingsCommand = ReactiveCommand.CreateFromTask(SettingsPage.Activate);
 

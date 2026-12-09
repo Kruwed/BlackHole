@@ -12,91 +12,21 @@
              x:CompileBindings="True"
              ClipToBounds="False"
              x:Class="BlackHole.Fluent.Views.Wallets.WalletView">
-  <ContentArea ScrollViewer.VerticalScrollBarVisibility="Disabled" ClipToBounds="False" Classes="StretchTopContent">
-    <ContentArea.TopContent>
-      <StackPanel>
-        <DockPanel>
-
-          <!-- Buttons -->
-          <StackPanel HorizontalAlignment="Right" Margin="0 -5 0 0" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" TextElement.FontSize="{DynamicResource ControlContentThemeFontSize}">
-            <!-- Sending, receiving and coinjoining are done on the Coins tab -->
-            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsCoinsTabSelected}">
-            <Button Classes="function"
-                    Command="{Binding BroadcastPsbtCommand}">
-              <Button.IsVisible>
-                <MultiBinding Converter="{x:Static BoolConverters.And}">
-                  <Binding Path="PreferPsbtWorkflow" />
-                  <Binding Path="IsWalletBalanceZero" Converter="{x:Static BoolConverters.Not}" />
-                </MultiBinding>
-              </Button.IsVisible>
-              <StackPanel Orientation="Horizontal">
-                <PathIcon Data="{StaticResource live_regular}" />
-                <TextBlock Text="Broadcast" />
-              </StackPanel>
-            </Button>
-
-            <!-- Send button: the coins to spend are always selected by the user -->
-            <Button Classes="function"
-                    Command="{Binding SendCommand}"
-                    IsVisible="{Binding IsSendButtonVisible}">
-              <StackPanel Orientation="Horizontal">
-                <PathIcon Data="{StaticResource wallet_action_send}" />
-                <TextBlock Text="Send" />
-              </StackPanel>
-            </Button>
-
-            <!-- Coinjoin button: submits the coins checked on the Coins tab into the next round -->
-            <Button Classes="function"
-                    Command="{Binding CoinjoinCommand}"
-                    IsVisible="{Binding IsCoinjoinButtonVisible}"
-                    ToolTip.Tip="Coinjoin the coins checked on the Coins tab in a single round">
-              <StackPanel Orientation="Horizontal">
-                <PathIcon Data="{StaticResource wallet_action_coinjoin}" />
-                <TextBlock Text="Coinjoin" />
-              </StackPanel>
-            </Button>
-
-            <!-- Receive button -->
-            <Button Classes="function"
-                    Command="{Binding ReceiveCommand}">
-              <StackPanel Orientation="Horizontal">
-                <PathIcon Data="{StaticResource wallet_action_receive}" />
-                <TextBlock Text="Receive" />
-              </StackPanel>
-            </Button>
-            </StackPanel>
-
-            <!-- Three-dot button -->
-            <Button Classes="transparentFunction">
-              <Button.Flyout>
-                <MenuFlyout Placement="Bottom">
-                  <MenuItem Header="Wallet Settings" Command="{Binding WalletSettingsCommand}">
-                    <MenuItem.Icon>
-                      <PathIcon Data="{StaticResource settings_wallet_regular}" />
-                    </MenuItem.Icon>
-                  </MenuItem>
-                  <MenuItem Header="Coinjoin Payments" Command="{Binding CoinJoinPaymentsCommand}" IsVisible="{Binding IsCoinjoinButtonVisible}">
-                    <MenuItem.Icon>
-                      <PathIcon Data="{StaticResource embedded_payment}" />
-                    </MenuItem.Icon>
-                  </MenuItem>
-                  <MenuItem Header="Wallet Info" Command="{Binding WalletInfoCommand}">
-                    <MenuItem.Icon>
-                      <PathIcon Data="{StaticResource info_regular}" />
-                    </MenuItem.Icon>
-                  </MenuItem>
-                </MenuFlyout>
-              </Button.Flyout>
-              <PathIcon Data="{StaticResource more_regular}" Opacity="0.6" />
-            </Button>
-          </StackPanel>
-        </DockPanel>
-      </StackPanel>
-    </ContentArea.TopContent>
-    <DockPanel Name="Panel" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
+  <UserControl.Styles>
+    <Style Selector="TabControl#WalletTabs /template/ ItemsPresenter#PART_ItemsPresenter">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- The screen has no title, the header of the window is right above it -->
+    <Style Selector="ContentArea#WalletContentArea /template/ StackPanel#PART_Header">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+  </UserControl.Styles>
+  <ContentArea Name="WalletContentArea" ScrollViewer.VerticalScrollBarVisibility="Disabled" ClipToBounds="False">
+    <DockPanel Name="Panel" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Margin="0 16 0 0">
 
       <!-- The tabs change what the rest of the screen shows -->
-      <TabControl SelectedIndex="{Binding SelectedTab, Mode=TwoWay}"
+      <!-- The tabs are selected in the header of the window, so the tab strip of this control is hidden -->
+      <TabControl Name="WalletTabs" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}" Padding="0"
                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
 
         <!-- Transactions the wallet has been a part of -->
@@ -109,6 +39,39 @@
         <!-- Coins the wallet owns -->
         <TabItem Header="Coins">
           <DockPanel>
+            <!-- Sending, receiving and coinjoining are done with the coins checked below -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0 0 0 12" TextElement.FontSize="{DynamicResource ControlContentThemeFontSize}">
+                <!-- Send button: the coins to spend are always selected by the user -->
+                <Button Classes="function"
+                        Command="{Binding SendCommand}"
+                        IsVisible="{Binding IsSendButtonVisible}">
+                  <StackPanel Orientation="Horizontal">
+                    <PathIcon Data="{StaticResource wallet_action_send}" />
+                    <TextBlock Text="Send" />
+            </StackPanel>
+          </Button>
+
+          <!-- Coinjoin button: submits the coins checked on the Coins tab into the next round -->
+          <Button Classes="function"
+                  Command="{Binding CoinjoinCommand}"
+                  IsVisible="{Binding IsCoinjoinButtonVisible}"
+                  ToolTip.Tip="Coinjoin the checked coins in a single round. Payments can be added before the round is entered.">
+            <StackPanel Orientation="Horizontal">
+              <PathIcon Data="{StaticResource wallet_action_coinjoin}" />
+              <TextBlock Text="Coinjoin" />
+            </StackPanel>
+          </Button>
+
+          <!-- Receive button -->
+          <Button Classes="function"
+                  Command="{Binding ReceiveCommand}">
+            <StackPanel Orientation="Horizontal">
+              <PathIcon Data="{StaticResource wallet_action_receive}" />
+              <TextBlock Text="Receive" />
+            </StackPanel>
+          </Button>
+            </StackPanel>
+
             <DockPanel DockPanel.Dock="Top" Margin="0 0 0 4">
 
               <!-- Selects all the coins. It sits on the top of the column of the checkboxes of the coins. -->

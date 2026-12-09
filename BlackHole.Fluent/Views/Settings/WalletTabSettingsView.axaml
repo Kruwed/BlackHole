@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:settings="using:BlackHole.Fluent.ViewModels.Settings"
+             mc:Ignorable="d" d:DesignWidth="428" d:DesignHeight="371"
+             x:DataType="settings:WalletTabSettingsViewModel"
+             x:Class="BlackHole.Fluent.Views.Settings.WalletTabSettingsView"
+             x:CompileBindings="True">
+  <Panel>
+    <TextBlock Text="Open the wallet to see its keys and tools."
+               HorizontalAlignment="Center" Margin="0 30" Opacity="0.7"
+               IsVisible="{Binding Info, Converter={x:Static ObjectConverters.IsNull}}" />
+
+    <StackPanel Spacing="10" Margin="0 10 20 0"
+                IsVisible="{Binding Info, Converter={x:Static ObjectConverters.IsNotNull}}">
+
+      <!-- Tools -->
+      <StackPanel Classes="settingsLayout">
+        <DockPanel ToolTip.Tip="If your wallet is missing some confirmed transaction, try to resync.">
+          <TextBlock Text="Resync Wallet" />
+          <Button Theme="{StaticResource FunctionButton}" Command="{Binding ResyncWalletCommand}" Content="Open" DockPanel.Dock="Right" />
+        </DockPanel>
+
+        <DockPanel ToolTip.Tip="Shows the private keys of the wallet. Anyone who sees them can spend your bitcoin.">
+          <TextBlock Text="Show private keys" />
+          <ToggleSwitch IsChecked="{Binding ShowSensitiveData}" />
+        </DockPanel>
+      </StackPanel>
+
+      <Separator />
+
+      <!-- Keys -->
+      <PreviewItem Icon="{StaticResource private_key_regular}"
+                   Label="Extended Master Private Key"
+                   CopyableContent="{Binding Info.ExtendedMasterPrivateKey}"
+                   IsVisible="{Binding !!Info.ExtendedMasterPrivateKey}"
+                   PrivacyModeEnabled="{Binding !ShowSensitiveData}">
+        <TextBlock Classes="monoSpaced" Text="{Binding Info.ExtendedMasterPrivateKey}" />
+      </PreviewItem>
+      <Separator IsVisible="{Binding !!Info.ExtendedMasterPrivateKey}" />
+
+      <PreviewItem Icon="{StaticResource fingerprint_regular}"
+                   Label="Extended Master Fingerprint"
+                   CopyableContent="{Binding Info.MasterKeyFingerprint}"
+                   IsVisible="{Binding Info.MasterKeyFingerprint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Classes="monoSpaced" Text="{Binding Info.MasterKeyFingerprint}" />
+      </PreviewItem>
+      <Separator IsVisible="{Binding Info.MasterKeyFingerprint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+      <PreviewItem Icon="{StaticResource organization_regular}"
+                   Label="Account Key Path (Taproot)"
+                   CopyableContent="{Binding Info.AccountKeyPath}">
+        <TextBlock Classes="monoSpaced" Text="{Binding Info.AccountKeyPath}" />
+      </PreviewItem>
+      <Separator />
+
+      <PreviewItem Icon="{StaticResource private_key_regular}"
+                   Label="Extended Account Private Key xpriv"
+                   CopyableContent="{Binding Info.ExtendedAccountPrivateKey}"
+                   IsVisible="{Binding !!Info.ExtendedAccountPrivateKey}"
+                   PrivacyModeEnabled="{Binding !ShowSensitiveData}">
+        <TextBlock Classes="monoSpaced" Text="{Binding Info.ExtendedAccountPrivateKey}" />
+      </PreviewItem>
+      <Separator IsVisible="{Binding !!Info.ExtendedAccountPrivateKey}" />
+
+      <PreviewItem Icon="{StaticResource key_regular}"
+                   Label="Extended Account Public Key (Taproot)"
+                   CopyableContent="{Binding Info.ExtendedAccountPublicKey}">
+        <ContentControl Classes="monoSpaced" Content="{Binding Info.ExtendedAccountPublicKey}" />
+      </PreviewItem>
+    </StackPanel>
+  </Panel>
+</UserControl>

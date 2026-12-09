@@ -14,7 +14,6 @@ using BlackHole.Fluent.ViewModels.NavBar;
 using BlackHole.Fluent.ViewModels.OpenDirectory;
 using BlackHole.Fluent.ViewModels.Settings;
 using BlackHole.Fluent.ViewModels.Wallets;
-using BlackHole.Fluent.ViewModels.Wallets.Advanced;
 using BlackHole.Fluent.ViewModels.Wallets.CoinJoinPayment;
 using BlackHole.Fluent.ViewModels.Wallets.Home.History.Details;
 using BlackHole.Fluent.ViewModels.Wallets.Home.History.Features;
@@ -88,11 +87,6 @@ public partial class FluentNavigate
 		target.To(dialog, navigationMode);
 
 		return new FluentDialog<bool>(target.NavigateDialogAsync(dialog, navigationMode));
-	}
-
-	public void WalletInfo(IWalletModel wallet, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
-	{
-		UiContext.Navigate(navigationTarget).To(new WalletInfoViewModel(UiContext, wallet), navigationMode);
 	}
 
 	public void OpenTorLogs(NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
@@ -246,13 +240,13 @@ public partial class FluentNavigate
 		UiContext.Navigate(navigationTarget).To(new ShuttingDownViewModel(UiContext, applicationViewModel, restart), navigationMode);
 	}
 
-	public FluentDialog<System.Reactive.Unit> CoinJoinPayments(IWalletModel walletModel, Wallet wallet, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
+	public FluentDialog<bool> CoinJoinPayments(IWalletModel walletModel, Wallet wallet, bool startsCoinjoin = false, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
 	{
-		var dialog = new CoinJoinPaymentsViewModel(UiContext, walletModel, wallet);
+		var dialog = new CoinJoinPaymentsViewModel(UiContext, walletModel, wallet, startsCoinjoin);
 		var target = UiContext.Navigate(navigationTarget);
 		target.To(dialog, navigationMode);
 
-		return new FluentDialog<System.Reactive.Unit>(target.NavigateDialogAsync(dialog, navigationMode));
+		return new FluentDialog<bool>(target.NavigateDialogAsync(dialog, navigationMode));
 	}
 
 	public void CoinJoinDetails(IWalletModel wallet, CoinJoinTransactionModel transaction, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
@@ -284,11 +278,6 @@ public partial class FluentNavigate
 	public void MultiShareOptions(WalletCreationOptions.AddNewWallet options, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
 	{
 		UiContext.Navigate(navigationTarget).To(new MultiShareOptionsViewModel(UiContext, options), navigationMode);
-	}
-
-	public void WalletSettings(IWalletModel walletModel, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
-	{
-		UiContext.Navigate(navigationTarget).To(new WalletSettingsViewModel(UiContext, walletModel), navigationMode);
 	}
 
 	public void Wallet(IWalletModel walletModel, Wallet wallet, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)

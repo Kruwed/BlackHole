@@ -15,7 +15,6 @@ using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.Navigation;
 using BlackHole.Fluent.ViewModels.Wallets.Coins;
 using BlackHole.Fluent.ViewModels.Wallets.Home.History;
-using BlackHole.Fluent.ViewModels.Wallets.Settings;
 using BlackHole.Wallets;
 
 namespace BlackHole.Fluent.ViewModels.Wallets;
@@ -33,7 +32,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isCoinjoinButtonVisible;
 
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isWalletBalanceZero;
-	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isCoinsTabSelected;
 	[AutoNotify] private bool _isMusicBoxFlyoutDisplayed;
 
 	/// <summary>The tab that is shown: History (0), Coins (1) or Market (2).</summary>
@@ -59,7 +57,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		WalletModel = walletModel;
 		Wallet = wallet;
 
-		Settings = new WalletSettingsViewModel(UiContext, WalletModel);
 		History = new HistoryViewModel(UiContext, WalletModel);
 
 		walletModel.HasBalance
@@ -93,22 +90,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 		ReceiveCommand = ReactiveCommand.Create(() => Navigate().To().Receive(WalletModel));
 
-		WalletInfoCommand = ReactiveCommand.CreateFromTask(async () =>
-		{
-			if (await AuthorizeForPasswordAsync())
-			{
-				Navigate().To().WalletInfo(WalletModel);
-			}
-		});
-
-
-		WalletSettingsCommand = ReactiveCommand.Create(
-			() =>
-			{
-				Settings.SelectedTab = 0;
-				Navigate(NavigationTarget.DialogScreen).To(Settings);
-			});
-
 		// Coins that are being coinjoined cannot be selected.
 		CoinList = new CoinListViewModel(uiContext, WalletModel.Coins, new List<CoinModel>(), allowCoinjoiningCoinSelection: false, allowSelection: true);
 
@@ -136,15 +117,9 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			.CombineLatest(this.WhenAnyValue(x => x.IsSelected), (isShown, isSelected) => isShown && isSelected)
 			.ObserveOn(RxApp.MainThreadScheduler);
 
-		// Sending, receiving and coinjoining are done on the Coins tab, so their buttons are only there.
-		this.WhenAnyValue(x => x.SelectedTab)
-			.Subscribe(tab => IsCoinsTabSelected = tab == CoinsTab);
-
 		// The checked coins are submitted into the next round. A coinjoin that is running has to end before another one is started.
 		var canCoinjoin = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible, isRunning => !isRunning) ?? Observable.Return(false);
 		CoinjoinCommand = ReactiveCommand.CreateFromTask(CoinjoinSelectedCoinsAsync, canCoinjoin.ObserveOn(RxApp.MainThreadScheduler));
-
-		CoinJoinPaymentsCommand = ReactiveCommand.Create(() => Navigate(NavigationTarget.DialogScreen).To().CoinJoinPayments(WalletModel, Wallet));
 
 		NavigateToCoordinatorSettingsCommand = ReactiveCommand.CreateFromTask(async () =>
 		{
@@ -154,10 +129,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			}
 		});
 
-
-		this.WhenAnyValue(x => x.Settings.PreferPsbtWorkflow)
-			.Do(x => this.RaisePropertyChanged(nameof(PreferPsbtWorkflow)))
-			.Subscribe();
 
 		this.WhenAnyValue(x => x.WalletModel.Name).BindTo(this, x => x.Title);
 	}
@@ -169,15 +140,11 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	public bool IsLoggedIn => WalletModel.Auth.IsLoggedIn;
 
-	public bool PreferPsbtWorkflow => WalletModel.Settings.PreferPsbtWorkflow;
-
 	public bool IsWatchOnly => WalletModel.IsWatchOnlyWallet;
 
 	public IObservable<bool> IsMusicBoxVisible { get; }
 
 	public CoinJoinStateViewModel? CoinJoinStateViewModel { get; private set; }
-
-	public WalletSettingsViewModel Settings { get; private set; }
 
 	public HistoryViewModel History { get; }
 
@@ -191,15 +158,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	public ICommand CoinjoinCommand { get; }
 
-	public ICommand? BroadcastPsbtCommand { get; set; }
-
 	public ICommand ReceiveCommand { get; private set; }
-
-	public ICommand WalletInfoCommand { get; private set; }
-
-	public ICommand WalletSettingsCommand { get; private set; }
-
-	public ICommand CoinJoinPaymentsCommand { get; private set; }
 
 	public ICommand NavigateToCoordinatorSettingsCommand { get; }
 
@@ -273,17 +232,15 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			return;
 		}
 
-		coinJoinState.Start(selectedCoins.Select(x => x.Outpoint).ToArray());
-	}
+		// The last step before the round: payments can be added to the coinjoin, then the user starts it or changes their mind.
+		var isConfirmed = await Navigate(NavigationTarget.DialogScreen).To().CoinJoinPayments(WalletModel, Wallet, startsCoinjoin: true).GetResultAsync();
 
-	private async Task<bool> AuthorizeForPasswordAsync()
-	{
-		if (WalletModel.Auth.HasPassword)
+		if (!isConfirmed)
 		{
-			return await Navigate().To().PasswordAuthDialog(WalletModel).GetResultAsync();
+			return;
 		}
 
-		return true;
+		coinJoinState.Start(selectedCoins.Select(x => x.Outpoint).ToArray());
 	}
 
 }
