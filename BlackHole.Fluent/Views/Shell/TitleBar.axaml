@@ -36,6 +36,7 @@
                 IsVisible="{Binding LoadedWallet, Converter={x:Static ObjectConverters.IsNotNull}}">
         <TabStripItem Content="History" />
         <TabStripItem Content="Coins" />
+        <TabStripItem Content="Market" />
       </TabStrip>
     </DockPanel>
   </Border>
