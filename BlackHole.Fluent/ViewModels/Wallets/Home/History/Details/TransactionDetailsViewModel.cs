@@ -17,10 +17,7 @@ public partial class TransactionDetailsViewModel : RoutableViewModel
 {
 	private readonly IWalletModel _wallet;
 
-	[AutoNotify] private bool _isConfirmed;
 	[AutoNotify] private string? _amountText = "";
-	[AutoNotify] private uint _blockHeight;
-	[AutoNotify] private uint _confirmations;
 	[AutoNotify] private string? _dateString;
 	[AutoNotify] private Amount? _amount;
 	[AutoNotify] private FeeRate? _feeRate;
@@ -65,13 +62,9 @@ public partial class TransactionDetailsViewModel : RoutableViewModel
 
 	private void UpdateValues(RegularTransactionModel model)
 	{
-		DateString = model.DateToolTipString;
-		BlockHeight = model.BlockHeight;
-		Confirmations = model.Confirmations;
+		DateString = model.GetDateWithConfirmationStatus();
 		FeeRate = model.FeeRate;
 		IsFeeRateVisible = FeeRate is not null && FeeRate != FeeRate.Zero;
-
-		IsConfirmed = Confirmations > 0;
 
 		if (model.Amount < Money.Zero)
 		{

@@ -185,6 +185,7 @@ public class TransactionTreeBuilder
 			DateToolTipString = date.ToUserFacingString(),
 			Status = status,
 			Confirmations = confirmations,
+			BlockHeight = transactionSummary.Height is Height.ChainHeight(var h) ? h : 0u,
 			HexFunction = transactionSummary.Hex,
 			WalletInputs = transactionSummary.WalletInputs,
 			ForeignInputsFunction = transactionSummary.ForeignInputs,

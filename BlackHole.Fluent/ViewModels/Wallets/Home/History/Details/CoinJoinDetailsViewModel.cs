@@ -19,8 +19,6 @@ public partial class CoinJoinDetailsViewModel : RoutableViewModel
 
 	[AutoNotify] private string _date = "";
 	[AutoNotify] private uint256? _transactionId;
-	[AutoNotify] private bool _isConfirmed;
-	[AutoNotify] private uint _confirmations;
 	[AutoNotify] private FeeRate? _feeRate;
 	[AutoNotify] private bool _feeRateVisible;
 
@@ -60,10 +58,8 @@ public partial class CoinJoinDetailsViewModel : RoutableViewModel
 	{
 		if (_wallet.Transactions.TryGetById<CoinJoinTransactionModel>(_transaction.Id, out var transaction))
 		{
-			Date = transaction.DateToolTipString;
+			Date = transaction.GetDateWithConfirmationStatus();
 			Costs.Update(transaction.CoinjoinCosts, transaction.Amount);
-			Confirmations = transaction.Confirmations;
-			IsConfirmed = Confirmations > 0;
 			TransactionId = transaction.Id;
 			FeeRate = transaction.FeeRate;
 			FeeRateVisible = FeeRate is not null && FeeRate != FeeRate.Zero;
