@@ -127,7 +127,10 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 		// The checked coins are submitted into the next round. A coinjoin that is running has to end before another one is started.
 		var canCoinjoin = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible, isRunning => !isRunning) ?? Observable.Return(false);
-		CoinjoinCommand = ReactiveCommand.CreateFromTask(CoinjoinSelectedCoinsAsync, canCoinjoin.ObserveOn(RxApp.MainThreadScheduler));
+		// The command returns right away, so the button is not greyed out while the dialog that starts the coinjoin is open.
+		CoinjoinCommand = ReactiveCommand.Create(
+			() => RxApp.MainThreadScheduler.Schedule(async () => await CoinjoinSelectedCoinsAsync()),
+			canCoinjoin.ObserveOn(RxApp.MainThreadScheduler));
 
 
 

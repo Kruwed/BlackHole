@@ -107,7 +107,6 @@ public class EventBus
 
 public record MiningFeeRatesChanged(FeeRateEstimations AllFeeEstimate);
 public record NetworkTipHeightChanged(uint Height);
-public record ClientTipHeightChanged(uint Height);
 
 public record TorConnectionStateChanged(bool IsTorRunning);
 

@@ -1,5 +1,15 @@
 using System.Collections.ObjectModel;
 using System.Reactive.Disposables;
+using System.Reactive.Linq;
+using System.Threading.Tasks;
+using NBitcoin;
+using BlackHole.Fluent.Helpers;
+using BlackHole.Fluent.Validation;
+using BlackHole.Fluent.ViewModels.Navigation;
+using BlackHole.Userfacing;
+using BlackHole.WabiSabi.Client.Batching;
+using Address = BlackHole.Userfacing.Address;
+using Constants = BlackHole.Helpers.Constants;
 using System.Reactive.Disposables.Fluent;
 using System.Windows.Input;
 using Avalonia.Threading;
@@ -15,6 +25,11 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 	private readonly Wallet _wallet;
 	private readonly IWalletModel _walletModel;
 	private readonly DispatcherTimer _refreshTimer;
+	private readonly ShowQrCodeCameraDialog _showQrCodeCameraDialog;
+	private Address? _parsedAddress;
+
+	[AutoNotify] private string _to = "";
+	[AutoNotify] private decimal? _amountBtc;
 
 	[AutoNotify] private ObservableCollection<CoinJoinPaymentViewModel> _pendingPayments = new();
 	[AutoNotify] private ObservableCollection<CoinJoinPaymentViewModel> _inProgressPayments = new();
@@ -26,8 +41,9 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 	[AutoNotify] private int _totalPaymentCount;
 
 	/// <param name="startsCoinjoin"><c>true</c> if the dialog is the last step before a coinjoin is started: the user can add payments and then starts the coinjoin or cancels it.</param>
-	public CoinJoinPaymentsViewModel(UiContext uiContext, IWalletModel walletModel, Wallet wallet, bool startsCoinjoin = false) : base(uiContext)
+	public CoinJoinPaymentsViewModel(UiContext uiContext, IWalletModel walletModel, Wallet wallet, ShowQrCodeCameraDialog showQrCodeCameraDialog, bool startsCoinjoin = false) : base(uiContext)
 	{
+		_showQrCodeCameraDialog = showQrCodeCameraDialog;
 		StartsCoinjoin = startsCoinjoin;
 
 		_wallet = wallet;
@@ -36,7 +52,22 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 		SetupCancel(enableCancel: true, enableCancelOnEscape: true, enableCancelOnPressed: true);
 		NextCommand = ReactiveCommand.Create(() => Close(DialogResultKind.Normal, true));
 
-		AddPaymentCommand = ReactiveCommand.Create(OnAddPayment);
+		this.ValidateProperty<CoinJoinPaymentsViewModel, string>(x => x.To, ValidateToField);
+		this.ValidateProperty<CoinJoinPaymentsViewModel, decimal?>(x => x.AmountBtc, ValidateAmount);
+
+		this.WhenAnyValue<CoinJoinPaymentsViewModel, string>(x => x.To)
+			.Skip(1)
+			.Subscribe(ParseToField);
+
+		var canAddPayment = this.WhenAnyValue(
+				x => x.AmountBtc,
+				x => x.To)
+			.Select<(decimal?, string), bool>(_ => !string.IsNullOrWhiteSpace(To) && AmountBtc > 0 && !Validations.AnyErrors);
+
+		// The payment is added to the queue that is listed below the fields.
+		AddPaymentCommand = ReactiveCommand.CreateFromTask(OnAddPaymentAsync, canAddPayment);
+		PasteCommand = ReactiveCommand.CreateFromTask(OnPasteAsync);
+		QrCommand = ReactiveCommand.Create(ShowQrCameraDialogAsync);
 		CancelPaymentCommand = ReactiveCommand.Create<CoinJoinPaymentViewModel>(OnCancelPayment);
 
 		_refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -45,6 +76,12 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 
 	public ICommand AddPaymentCommand { get; }
 	public ICommand CancelPaymentCommand { get; }
+
+	public ICommand PasteCommand { get; }
+
+	public ICommand QrCommand { get; }
+
+	public bool IsQrButtonVisible => UiContext.QrCodeReader.IsPlatformSupported;
 
 	public bool StartsCoinjoin { get; }
 
@@ -65,9 +102,132 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 #pragma warning restore CA2000 // Dispose objects before losing scope
 	}
 
-	private void OnAddPayment()
+	private async Task ShowQrCameraDialogAsync()
 	{
-		Navigate(NavigationTarget.DialogScreen).To().AddCoinJoinPayment(_walletModel, _wallet);
+		var textContext = await _showQrCodeCameraDialog(this, _walletModel.Network);
+
+		if (!string.IsNullOrWhiteSpace(textContext))
+		{
+			To = textContext;
+		}
+	}
+
+	private async Task OnPasteAsync()
+	{
+		var text = await ApplicationHelper.GetTextAsync();
+		if (!string.IsNullOrWhiteSpace(text))
+		{
+			To = text.Trim();
+		}
+	}
+
+	private void ParseToField(string text)
+	{
+		if (string.IsNullOrWhiteSpace(text))
+		{
+			_parsedAddress = null;
+			return;
+		}
+
+		var result = AddressParser.Parse(text.Trim(), _walletModel.Network);
+		if (result.IsOk)
+		{
+			_parsedAddress = result.Value;
+
+			// If it's a BIP21 URI with an amount, fill in the amount
+			if (_parsedAddress is Address.Bip21Uri bip21 && bip21.Amount.HasValue)
+			{
+				AmountBtc = bip21.Amount.Value;
+			}
+		}
+		else
+		{
+			_parsedAddress = null;
+		}
+	}
+
+	private void ValidateToField(IValidationErrors errors)
+	{
+		if (string.IsNullOrWhiteSpace(To))
+		{
+			return;
+		}
+
+		var parseResult = AddressParser.Parse(To.Trim(), _walletModel.Network);
+		if (!parseResult.IsOk)
+		{
+			errors.Add(ErrorSeverity.Error, parseResult.Error);
+			return;
+		}
+
+		// Silent payments are not supported for CoinJoin payments
+		if (parseResult.Value is Address.SilentPayment)
+		{
+			errors.Add(ErrorSeverity.Error, "Silent payments are not supported for coinjoin payments.");
+			return;
+		}
+
+		if (parseResult.Value is Address.Bip21Uri { Address: Address.SilentPayment })
+		{
+			errors.Add(ErrorSeverity.Error, "Silent payments are not supported for coinjoin payments.");
+		}
+	}
+
+	private void ValidateAmount(IValidationErrors errors)
+	{
+		if (AmountBtc is null)
+		{
+			return;
+		}
+
+		if (AmountBtc > Constants.MaximumNumberOfBitcoins)
+		{
+			errors.Add(ErrorSeverity.Error, "Amount must be less than the total supply of BTC.");
+		}
+		else if (AmountBtc <= 0)
+		{
+			errors.Add(ErrorSeverity.Error, "Amount must be more than 0 BTC.");
+		}
+		else if (AmountBtc < PaymentBatch.MinimumPaymentAmount.ToDecimal(MoneyUnit.BTC))
+		{
+			errors.Add(ErrorSeverity.Error, $"Amount must be at least {PaymentBatch.MinimumPaymentAmount.ToDecimal(MoneyUnit.BTC)} BTC.");
+		}
+	}
+
+	private async Task OnAddPaymentAsync()
+	{
+		if (AmountBtc is not { } amountBtc || _parsedAddress is null)
+		{
+			return;
+		}
+
+		var amount = new Money(amountBtc, MoneyUnit.BTC);
+		IDestination? destination = _parsedAddress switch
+		{
+			Address.Bitcoin bitcoin => bitcoin.Address,
+			Address.Bip21Uri { Address: Address.Bitcoin bitcoin } => bitcoin.Address,
+			_ => null
+		};
+
+		if (destination is null)
+		{
+			return;
+		}
+
+		try
+		{
+			_wallet.AddCoinJoinPayment(destination, amount);
+
+			// The payment is in the queue below, the fields are ready for the next one.
+			To = "";
+			AmountBtc = null;
+			ClearValidations();
+			RefreshPayments();
+		}
+		catch (Exception ex)
+		{
+			await ShowErrorAsync("Error", ex.Message, "Failed to add payment");
+		}
 	}
 
 	private void OnCancelPayment(CoinJoinPaymentViewModel payment)
