@@ -11,7 +11,6 @@ public class RegularTransactionModel : SingleTransactionModel
 
 	public override TransactionType Type { get; }
 
-	public uint BlockHeight { get; init; }
 
 	public Money? Fee { get; init; }
 

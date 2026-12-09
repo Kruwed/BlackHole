@@ -13,8 +13,8 @@ public static class CoinListDataGridSource
 	{
 		// [Column]			[View]					[Header]	[Width]		[CanUserSort]
 		// Selection		SelectionCellView		-			Auto		false
-		// Indicators		IndicatorsCellView		-			Auto		true
 		// Amount			AmountCellView			Amount		Auto		true
+		// Indicators		IndicatorsCellView		-			Auto		true
 		// Address			AddressCellView			Address		*			true
 		var result = new HierarchicalTreeDataGridSource<CoinListItem>(source);
 
@@ -23,8 +23,8 @@ public static class CoinListDataGridSource
 			result.Columns.Add(SelectionColumn());
 		}
 
-		result.Columns.Add(IndicatorsColumn());
 		result.Columns.Add(AmountColumn());
+		result.Columns.Add(IndicatorsColumn());
 		result.Columns.Add(AddressColumn());
 
 		return result;

@@ -79,21 +79,9 @@
           <!-- Status -->
           <StackPanel Spacing="16">
 
-            <StatusItem Title="Priority Fee" StatusText="{Binding HealthMonitor.PriorityFee, Converter={x:Static converters:StatusConverters.FeeRateToString}}">
+            <StatusItem Title="Fee rate" StatusText="{Binding HealthMonitor.PriorityFee, Converter={x:Static converters:StatusConverters.FeeRateToString}}">
               <StatusItem.Icon>
                 <PathIcon Data="{StaticResource rocket_regular}" />
-              </StatusItem.Icon>
-            </StatusItem>
-
-            <StatusItem Title="Network Tip" StatusText="{Binding HealthMonitor.BlockchainTip, Converter={x:Static converters:StatusConverters.HeightToString}}">
-              <StatusItem.Icon>
-                <PathIcon Data="{StaticResource block_height}" />
-              </StatusItem.Icon>
-            </StatusItem>
-
-            <StatusItem Title="Client Tip" StatusText="{Binding HealthMonitor.ClientTip, Converter={x:Static converters:StatusConverters.HeightToString}}">
-              <StatusItem.Icon>
-                <PathIcon Data="{StaticResource block_height}" />
               </StatusItem.Icon>
             </StatusItem>
 
@@ -104,8 +92,8 @@
             </StatusItem>
 
             <StatusItem
-              Title="Bitcoin Node"
-              StatusText="{Binding HealthMonitor.BitcoinRpcStatus, Converter={x:Static converters:StatusConverters.RpcStatusStringConverter}}">
+              Title="Bitcoin Blocks"
+              StatusText="{Binding HealthMonitor.BitcoinRpcStatus, Converter={x:Static converters:StatusConverters.RpcStatusToBlockHeight}}">
               <StatusItem.Icon>
                 <PathIcon Data="{StaticResource btc_logo}" />
               </StatusItem.Icon>
