@@ -61,7 +61,6 @@
       <GradientStop Color="#B85C14" Offset="1"/>
   </LinearGradientBrush>
 
-  <Color x:Key="LogoFixedForegroundColor">White</Color>
 
 
   <SolidColorBrush x:Key="WarningMessageForeground">#DDA73E</SolidColorBrush>

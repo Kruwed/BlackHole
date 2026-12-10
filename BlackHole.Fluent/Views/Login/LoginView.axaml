@@ -43,23 +43,22 @@
           <DockPanel DockPanel.Dock="Top"
                      VerticalAlignment="Bottom"
                      IsVisible="{Binding IsPasswordNeeded}">
-            <CopyablePasswordTextBox DockPanel.Dock="Top" Text="{Binding Password}" Watermark="Password" PasswordChar="•"
+            <!-- The button is on the line of the password, the password box takes the rest of the line -->
+            <Button DockPanel.Dock="Right" Content="Decrypt" Focusable="False" Classes="function" VerticalAlignment="Center" Margin="8 0 0 0" Command="{Binding NextCommand}">
+              <Button.IsDefault>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="ErrorMessage" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                  <Binding Path="IsActive" />
+                </MultiBinding>
+              </Button.IsDefault>
+            </Button>
+            <CopyablePasswordTextBox Text="{Binding Password}" Watermark="Password" PasswordChar="•"
                                      Classes="revealPasswordButton copyablePasswordTextBox"
                                      x:Name="Password">
               <Interaction.Behaviors>
                 <FocusOnAttachedBehavior />
               </Interaction.Behaviors>
             </CopyablePasswordTextBox>
-            <Panel Margin="0 5 0 0 ">
-              <Button Content="Open" Focusable="False" Classes="function" HorizontalAlignment="Right" Command="{Binding NextCommand}">
-                <Button.IsDefault>
-                  <MultiBinding Converter="{x:Static BoolConverters.And}">
-                    <Binding Path="ErrorMessage" Converter="{x:Static StringConverters.IsNullOrEmpty}" />
-                    <Binding Path="IsActive" />
-                  </MultiBinding>
-                </Button.IsDefault>
-              </Button>
-            </Panel>
           </DockPanel>
 
           <!-- Watch only wallet -->

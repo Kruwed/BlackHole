@@ -50,8 +50,6 @@
               <Setter Property="Foreground" Value="{DynamicResource TextControlForegroundDisabled}" />
             </Style>
           </StackPanel.Styles>
-          <ThemeImage Height="35" Width="35" VerticalAlignment="Center" HorizontalAlignment="Center"
-                      Source="{DynamicResource blackhole_logo_dynamic}" />
           <Panel>
             <StackPanel Orientation="Horizontal" Spacing="20" IsVisible="{Binding WalletModel.IsCoinJoinEnabled}">
               <StackPanel Spacing="5">
@@ -84,7 +82,9 @@
               <Separator Classes="vertical" />
 
               <!-- A coinjoin is started with the Coinjoin button of the wallet, here it can only be stopped -->
+              <!-- The margin on the right centers the symbol between the separator and the edge of the box -->
               <Button Classes="plain"
+                      Margin="0 0 10 0"
                       IsVisible="{Binding CoinJoinStateViewModel.StopVisible}"
                       Command="{Binding CoinJoinStateViewModel.StopCommand}"
                       ToolTip.Tip="Stop the coinjoin">
