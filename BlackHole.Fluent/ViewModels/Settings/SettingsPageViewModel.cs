@@ -12,6 +12,9 @@ namespace BlackHole.Fluent.ViewModels.Settings;
 [NavigationMetaData(Title = "Settings", NavigationTarget = NavigationTarget.DialogScreen)]
 public partial class SettingsPageViewModel : DialogViewModelBase<Unit>
 {
+	/// <summary>The version of the application, shown next to the title.</summary>
+	public string Version { get; } = $"v{BlackHole.Helpers.Constants.ClientVersion}";
+
 	[AutoNotify] private bool _isModified;
 	[AutoNotify] private int _selectedTab;
 
