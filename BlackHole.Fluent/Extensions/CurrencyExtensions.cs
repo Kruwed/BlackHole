@@ -36,11 +36,6 @@ public static class CurrencyExtensions
 		return string.Format(FormatInfo, "{0:### ### ### ##0.## ### ###}", amount).Trim();
 	}
 
-	public static string FormattedBtcFixedFractional(this decimal amount)
-	{
-		return string.Format(FormatInfo, "{0:### ### ### ##0.00 000 000}", amount).Trim();
-	}
-
 	public static string FormattedBtcExactFractional(this decimal amount, int fractionalDigits)
 	{
 		fractionalDigits = Math.Min(fractionalDigits, 8);

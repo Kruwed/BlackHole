@@ -78,7 +78,7 @@ public static class Constants
 
 	public static readonly Money MaximumNumberOfBitcoinsMoney = Money.Coins(MaximumNumberOfBitcoins);
 
-	public static readonly Version ClientVersion = new(99, 99, 99);
+	public static readonly Version ClientVersion = new(0, 0, 1);
 	public static readonly string VersionName = "";
 
 	public static readonly FeeRate MinRelayFeeRate = new(0.1m);

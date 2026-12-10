@@ -50,10 +50,6 @@ public partial class MainViewModel : ViewModelBase
 		SettingsPage = new SettingsPageViewModel(UiContext);
 		Notifications = new WalletNotificationsViewModel(UiContext, NavBar);
 
-		NavigationManager.RegisterType(NavBar);
-
-		this.RegisterAllViewModels(UiContext);
-
 		this.WhenAnyValue(x => x.WindowState)
 			.Where(state => state != WindowState.Minimized)
 			.ObserveOn(RxApp.MainThreadScheduler)

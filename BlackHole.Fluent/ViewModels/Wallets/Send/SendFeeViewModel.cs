@@ -14,13 +14,7 @@ using BlackHole.Wallets;
 
 namespace BlackHole.Fluent.ViewModels.Wallets.Send;
 
-[NavigationMetaData(
-	Title = "Send",
-	Caption = "",
-	IconName = "wallet_action_send",
-	NavBarPosition = NavBarPosition.None,
-	Searchable = false,
-	NavigationTarget = NavigationTarget.DialogScreen)]
+[NavigationMetaData(Title = "Send", NavigationTarget = NavigationTarget.DialogScreen)]
 public partial class SendFeeViewModel : DialogViewModelBase<FeeRate>
 {
 	private readonly Wallet _wallet;

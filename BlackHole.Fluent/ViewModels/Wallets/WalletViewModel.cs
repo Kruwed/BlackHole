@@ -120,7 +120,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 		// The coinjoin box is shown from the moment the user starts a coinjoin. Once the coinjoin is over, it stays for a while to show how it ended.
 		var isCoinjoinStarted = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible) ?? Observable.Return(false);
-		IsMusicBoxVisible = isCoinjoinStarted
+		IsTimerBoxVisible = isCoinjoinStarted
 			.Select(isStarted => isStarted
 				? Observable.Return(true)
 				: Observable.Return(false).Delay(CoinjoinBoxLingerTime, RxApp.MainThreadScheduler))
@@ -151,7 +151,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	public bool IsWatchOnly => WalletModel.IsWatchOnlyWallet;
 
-	public IObservable<bool> IsMusicBoxVisible { get; }
+	public IObservable<bool> IsTimerBoxVisible { get; }
 
 	public CoinJoinStateViewModel? CoinJoinStateViewModel { get; private set; }
 

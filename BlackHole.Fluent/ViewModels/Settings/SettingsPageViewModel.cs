@@ -9,18 +9,7 @@ using BlackHole.Fluent.ViewModels.Dialogs.Base;
 namespace BlackHole.Fluent.ViewModels.Settings;
 
 [AppLifetime]
-[NavigationMetaData(
-	Title = "Settings",
-	Caption = "",
-	Order = 1,
-	Category = "General",
-	Keywords = new[] { "Settings", "General", "User", "Interface", "Advanced" },
-	IconName = "nav_settings_24_regular",
-	IconNameFocused = "nav_settings_24_filled",
-	Searchable = false,
-	NavBarPosition = NavBarPosition.Bottom,
-	NavigationTarget = NavigationTarget.DialogScreen,
-	NavBarSelectionMode = NavBarSelectionMode.Button)]
+[NavigationMetaData(Title = "Settings", NavigationTarget = NavigationTarget.DialogScreen)]
 public partial class SettingsPageViewModel : DialogViewModelBase<Unit>
 {
 	[AutoNotify] private bool _isModified;

@@ -9,18 +9,7 @@ namespace BlackHole.Fluent.ViewModels.AddWallet;
 /// <summary>
 /// The application has a single wallet. This page is shown when the wallet does not exist yet.
 /// </summary>
-[NavigationMetaData(
-	Title = "Set Up Wallet",
-	Caption = "Create or recover the wallet",
-	Order = 2,
-	Category = "General",
-	Keywords = new[]
-		{ "Wallet", "Create", "New", "Recover" },
-	IconName = "nav_add_circle_24_regular",
-	IconNameFocused = "nav_add_circle_24_filled",
-	NavigationTarget = NavigationTarget.DialogScreen,
-	NavBarPosition = NavBarPosition.None,
-	NavBarSelectionMode = NavBarSelectionMode.Button)]
+[NavigationMetaData(Title = "Set Up Wallet", NavigationTarget = NavigationTarget.DialogScreen)]
 public partial class AddWalletPageViewModel : DialogViewModelBase<Unit>
 {
 	public AddWalletPageViewModel(UiContext uiContext) : base(uiContext)

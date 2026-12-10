@@ -80,7 +80,8 @@
                     <ContentPresenter Name="PART_TitlePresenter" Content="{TemplateBinding Title}" />
                   </DockPanel>
                 </DockPanel>
-                <ContentPresenter Name="PART_CaptionPresenter" Content="{TemplateBinding Caption}" />
+                <ContentPresenter Name="PART_CaptionPresenter" Content="{TemplateBinding Caption}"
+                                  IsVisible="{TemplateBinding Caption, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <Panel Height="6" IsVisible="{Binding !EnableBack}" />
               </StackPanel>
             </Panel>

@@ -4,11 +4,11 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:wallets="clr-namespace:BlackHole.Fluent.ViewModels.Wallets"
              Background="Transparent"
-             IsVisible="{Binding IsMusicBoxVisible^, FallbackValue=False}"
+             IsVisible="{Binding IsTimerBoxVisible^, FallbackValue=False}"
              x:DataType="wallets:WalletViewModel"
              x:CompileBindings="True"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="64"
-             x:Class="BlackHole.Fluent.Views.Wallets.MusicControlsView">
+             x:Class="BlackHole.Fluent.Views.Wallets.TimerBoxView">
   <Interaction.Behaviors>
     <BindPointerOverBehavior IsPointerOver="{Binding IsPointerOver}" />
   </Interaction.Behaviors>
@@ -35,7 +35,7 @@
     </Style>
   </UserControl.Styles>
   <Border Name="PART_MainBorder" Margin="3 3 3 0"
-          Classes.IsActive="{Binding IsMusicBoxVisible^}"
+          Classes.IsActive="{Binding IsTimerBoxVisible^}"
           TextElement.FontFamily="{StaticResource MonospacedFont}"
           CornerRadius="4 4 0 0">
     <Border ClipToBounds="True"

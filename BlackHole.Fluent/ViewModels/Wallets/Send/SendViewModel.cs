@@ -25,16 +25,7 @@ using Constants = BlackHole.Helpers.Constants;
 
 namespace BlackHole.Fluent.ViewModels.Wallets.Send;
 
-[NavigationMetaData(
-	Title = "Send",
-	Caption = "Display wallet send dialog",
-	IconName = "wallet_action_send",
-	Order = 5,
-	Category = "Wallet",
-	Keywords = new[] { "Wallet", "Send", "Action", },
-	NavBarPosition = NavBarPosition.None,
-	NavigationTarget = NavigationTarget.DialogScreen,
-	Searchable = false)]
+[NavigationMetaData(Title = "Send", NavigationTarget = NavigationTarget.DialogScreen)]
 public partial class SendViewModel : RoutableViewModel
 {
 	private readonly Wallet _wallet;
