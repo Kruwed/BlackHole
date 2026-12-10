@@ -40,7 +40,7 @@ dotnet build BlackHole.slnx
 dotnet run --project BlackHole.Fluent.Desktop
 ```
 
-Set the address and credentials of your node in the Bitcoin tab of the settings, and the coordinator in the Coordinator tab.
+Set the address and credentials of your node in the Node tab of the settings, and the coordinator in the Coordinator tab.
 
 The data folder is `~/.blackhole/client`. Wallet files of Wasabi Wallet are not compatible.
 
