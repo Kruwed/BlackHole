@@ -11,7 +11,7 @@ namespace BlackHole.Fluent.ViewModels.Settings;
 [AppLifetime]
 [NavigationMetaData(
 	Title = "Settings",
-	Caption = "Manage the settings of the application",
+	Caption = "",
 	Order = 1,
 	Category = "General",
 	Keywords = new[] { "Settings", "General", "User", "Interface", "Advanced" },

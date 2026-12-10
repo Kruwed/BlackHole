@@ -34,7 +34,7 @@
       <CurrencyEntryBox Classes="standalone" Name="CoinJoinMiningFeeRateTextBox" Text="{Binding MaxCoinJoinMiningFeeRate}" CurrencyCode="sat/vB"/>
     </DockPanel>
 
-    <DockPanel ToolTip.Tip="The most that a coinjoin may give up to the miners in order to fit your whole amount into standard denominations. A higher limit avoids non-standard change more often, a lower limit loses less. Between 0.00000100 and 0.00100000 BTC.">
+    <DockPanel ToolTip.Tip="Maximum amount that is discarded to fit into standard denomination coinjoin outputs">
       <TextBlock Text="Dust Forfeit Limit" />
       <CurrencyEntryBox Classes="standalone" Name="DustForfeitLimitTextBox" Text="{Binding DustForfeitLimit}" CurrencyCode="BTC"/>
     </DockPanel>
