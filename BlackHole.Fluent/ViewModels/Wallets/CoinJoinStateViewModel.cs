@@ -25,7 +25,6 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	private const string CoinjoinMiningFeeRateTooHighMessage = "Mining fee rate was too high, retrying...";
 	private const string MinInputCountTooLowMessage = "Min input count was too low, retrying...";
 	private const string StoppedMessage = "Coinjoin is stopped";
-	private const string SelectCoinsToStartMessage = "Check coins on the Coins tab to coinjoin";
 	private const string RoundSucceedMessage = "Coinjoin successful!";
 	private const string RoundFinishedMessage = "Round ended, awaiting next round";
 	private const string AbortedNotEnoughAlicesMessage = "Insufficient participants, retrying...";
@@ -129,6 +128,9 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 
 	public ICommand StopCommand { get; }
 
+	/// <summary>Whether the coinjoin ended by itself with a message for the user, as opposed to being stopped by the user.</summary>
+	public bool EndedWithMessage => _stopReason is not null;
+
 	private void ConfigureStateMachine()
 	{
 		_stateMachine.Configure(State.Disabled);
@@ -141,9 +143,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 				StopSpreading = false;
 				StopVisible = false;
 				CurrentStatus = _stopReason ?? StoppedMessage;
-				LeftText = SelectCoinsToStartMessage;
-			})
-			.OnExit(() => LeftText = "");
+			});
 
 		_stateMachine.Configure(State.Playing)
 			.Permit(Trigger.WalletStoppedCoinJoin, State.Stopped)

@@ -65,10 +65,25 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 				IsCoinjoinButtonVisible = IsSendButtonVisible && WalletModel.IsCoinJoinEnabled;
 			});
 
+		// A new address is generated right away: every address is handed out only once.
+		ReceiveCommand = ReactiveCommand.Create(() => Navigate().To().ReceiveAddress(WalletModel, WalletModel.Addresses.NextReceiveAddress(), isNewAddress: true));
+
+		// Coins that are being coinjoined cannot be selected.
+		CoinList = new CoinListViewModel(uiContext, WalletModel.Coins, new List<CoinModel>(), allowCoinjoiningCoinSelection: false, allowSelection: true);
+
 		// Coins are never selected automatically: the coins the user checked on the Coins tab are the ones that are spent.
+		// Sending and coinjoining need coins, so their buttons are greyed out until a coin is checked.
+		var isAnyCoinSelected = CoinList.Selection
+			.ToObservableChangeSet()
+			.ToCollection()
+			.Select(coins => coins.Count > 0)
+			.StartWith(false)
+			.DistinctUntilChanged()
+			.ObserveOn(RxApp.MainThreadScheduler);
+
 		SendCommand = ReactiveCommand.Create(() =>
 		{
-			var coins = CoinList!.Selection.GetSmartCoins().ToList();
+			var coins = CoinList.Selection.GetSmartCoins().ToList();
 
 			if (coins.Count == 0)
 			{
@@ -78,13 +93,8 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			}
 
 			Navigate().To().Send(WalletModel, new SendFlowModel(Wallet, WalletModel, coins, UiContext.Services));
-		});
-
-		// A new address is generated right away: every address is handed out only once.
-		ReceiveCommand = ReactiveCommand.Create(() => Navigate().To().ReceiveAddress(WalletModel, WalletModel.Addresses.NextReceiveAddress(), isNewAddress: true));
-
-		// Coins that are being coinjoined cannot be selected.
-		CoinList = new CoinListViewModel(uiContext, WalletModel.Coins, new List<CoinModel>(), allowCoinjoiningCoinSelection: false, allowSelection: true);
+		},
+		isAnyCoinSelected);
 
 		SelectionSummary = CoinList.Selection
 			.ToObservableChangeSet()
@@ -118,12 +128,15 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			? new CoinJoinStateViewModel(uiContext, WalletModel, Wallet, WalletModel.Coinjoin!)
 			: null;
 
-		// The coinjoin box is shown from the moment the user starts a coinjoin. Once the coinjoin is over, it stays for a while to show how it ended.
+		// The coinjoin box is shown from the moment the user starts a coinjoin. It goes away at once when the user stops the coinjoin.
+		// If the coinjoin ends by itself, it stays for a while to show how it ended.
 		var isCoinjoinStarted = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible) ?? Observable.Return(false);
 		IsTimerBoxVisible = isCoinjoinStarted
 			.Select(isStarted => isStarted
 				? Observable.Return(true)
-				: Observable.Return(false).Delay(CoinjoinBoxLingerTime, RxApp.MainThreadScheduler))
+				: CoinJoinStateViewModel is { EndedWithMessage: true }
+					? Observable.Return(false).Delay(CoinjoinBoxLingerTime, RxApp.MainThreadScheduler)
+					: Observable.Return(false))
 			.Switch()
 			.StartWith(false)
 			.DistinctUntilChanged()
@@ -135,7 +148,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		// The command returns right away, so the button is not greyed out while the dialog that starts the coinjoin is open.
 		CoinjoinCommand = ReactiveCommand.Create(
 			() => RxApp.MainThreadScheduler.Schedule(async () => await CoinjoinSelectedCoinsAsync()),
-			canCoinjoin.ObserveOn(RxApp.MainThreadScheduler));
+			canCoinjoin.CombineLatest(isAnyCoinSelected, (canStart, isAnySelected) => canStart && isAnySelected).ObserveOn(RxApp.MainThreadScheduler));
 
 
 
