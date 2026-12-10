@@ -21,7 +21,12 @@
                   Foreground="{DynamicResource AcrylicTrimForeground}" />
       </Button>
 
-      <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 10 0" />
+      <!-- Balance of the wallet -->
+      <AmountControl DockPanel.Dock="Right" Amount="{Binding LoadedWallet.Balance^}"
+                     IsVisible="{Binding LoadedWallet, Converter={x:Static ObjectConverters.IsNotNull}}"
+                     VerticalAlignment="Center" FontSize="17" Margin="0 0 8 0" />
+
+      <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 12 0" />
 
       <!-- The tabs that change what the wallet screen shows -->
       <TabStrip HorizontalAlignment="Left" VerticalAlignment="Center"
