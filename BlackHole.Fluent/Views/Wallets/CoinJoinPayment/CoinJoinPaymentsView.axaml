@@ -129,11 +129,15 @@
                         Margin="0,0,0,4">
                   <DockPanel>
                     <Button DockPanel.Dock="Right"
-                            Content="Cancel"
                             Command="{Binding $parent[ItemsControl].((coinJoinPayment:CoinJoinPaymentsViewModel)DataContext).CancelPaymentCommand}"
                             CommandParameter="{Binding}"
                             Classes="plain"
-                            VerticalAlignment="Center" />
+                            ToolTip.Tip="Remove payment" VerticalAlignment="Center" Margin="5,0,0,0" Cursor="Hand">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <PathIcon Data="{StaticResource dismiss_light}" Width="12" Height="12" />
+                        <TextBlock Text="Remove" Opacity="0.6" FontSize="12" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
                     <StackPanel>
                       <TextBlock Text="{Binding Address}"
                                  Classes="monoSpaced"
