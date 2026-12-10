@@ -11,6 +11,11 @@
     <Setter Property="Padding" Value="0" />
   </Style>
 
+  <!-- Room between the text and the underline of the selected tab -->
+  <Style Selector="TabControl.Settings TabItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Margin" Value="0 0 0 10" />
+  </Style>
+
   <Style Selector="TabControl.Settings TabItem /template/ Border#PART_LayoutRoot">
     <Setter Property="Margin" Value="0 0 24 16" />
   </Style>
