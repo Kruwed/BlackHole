@@ -10,7 +10,7 @@ namespace BlackHole.Fluent.ViewModels.Wallets.Receive;
 public static class ReceiveAddressesDataGridSource
 {
 	// [Column]		[View]				  [Header]  	  [Width]		[MinWidth]		[MaxWidth]	[CanUserSort]
-	// Address		AddressColumnView	  Address		  Auto		    -				-			true
+	// Address		AddressColumnView	  Address		  Auto		    -				-			false
 	// Actions		ActionsColumnView	  -			      Auto		    -				-			false
 	public static FlatTreeDataGridSource<AddressViewModel> Create(IEnumerable<AddressViewModel> addresses)
 	{
@@ -47,9 +47,7 @@ public static class ReceiveAddressesDataGridSource
 			options: new TemplateColumnOptions<AddressViewModel>
 			{
 				CanUserResizeColumn = false,
-				CanUserSortColumn = true,
-				CompareAscending = Sort<AddressViewModel>.Ascending(x => x.AddressText),
-				CompareDescending = Sort<AddressViewModel>.Descending(x => x.AddressText)
+				CanUserSortColumn = false
 			},
 			width: new GridLength(1, GridUnitType.Star));
 	}

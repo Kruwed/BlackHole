@@ -85,17 +85,17 @@
               </StatusItem.Icon>
             </StatusItem>
 
-            <StatusItem Title="Tor" StatusText="{Binding HealthMonitor.TorStatus, Converter={x:Static converters:StatusConverters.TorStatusToString}}">
-              <StatusItem.Icon>
-                <PathIcon Data="{StaticResource tor_icon}" />
-              </StatusItem.Icon>
-            </StatusItem>
-
             <StatusItem
               Title="Bitcoin Blocks"
               StatusText="{Binding HealthMonitor.BitcoinRpcStatus, Converter={x:Static converters:StatusConverters.RpcStatusToBlockHeight}}">
               <StatusItem.Icon>
                 <PathIcon Data="{StaticResource btc_logo}" />
+              </StatusItem.Icon>
+            </StatusItem>
+
+            <StatusItem Title="Tor" StatusText="{Binding HealthMonitor.TorStatus, Converter={x:Static converters:StatusConverters.TorStatusToString}}">
+              <StatusItem.Icon>
+                <PathIcon Data="{StaticResource tor_icon}" />
               </StatusItem.Icon>
             </StatusItem>
           </StackPanel>

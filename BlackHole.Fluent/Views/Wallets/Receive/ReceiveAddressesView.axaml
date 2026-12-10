@@ -3,25 +3,19 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:receive="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Receive"
-             xmlns:sorting="clr-namespace:BlackHole.Fluent.Controls.Sorting"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:DataType="receive:ReceiveAddressesViewModel"
              x:CompileBindings="True"
              x:Class="BlackHole.Fluent.Views.Wallets.Receive.ReceiveAddressesView">
   <ContentArea Title="{Binding Title}"
-               Caption="These addresses were handed out but did not receive a payment yet. You can hide or display them."
-               EnableCancel="{Binding EnableCancel}"
+               Caption="These addresses were displayed but did not receive a payment yet."
+               EnableCancel="False"
                EnableBack="{Binding EnableBack}"
                ScrollViewer.VerticalScrollBarVisibility="Disabled">
-    <ContentArea.TopContent>
-      <Button DockPanel.Dock="Right" Theme="{StaticResource DialogSortButton}" ToolTip.Tip="Sorting">
-        <Button.Flyout>
-          <Flyout Placement="BottomEdgeAlignedRight">
-            <sorting:SortControl Sortables="{Binding Sortables}" />
-          </Flyout>
-        </Button.Flyout>
-      </Button>
-    </ContentArea.TopContent>
+    <DockPanel>
+    <!-- Closes the screen -->
+    <Button DockPanel.Dock="Bottom" Classes="action" Content="OK" Command="{Binding CancelCommand}"
+            HorizontalAlignment="Left" Margin="0 16 0 0" />
     <TreeDataGrid Source="{Binding Source}"
                   VerticalAlignment="Stretch"
                   Margin="0 20 0 0">
@@ -34,5 +28,6 @@
         </Style>
       </TreeDataGrid.Styles>
     </TreeDataGrid>
+    </DockPanel>
   </ContentArea>
 </UserControl>
