@@ -89,10 +89,15 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		SelectionSummary = CoinList.Selection
 			.ToObservableChangeSet()
 			.ToCollection()
-			.Select(coins => coins.Count == 0
-				? ""
-				: $"{coins.Count} selected: {Amount.Create(coins.TotalAmount()).FormattedBtc} BTC")
+			.Select(coins => coins.Count == 0 ? "" : $"{coins.Count} selected")
 			.StartWith("")
+			.ObserveOn(RxApp.MainThreadScheduler);
+
+		SelectedAmount = CoinList.Selection
+			.ToObservableChangeSet()
+			.ToCollection()
+			.Select(Amount? (coins) => coins.Count == 0 ? null : Amount.Create(coins.TotalAmount()))
+			.StartWith((Amount?)null)
 			.ObserveOn(RxApp.MainThreadScheduler);
 
 		CoinCountSummary = CoinList.CoinItems
@@ -155,8 +160,11 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	/// <summary>The coins the wallet owns, shown on the Coins tab.</summary>
 	public CoinListViewModel CoinList { get; }
 
-	/// <summary>How many coins are checked on the Coins tab and how much they are worth, empty if no coin is checked.</summary>
+	/// <summary>How many coins are checked on the Coins tab, empty if no coin is checked.</summary>
 	public IObservable<string> SelectionSummary { get; }
+
+	/// <summary>The value of the checked coins, or <c>null</c> when no coin is checked.</summary>
+	public IObservable<Amount?> SelectedAmount { get; }
 
 	/// <summary>How many coins the wallet has and how many of them are unconfirmed.</summary>
 	public IObservable<string> CoinCountSummary { get; }
