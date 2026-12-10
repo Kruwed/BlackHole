@@ -4,7 +4,7 @@
     <ResourceInclude Source="avares://BlackHole.Fluent/Styles/Themes/Base.axaml" />
   </ResourceDictionary.MergedDictionaries>
 
-  <Color x:Key="SystemAccentColor">#FF29903B</Color>
+  <Color x:Key="SystemAccentColor">#FFE08D3C</Color>
 
   <Color x:Key="SystemAltHighColor">#FF000000</Color>
   <Color x:Key="SystemAltLowColor">#FF000000</Color>
@@ -44,10 +44,10 @@
   <Color x:Key="SystemRevealListLowColor">#262626</Color>
   <Color x:Key="SystemRevealListMediumColor">#FF262626</Color>
 
-  <Color x:Key="SystemAccentColorLight1">#FF238636</Color>
-  <Color x:Key="SystemAccentColorLight2">#FF9BC75B</Color>
-  <Color x:Key="SystemAccentColorDark1">#FF207931</Color>
-  <Color x:Key="SystemAccentColorDark2">#FF326B00</Color>
+  <Color x:Key="SystemAccentColorLight1">#FFE89B50</Color>
+  <Color x:Key="SystemAccentColorLight2">#FFF2BC8A</Color>
+  <Color x:Key="SystemAccentColorDark1">#FFC4742A</Color>
+  <Color x:Key="SystemAccentColorDark2">#FF9A5518</Color>
 
   <Color x:Key="SystemErrorTextColor">#FF5C5C</Color>
 
@@ -129,15 +129,15 @@
   <Color x:Key="NetworkBadgeColor">Gold</Color>
 
   <!-- MusicBox -->
-  <Color x:Key="CoinjoinWaveDefaultColor">#FF29903B</Color>
+  <Color x:Key="CoinjoinWaveDefaultColor">#FFE08D3C</Color>
   <Color x:Key="CoinjoinWaveCriticalColor">#FF7800</Color>
 
   <!-- WalletIcon -->
   <Color x:Key="WalletIconBackgroundStartColor">#FF646464</Color>
   <Color x:Key="WalletIconBackgroundEndColor">#FF333333</Color>
-  <Color x:Key="WalletIconAccentStartColor">#29903B</Color>
-  <Color x:Key="WalletIconAccentEndColor">#29903B</Color>
-  <Color x:Key="WalletIconShadeColor1">#0077C400</Color>
-  <Color x:Key="WalletIconShadeColor2">#03355700</Color>
+  <Color x:Key="WalletIconAccentStartColor">#E08D3C</Color>
+  <Color x:Key="WalletIconAccentEndColor">#E08D3C</Color>
+  <Color x:Key="WalletIconShadeColor1">#00E08D3C</Color>
+  <Color x:Key="WalletIconShadeColor2">#039A5518</Color>
   <Color x:Key="WalletIconShadeColor3">#33000000</Color>
 </ResourceDictionary>
