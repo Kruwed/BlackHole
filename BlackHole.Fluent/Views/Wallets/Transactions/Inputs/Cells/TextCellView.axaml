@@ -14,12 +14,21 @@
                                      NegativeBrush="{StaticResource PositiveBrush}"
                                      ZeroBrush="{StaticResource UncertainBrush}" />
   </UserControl.Resources>
+  <UserControl.Styles>
+    <!-- The margins make up for the width of the expander column, with and without the expander arrow -->
+    <Style Selector="StackPanel">
+      <Setter Property="Margin" Value="-28 0 0 0" />
+    </Style>
+    <Style Selector="StackPanel.hasExpander">
+      <Setter Property="Margin" Value="-70 0 0 0" />
+    </Style>
+  </UserControl.Styles>
 
-  <StackPanel Orientation="Horizontal" ToolTip.Tip="{Binding Tip, FallbackValue=''}">
+  <!-- Centered in the whole row: the row is wider than this cell by the expander on its left, when there is one -->
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Classes.hasExpander="{Binding HasChildren}" ToolTip.Tip="{Binding Tip, FallbackValue=''}">
 
     <TextBlock IsVisible="{Binding !!NbDiff}"
                FontWeight="Bold"
-               Margin="45 0 0 0"
                HorizontalAlignment="Center"
                VerticalAlignment="Center">
       <TextBlock.Inlines>
@@ -30,7 +39,6 @@
       </TextBlock.Inlines>
     </TextBlock>
     <TextBlock IsVisible="{Binding NbDiff, Converter={x:Static converters:IntConverter.IsNullOrZero}}"
-               Margin="45 0 0 0"
                HorizontalAlignment="Center"
                VerticalAlignment="Center"
                Classes="bold"

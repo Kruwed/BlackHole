@@ -1,3 +1,4 @@
+using System.Globalization;
 using NBitcoin;
 using System.Collections.Generic;
 using BlackHole.Blockchain.TransactionOutputs;
@@ -11,19 +12,20 @@ public abstract class SingleTransactionModel : TransactionModel
 	/// <summary>Height of the block the transaction is in, 0 if the transaction is not confirmed.</summary>
 	public uint BlockHeight { get; init; }
 
-	/// <summary>The date of the transaction, followed by the block it is in and its confirmations, or by "Pending".</summary>
+	/// <summary>When the transaction was confirmed and in which block, or when it was broadcast if it is not confirmed yet.</summary>
 	public string GetDateWithConfirmationStatus()
 	{
+		var localDate = Date.ToLocalTime();
+		var when = $"at {localDate.ToString("HH:mm", CultureInfo.InvariantCulture)} on {localDate.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)}";
+
 		if (!IsConfirmed)
 		{
-			return $"{DateToolTipString} · Pending";
+			return $"Broadcast {when}";
 		}
 
-		var confirmations = $"{Confirmations:N0} confirmation{(Confirmations == 1 ? "" : "s")}";
-
 		return BlockHeight > 0
-			? $"{DateToolTipString} · Block {BlockHeight:N0} · {confirmations}"
-			: $"{DateToolTipString} · {confirmations}";
+			? $"Confirmed in block {BlockHeight.ToString("N0", CultureInfo.InvariantCulture)} {when}"
+			: $"Confirmed {when}";
 	}
 
 	public required Func<string> HexFunction { get; init; }

@@ -59,8 +59,8 @@
   <SolidColorBrush x:Key="NavBarItemSelectedBrush" Color="{StaticResource AcrylicTrimForeground}" />
 
   <LinearGradientBrush x:Key="LogoAccentColor" StartPoint="1,0" EndPoint="0,1">
-      <GradientStop Color="#00FF4D" Offset="0"/>
-      <GradientStop Color="#17C04A" Offset="1"/>
+      <GradientStop Color="#F2A65A" Offset="0"/>
+      <GradientStop Color="#E08D3C" Offset="1"/>
   </LinearGradientBrush>
 
   <Color x:Key="LogoFixedForegroundColor">White</Color>

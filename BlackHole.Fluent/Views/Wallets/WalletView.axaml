@@ -69,8 +69,7 @@
                 <!-- Coinjoin button: submits the checked coins into the next round -->
                 <Button Classes="function"
                         Command="{Binding CoinjoinCommand}"
-                        IsVisible="{Binding IsCoinjoinButtonVisible}"
-                        ToolTip.Tip="Coinjoin the checked coins in a single round. Payments can be added before the round is entered.">
+                        IsVisible="{Binding IsCoinjoinButtonVisible}">
                   <StackPanel Orientation="Horizontal">
                     <PathIcon Data="{StaticResource wallet_action_coinjoin}" />
                     <TextBlock Text="Coinjoin" />
