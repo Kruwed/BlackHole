@@ -6,7 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- AspNetCore. -->
-    <PackageVersion Include="Markdown.Avalonia" Version="11.0.3" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="$(NetPackagesVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="$(NetPackagesVersion)" />
     <PackageVersion Include="NNostr.Client" Version="0.0.55" />

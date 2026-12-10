@@ -14,7 +14,6 @@
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/Dialog.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/FadeOutTextControl.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/InfoMessage.axaml" />
-        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/NavBarItem.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/PreviewItem.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ProgressRing.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ProgressRingArc.axaml" />

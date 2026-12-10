@@ -89,11 +89,6 @@
   <Color x:Key="BorderColor">#66757575</Color>
   <Color x:Key="AcrylicTrimForeground">#FFFFFFFF</Color>
 
-  <SolidColorBrush x:Key="PrivacyControlWhiteListHeaderForeground" Color="#FFFFFF" />
-  <SolidColorBrush x:Key="PrivacyControlWhiteListBackground" Color="{StaticResource SystemAccentColor}"
-                   Opacity="0.5" />
-  <SolidColorBrush x:Key="PrivacyControlBlackListBackground" Color="Transparent" />
-  <SolidColorBrush x:Key="PrivacyControlItemBackground" Color="#2FFFFFFF" />
 
   <SolidColorBrush x:Key="OptimizePrivacyOptionSelectedColor" Color="{StaticResource Layer1BackgroundBrush}" />
 
@@ -101,7 +96,6 @@
 
   <BoxShadows x:Key="OptionButtonShadow">0 2 2 #121212</BoxShadows>
 
-  <SolidColorBrush x:Key="LogoBaseColor" Color="#FFFFFF" />
 
   <SolidColorBrush x:Key="TagsBoxItemBackground" Color="#323232" />
 
@@ -118,9 +112,6 @@
                     Opacity="0" />
 
   <!-- Privacy colors -->
-  <SolidColorBrush x:Key="PrivacyLevelStrongBrush" Color="#5A8F4B" />
-  <SolidColorBrush x:Key="PrivacyLevelMediumBrush" Color="#536A4B" />
-  <SolidColorBrush x:Key="PrivacyLevelNoneBrush" Color="#383838" />
 
   <!-- TreeDataGrid -->
   <SolidColorBrush x:Key="TreeDataGridChildRowBackground" Color="{StaticResource Layer1BackgroundBrushLight1}" />
@@ -128,9 +119,6 @@
   <!-- Network badge -->
   <Color x:Key="NetworkBadgeColor">Gold</Color>
 
-  <!-- MusicBox -->
-  <Color x:Key="CoinjoinWaveDefaultColor">#FFB85C14</Color>
-  <Color x:Key="CoinjoinWaveCriticalColor">#FF7800</Color>
 
   <!-- WalletIcon -->
   <Color x:Key="WalletIconBackgroundStartColor">#FF646464</Color>

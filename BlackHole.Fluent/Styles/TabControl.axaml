@@ -7,12 +7,12 @@
 
   <Style Selector="TabControl.Settings TabItem">
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="MinHeight" Value="50" />
+    <Setter Property="MinHeight" Value="30" />
     <Setter Property="Padding" Value="0" />
   </Style>
 
   <Style Selector="TabControl.Settings TabItem /template/ Border#PART_LayoutRoot">
-    <Setter Property="Margin" Value="0 0 24 24" />
+    <Setter Property="Margin" Value="0 0 24 16" />
   </Style>
 
 </Styles>

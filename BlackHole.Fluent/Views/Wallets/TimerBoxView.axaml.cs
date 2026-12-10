@@ -3,9 +3,9 @@ using Avalonia.Markup.Xaml;
 
 namespace BlackHole.Fluent.Views.Wallets;
 
-public class MusicControlsView : UserControl
+public class TimerBoxView : UserControl
 {
-	public MusicControlsView()
+	public TimerBoxView()
 	{
 		InitializeComponent();
 	}
