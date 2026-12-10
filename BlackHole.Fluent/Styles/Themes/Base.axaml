@@ -13,7 +13,6 @@
   <SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush" Color="{StaticResource SystemBaseLowColor}" />
 
   <Color x:Key="OrangeCoinColor">#F2994A</Color>
-  <Color x:Key="CoinjoinActiveColor">Orange</Color>
   <SolidColorBrush x:Key="DismissColor" Color="#DD4343" />
 
   <SolidColorBrush x:Key="InvisibleButtonBackgroundColor" Opacity="0" Color="{StaticResource SystemBaseHighColor}" />
@@ -56,7 +55,6 @@
   <SolidColorBrush x:Key="FunctionButtonDisabledBackgroundColor" Color="{StaticResource SystemChromeDisabledLowColor}" />
   <SolidColorBrush x:Key="FunctionButtonDisabledForegroundColor" Color="{StaticResource SystemChromeDisabledHighColor}" />
 
-  <SolidColorBrush x:Key="NavBarItemSelectedBrush" Color="{StaticResource AcrylicTrimForeground}" />
 
   <LinearGradientBrush x:Key="LogoAccentColor" StartPoint="1,0" EndPoint="0,1">
       <GradientStop Color="#D07A2E" Offset="0"/>
@@ -65,8 +63,6 @@
 
   <Color x:Key="LogoFixedForegroundColor">White</Color>
 
-  <SolidColorBrush x:Key="PrivacyControlItemBlackListHighlight" Color="{StaticResource SystemAccentColorLight2}" />
-  <SolidColorBrush x:Key="PrivacyControlItemWhiteListHighlight" Color="{StaticResource SystemAccentColorLight2}" />
 
   <SolidColorBrush x:Key="WarningMessageForeground">#DDA73E</SolidColorBrush>
   <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="{StaticResource SystemErrorTextColor}" />
@@ -98,7 +94,6 @@
   <BoxShadows x:Key="EmptyBoxShadow">0 0 0 0 #000000</BoxShadows>
 
   <system:Double x:Key="TreeDataGridRowHeight">38</system:Double>
-  <system:Double x:Key="HistoryTablePlaceholderTextOpacity">0.5</system:Double>
   <Thickness x:Key="HistoryTablePlaceholderPanelMargin">0</Thickness>
 
   <!-- TreeDataGrid -->
@@ -111,9 +106,6 @@
 
   <SolidColorBrush x:Key="ScrollBarThumbFillDisabled" Color="Transparent" />
 
-  <SolidColorBrush x:Key="LowOpacityAccentBrush" Opacity="0.8" Color="{DynamicResource SystemAccentColor}" />
-  <SolidColorBrush x:Key="HighOpacityAccentBrush" Opacity="0.9" Color="{DynamicResource SystemAccentColor}" />
-  <system:Int32 x:Key="WalletNameMaxLength">50</system:Int32>
 
   <!-- ScrollBar -->
   <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="{DynamicResource SystemAccentColor}" />
@@ -135,7 +127,6 @@
   <!-- LineChart -->
   <StaticResource x:Key="LineChartAreaGradientStartStopColor" ResourceKey="SystemAccentColor" />
   <StaticResource x:Key="LineChartAreaGradientEndStopColor" ResourceKey="RegionColor" />
-  <StaticResource x:Key="LineChartAreaGradientCursorStrokeColor" ResourceKey="SystemAccentColor" />
   <StaticResource x:Key="LineChartLineColor" ResourceKey="SystemAccentColor" />
 
   <!-- ComboBox -->
@@ -147,10 +138,5 @@
   <SolidColorBrush x:Key="SystemControlBackgroundBaseLowBrush" Color="{DynamicResource SystemBaseLowColor}" />
 
   <!-- Scripting -->
-  <SolidColorBrush x:Key="ConsoleOutputCommandForegroundColor" Color="{StaticResource SystemAccentColor}" />
-  <SolidColorBrush x:Key="ConsoleOutputResultForegroundColor">White</SolidColorBrush>
-  <SolidColorBrush x:Key="ConsoleOutputErrorForegroundColor" Color="#DD4343" />
-  <SolidColorBrush x:Key="ConsoleInternalOutputResultForegroundColor" Color="SeaGreen" />
-  <SolidColorBrush x:Key="ConsoleOutputSeparatorColor" Color="{StaticResource BorderColor}" />
 
 </ResourceDictionary>

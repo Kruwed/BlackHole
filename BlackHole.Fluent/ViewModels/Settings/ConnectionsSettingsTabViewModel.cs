@@ -5,17 +5,7 @@ using BlackHole.Fluent.ViewModels.Navigation;
 namespace BlackHole.Fluent.ViewModels.Settings;
 
 [AppLifetime]
-[NavigationMetaData(
-	Title = "Connections",
-	Caption = "Manage connections settings",
-	Order = 3,
-	Category = "Settings",
-	Keywords = new[]
-	{
-		"Settings", "Connections", "URI", "Network", "Anonymization",
-		"Tor", "Terminate", "Black Hole", "Shut", "Reset"
-	},
-	IconName = "settings_general_regular")]
+[NavigationMetaData(Title = "Connections")]
 public partial class ConnectionsSettingsTabViewModel : RoutableViewModel
 {
 	public ConnectionsSettingsTabViewModel(UiContext uiContext, ApplicationSettings settings) : base(uiContext)

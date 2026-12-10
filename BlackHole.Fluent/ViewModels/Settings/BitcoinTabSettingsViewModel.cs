@@ -15,17 +15,7 @@ using BlackHole.Models;
 namespace BlackHole.Fluent.ViewModels.Settings;
 
 [AppLifetime]
-[NavigationMetaData(
-	Title = "Bitcoin",
-	Caption = "Manage Bitcoin settings",
-	Order = 1,
-	Category = "Settings",
-	Keywords =
-	[
-		"Settings", "Bitcoin", "Network", "Main", "Signet", "RegTest", "Run", "Node", "Core", "Knots", "Version", "Startup",
-		"Stop", "Shutdown", "Rpc", "Endpoint"
-	],
-	IconName = "settings_bitcoin_regular")]
+[NavigationMetaData(Title = "Bitcoin")]
 public partial class BitcoinTabSettingsViewModel : RoutableViewModel
 {
 	[AutoNotify] private string _bitcoinRpcUri;

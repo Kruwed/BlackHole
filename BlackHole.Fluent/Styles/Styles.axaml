@@ -20,7 +20,6 @@
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/FontSizes.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/IconButton.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/InfoMessage.axaml" />
-  <StyleInclude Source="avares://BlackHole.Fluent/Styles/NavBarItem.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/OptionButton.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/PathIcon.axaml" />
   <StyleInclude Source="avares://BlackHole.Fluent/Styles/Separator.axaml" />

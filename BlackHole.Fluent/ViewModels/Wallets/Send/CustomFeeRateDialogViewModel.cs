@@ -9,9 +9,7 @@ using BlackHole.Models;
 
 namespace BlackHole.Fluent.ViewModels.Wallets.Send;
 
-[NavigationMetaData(
-	Title = "Advanced",
-	NavigationTarget = NavigationTarget.CompactDialogScreen)]
+[NavigationMetaData(Title = "Advanced", NavigationTarget = NavigationTarget.CompactDialogScreen)]
 public partial class CustomFeeRateDialogViewModel : DialogViewModelBase<FeeRate>
 {
 	private readonly TransactionInfo _transactionInfo;
