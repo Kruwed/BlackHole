@@ -67,29 +67,20 @@
 
       <Separator IsVisible="{Binding !!DestinationAddresses.Count}" />
 
-      <!-- Fee -->
+      <!-- Fee: the fee rate when it is known, then the amount it comes to. The amount is what the copy button copies. -->
       <PreviewItem IsVisible="{Binding IsFeeVisible}"
                      Icon="{StaticResource paper_cash_regular}"
                      Label="Fee"
                      CopyableContent="{Binding Fee.Btc, Converter={x:Static conv:MoneyConverters.ToFeeWithoutUnit}}">
-        <ContentControl>
-          <AmountControl Amount="{Binding Fee}" />
-        </ContentControl>
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <TextBlock IsVisible="{Binding IsFeeRateVisible}"
+                     Text="{Binding FeeRate.SatoshiPerByte, Converter={x:Static conv:FeeRateConverters.FeeRateConverter}}"
+                     VerticalAlignment="Center" />
+          <AmountControl Amount="{Binding Fee}" VerticalAlignment="Center" />
+        </StackPanel>
       </PreviewItem>
 
       <Separator IsVisible="{Binding IsFeeVisible}" />
-
-      <!-- Fee Rate-->
-      <PreviewItem IsVisible="{Binding IsFeeRateVisible}"
-                     Icon="{StaticResource paper_cash_regular}"
-                     Label="Fee Rate"
-                     CopyableContent="{Binding FeeRate.SatoshiPerByte}">
-        <ContentControl>
-          <TextBlock Text="{Binding FeeRate.SatoshiPerByte, Converter={x:Static conv:FeeRateConverters.FeeRateConverter}}"/>
-        </ContentControl>
-      </PreviewItem>
-
-      <Separator IsVisible="{Binding IsFeeRateVisible}" />
 
       <!-- Inputs/Outputs -->
       <PreviewItem Icon="{StaticResource input_count}" />
