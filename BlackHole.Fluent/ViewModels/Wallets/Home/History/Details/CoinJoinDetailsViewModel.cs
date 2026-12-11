@@ -19,8 +19,6 @@ public partial class CoinJoinDetailsViewModel : RoutableViewModel
 
 	[AutoNotify] private string _date = "";
 	[AutoNotify] private uint256? _transactionId;
-	[AutoNotify] private FeeRate? _feeRate;
-	[AutoNotify] private bool _feeRateVisible;
 
 	public CoinJoinDetailsViewModel(UiContext uiContext, IWalletModel wallet, CoinJoinTransactionModel transaction) : base(uiContext)
 	{
@@ -61,8 +59,6 @@ public partial class CoinJoinDetailsViewModel : RoutableViewModel
 			Date = transaction.GetDateWithConfirmationStatus();
 			Costs.Update(transaction.CoinjoinCosts, transaction.Amount);
 			TransactionId = transaction.Id;
-			FeeRate = transaction.FeeRate;
-			FeeRateVisible = FeeRate is not null && FeeRate != FeeRate.Zero;
 		}
 	}
 }

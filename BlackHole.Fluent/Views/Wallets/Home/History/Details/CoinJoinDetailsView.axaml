@@ -3,7 +3,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:details="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Home.History.Details"
-             xmlns:conv="clr-namespace:BlackHole.Fluent.Converters"
              xmlns:coinjoins="clr-namespace:BlackHole.Fluent.Views.Wallets.Coinjoins"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:DataType="details:CoinJoinDetailsViewModel"
@@ -40,34 +39,20 @@
       <DockPanel Margin="0 -35 0 0" LastChildFill="True">
         <Grid ColumnDefinitions="*,30,*">
           <StackPanel Grid.Column="0">
-            <TextBlock Margin="35 0 25 0" Text="Inputs" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
+            <TextBlock Text="Inputs" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
             <coinjoins:CoinjoinCoinListView Margin="10 15 10 0" DataContext="{Binding InputList}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
           </StackPanel>
           <PathIcon Grid.Column="1" Opacity="0.6" Margin="0 48 0 0" VerticalAlignment="Top" Data="{StaticResource arrow_right_regular}"/>
           <StackPanel Grid.Column="2">
-            <TextBlock Margin="35 0 25 0" Text="Outputs" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
+            <TextBlock Text="Outputs" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
             <coinjoins:CoinjoinCoinListView Margin="10 15 10 0" DataContext="{Binding OutputList}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
           </StackPanel>
         </Grid>
       </DockPanel>
       <Separator />
 
-      <!-- Fee Rate-->
-      <PreviewItem IsVisible="{Binding FeeRateVisible}"
-                     Icon="{StaticResource paper_cash_regular}"
-                     Label="Fee Rate"
-                     CopyableContent="{Binding FeeRate.SatoshiPerByte}">
-        <ContentControl>
-         <TextBlock Text="{Binding FeeRate.SatoshiPerByte, Converter={x:Static conv:FeeRateConverters.FeeRateConverter}}" />
-        </ContentControl>
-      </PreviewItem>
-
-      <Separator IsVisible="{Binding FeeRateVisible}" />
-
+      <!-- What the coinjoin cost. The fee rate of a coinjoin is not known: it has inputs that are not the wallet's. -->
       <coinjoins:CoinjoinCostsView DataContext="{Binding Costs}" />
-
-      <!-- Confirmation Time -->
-
 
       <!-- Hex -->
       <PreviewItem Icon="{StaticResource binary_file}"
