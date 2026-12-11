@@ -17,8 +17,9 @@ public abstract partial class CoinListItem : ViewModelBase, ITreeDataGridExpande
 	[AutoNotify] private bool _isControlSelected;
 	[AutoNotify] private bool _isControlPointerOver;
 	[AutoNotify] private bool _isExpanded;
-	[AutoNotify] private bool _isCoinjoining;
 	[AutoNotify] private bool _canBeSelected;
+	[AutoNotify] private CoinStatus _status;
+	[AutoNotify] private string? _statusToolTip;
 
 	protected CoinListItem(UiContext uiContext) : base(uiContext)
 	{
@@ -48,17 +49,7 @@ public abstract partial class CoinListItem : ViewModelBase, ITreeDataGridExpande
 
 	public IReadOnlyCollection<CoinViewModel> Children { get; protected set; } = new List<CoinViewModel>();
 
-	public bool IsConfirmed { get; protected set; }
-
-	public bool IsBanned { get; protected set; }
-
-	public string ConfirmationStatus { get; protected set; } = "";
-
 	public Amount Amount { get; protected set; } = new(Money.Zero);
-
-	public string? BannedUntilUtcToolTip { get; protected set; }
-
-	public DateTimeOffset? BannedUntilUtc { get; protected set; }
 
 	public bool IsChild { get; set; }
 

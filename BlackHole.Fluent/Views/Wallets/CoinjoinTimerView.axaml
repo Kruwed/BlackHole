@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:wallets="clr-namespace:BlackHole.Fluent.ViewModels.Wallets"
+             IsVisible="{Binding IsCoinjoinTimerVisible^, FallbackValue=False}"
+             x:DataType="wallets:WalletViewModel"
+             x:CompileBindings="True"
+             mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="32"
+             x:Class="BlackHole.Fluent.Views.Wallets.CoinjoinTimerView">
+  <!-- The coinjoin that was started: what it is doing, then how far its current phase is, between the time that passed and the time that is left.
+       It is as tall as the buttons it stands next to, so the line does not move when it shows up. -->
+  <StackPanel VerticalAlignment="Center" ClipToBounds="True">
+    <TextBlock Text="{Binding CoinJoinStateViewModel.CurrentStatus}"
+               ToolTip.Tip="{Binding CoinJoinStateViewModel.CurrentStatus}"
+               FontSize="13" LineHeight="17" TextTrimming="CharacterEllipsis" />
+
+    <!-- If the room is too narrow for all of them, the time that is left is kept the longest and the bar goes first -->
+    <DockPanel Height="15" TextElement.FontFamily="{StaticResource MonospacedFont}" TextElement.FontSize="11">
+      <TextBlock DockPanel.Dock="Right" Text="{Binding CoinJoinStateViewModel.RightText}" VerticalAlignment="Center" Margin="8 0 0 0"
+                 IsVisible="{Binding CoinJoinStateViewModel.RightText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock DockPanel.Dock="Left" Text="{Binding CoinJoinStateViewModel.LeftText}" VerticalAlignment="Center" Margin="0 0 8 0"
+                 IsVisible="{Binding CoinJoinStateViewModel.LeftText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+      <!-- The bar has the color of the buttons next to it -->
+      <ProgressBar Minimum="0" Maximum="100" MinWidth="0" VerticalAlignment="Center"
+                   IsIndeterminate="{Binding CoinJoinStateViewModel.IsCountDownDelayHappening}"
+                   Value="{Binding CoinJoinStateViewModel.ProgressValue}"
+                   Foreground="{DynamicResource FunctionButtonBackgroundColor}">
+        <ProgressBar.Background>
+          <SolidColorBrush Color="{DynamicResource SystemBaseMediumColor}" Opacity="0.5" />
+        </ProgressBar.Background>
+      </ProgressBar>
+    </DockPanel>
+  </StackPanel>
+</UserControl>

@@ -6,6 +6,7 @@
              xmlns:history="using:BlackHole.Fluent.Views.Wallets.Home.History"
              xmlns:shell="clr-namespace:BlackHole.Fluent.Views.Shell"
              xmlns:coins="clr-namespace:BlackHole.Fluent.Views.Wallets.Coins"
+             xmlns:walletViews="clr-namespace:BlackHole.Fluent.Views.Wallets"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="850"
              x:DataType="wallets:WalletViewModel"
              x:CompileBindings="True"
@@ -38,8 +39,8 @@
         <!-- Coins the wallet owns -->
         <TabItem Header="Coins">
           <DockPanel>
-            <!-- One line: select all and the selection on the left; the actions on the right -->
-            <DockPanel DockPanel.Dock="Top" Margin="0 0 0 8" LastChildFill="False">
+            <!-- One line: select all and the selection on the left; the actions on the right, with the timer of the coinjoin before them -->
+            <DockPanel DockPanel.Dock="Top" Margin="0 0 0 8">
               <DockPanel.Styles>
                 <Style Selector="Button.function">
                   <Setter Property="Padding" Value="10,2" />
@@ -66,7 +67,7 @@
 
               <!-- Actions: done with the coins checked below -->
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <!-- Coinjoin button: submits the checked coins into the next round -->
+                <!-- Coinjoin button: opens the menu that submits the checked coins into the next round, or that stops the coinjoin that is running -->
                 <Button Classes="function"
                         Command="{Binding CoinjoinCommand}"
                         IsVisible="{Binding IsCoinjoinButtonVisible}">
@@ -95,6 +96,16 @@
                   </StackPanel>
                 </Button>
               </StackPanel>
+
+              <!-- The timer of the coinjoin stands right before the Coinjoin button. Its column takes the room that is left in the line,
+                   up to the full width of the timer, so the timer gets narrower instead of covering what is next to it. -->
+              <Grid Margin="16 0" ClipToBounds="True">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="1000*" MaxWidth="300" />
+                </Grid.ColumnDefinitions>
+                <walletViews:CoinjoinTimerView Grid.Column="1" />
+              </Grid>
             </DockPanel>
             <coins:CoinListView DataContext="{Binding CoinList}" />
           </DockPanel>

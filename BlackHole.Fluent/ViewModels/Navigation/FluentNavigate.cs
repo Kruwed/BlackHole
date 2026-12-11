@@ -152,9 +152,9 @@ public partial class FluentNavigate
 		UiContext.Navigate(navigationTarget).To(new ShuttingDownViewModel(UiContext, applicationViewModel, restart), navigationMode);
 	}
 
-	public FluentDialog<bool> CoinJoinPayments(IWalletModel walletModel, Wallet wallet, bool startsCoinjoin = false, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
+	public FluentDialog<bool> CoinJoinPayments(IWalletModel walletModel, Wallet wallet, CoinJoinStateViewModel coinJoinState, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
 	{
-		var dialog = new CoinJoinPaymentsViewModel(UiContext, walletModel, wallet, ShowQrCodeCameraDialogAsync, startsCoinjoin);
+		var dialog = new CoinJoinPaymentsViewModel(UiContext, walletModel, wallet, coinJoinState, ShowQrCodeCameraDialogAsync);
 		var target = UiContext.Navigate(navigationTarget);
 		target.To(dialog, navigationMode);
 

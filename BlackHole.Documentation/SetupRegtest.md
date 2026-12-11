@@ -113,5 +113,5 @@ Here you will have to build from source, follow [these instructions here](https:
 9. Generate a receive address in Black Hole, now go to Bitcoin Core to the Send tab.
 10. Send 1 BTC to that address.
 11. Now let the coinjoin happen automatically in both wallets.
-12. If you see `Waiting for confirmed funds` in the timer box you can generate a block in Bitcoin Core to continue coinjoining:
+12. If you see `The selected coins are not confirmed` next to the Coinjoin button you can generate a block in Bitcoin Core to continue coinjoining:
 `generatetoaddress 1 <replace_new_address_here>`
