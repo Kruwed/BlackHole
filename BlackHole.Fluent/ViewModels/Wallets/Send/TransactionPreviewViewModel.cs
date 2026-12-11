@@ -65,15 +65,11 @@ public partial class TransactionPreviewViewModel : RoutableViewModel
 						CanUndo = _undoHistory.Count != 0;
 					}
 				});
-
-		ChangeCoinsCommand = ReactiveCommand.CreateFromTask(OnChangeCoinsAsync);
 	}
 
 	public TransactionSummaryViewModel TransactionSummary { get; }
 
 	public ICommand AdjustFeeCommand { get; }
-
-	public ICommand ChangeCoinsCommand { get; }
 
 	public ICommand UndoCommand { get; }
 
@@ -154,25 +150,6 @@ public partial class TransactionPreviewViewModel : RoutableViewModel
 		if (newTransaction is { })
 		{
 			UpdateTransaction(newTransaction);
-		}
-	}
-
-	/// <summary>Lets the user change which of the coins selected at the beginning are spent by the transaction.</summary>
-	private async Task OnChangeCoinsAsync()
-	{
-		var currentCoins = _info.Coins.Select(_sendFlow.CoinList.GetCoinModel).ToList();
-
-		var selectedCoins = await Navigate().To().SelectCoinsDialog(_walletModel, currentCoins, _sendFlow).GetResultAsync();
-
-		if (selectedCoins is { })
-		{
-			if (_info.Coins.ToHashSet().SetEquals(selectedCoins))
-			{
-				return;
-			}
-
-			_info.Coins = selectedCoins;
-			await BuildAndUpdateAsync();
 		}
 	}
 

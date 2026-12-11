@@ -8,7 +8,6 @@ using Avalonia.Controls.Models.TreeDataGrid;
 using Avalonia.Controls.Templates;
 using Avalonia.Threading;
 using NBitcoin;
-using BlackHole.Fluent.Controls.Sorting;
 using BlackHole.Fluent.Infrastructure;
 using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.TreeDataGrid;
