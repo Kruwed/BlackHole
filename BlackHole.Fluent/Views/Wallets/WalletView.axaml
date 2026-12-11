@@ -38,8 +38,8 @@
         <!-- Coins the wallet owns -->
         <TabItem Header="Coins">
           <DockPanel>
-            <!-- One line: select all and the selection on the left; the coin count and the actions on the right -->
-            <DockPanel DockPanel.Dock="Top" Margin="0 0 0 8">
+            <!-- One line: select all and the selection on the left; the actions on the right -->
+            <DockPanel DockPanel.Dock="Top" Margin="0 0 0 8" LastChildFill="False">
               <DockPanel.Styles>
                 <Style Selector="Button.function">
                   <Setter Property="Padding" Value="10,2" />
@@ -95,9 +95,6 @@
                   </StackPanel>
                 </Button>
               </StackPanel>
-
-              <!-- Count of the coins, with the unconfirmed ones in parentheses -->
-              <TextBlock Text="{Binding CoinCountSummary^}" VerticalAlignment="Center" HorizontalAlignment="Right" Opacity="0.7" Margin="0 0 14 0" />
             </DockPanel>
             <coins:CoinListView DataContext="{Binding CoinList}" />
           </DockPanel>
