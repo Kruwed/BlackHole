@@ -4,7 +4,9 @@ using NBitcoin;
 using ReactiveUI;
 using System.Reactive.Linq;
 using BlackHole.Blockchain.TransactionOutputs;
+using BlackHole.Fluent.Extensions;
 using BlackHole.Fluent.Helpers;
+using BlackHole.Services;
 
 namespace BlackHole.Fluent.Models.Wallets;
 
@@ -28,12 +30,11 @@ public partial class CoinModel : ReactiveObject
 		BtcAddress = coin.ScriptPubKey.GetDestinationAddress(network)?.ToString();
 
 		Key = coin.Outpoint.GetHashCode();
-		BannedUntilUtc = coin.BannedUntilUtc;
 
 		IsConfirmed = coin.Confirmed;
 		IsCoinJoinInProgress = coin.CoinJoinInProgress;
 		IsBanned = coin.IsBanned;
-		BannedUntilUtcToolTip = $"Can't participate in coinjoin until: {coin.BannedUntilUtc}";
+		BannedUntilUtcToolTip = GetBannedToolTip(coin.BannedUntilUtc);
 
 		var confirmations = coin.GetConfirmations(services.GetTipHeight());
 		Confirmations = confirmations;
@@ -50,8 +51,6 @@ public partial class CoinModel : ReactiveObject
 
 	public OutPoint Outpoint => Coin.Outpoint;
 
-	public DateTimeOffset? BannedUntilUtc { get; }
-
 	/// <summary>Subscribes to property changes of underlying SmartCoin.</summary>
 	/// <remarks>This method is not thread safe. Make sure it's not called concurrently.</remarks>
 	public void SubscribeToCoinChanges(CompositeDisposable disposable)
@@ -65,18 +64,33 @@ public partial class CoinModel : ReactiveObject
 
 		this.WhenAnyValue(c => c.Coin.Confirmed).BindTo(this, x => x.IsConfirmed).DisposeWith(disposable);
 		this.WhenAnyValue(c => c.Coin.CoinJoinInProgress).BindTo(this, x => x.IsCoinJoinInProgress).DisposeWith(disposable);
-		this.WhenAnyValue(c => c.Coin.BannedUntilUtc).Select(_ => Coin.IsBanned).BindTo(this, x => x.IsBanned).DisposeWith(disposable);
-		this.WhenAnyValue(c => c.Coin.BannedUntilUtc).WhereNotNull().Subscribe(x => BannedUntilUtcToolTip = $"Can't participate in coinjoin until: {x:g}").DisposeWith(disposable);
+		this.WhenAnyValue(c => c.Coin.BannedUntilUtc).Subscribe(x => BannedUntilUtcToolTip = GetBannedToolTip(x)).DisposeWith(disposable);
 
-		this.WhenAnyValue(c => c.Coin.Height).Select(_ => Coin.GetConfirmations(_services.GetTipHeight())).Subscribe(
-			confirmations =>
-			{
-				Confirmations = confirmations;
-				ConfirmedToolTip = TextHelpers.GetConfirmationText(confirmations);
-			}).DisposeWith(disposable);
+		// A ban ends when its time is up. Nothing changes on the coin then, so a timer tells when it is over.
+		this.WhenAnyValue(c => c.Coin.BannedUntilUtc)
+			.Select(bannedUntil => bannedUntil is { } until && until > DateTimeOffset.UtcNow
+				? Observable.Timer(until, RxApp.MainThreadScheduler).Select(_ => false).StartWith(true)
+				: Observable.Return(false))
+			.Switch()
+			.BindTo(this, x => x.IsBanned)
+			.DisposeWith(disposable);
+
+		// The number of the confirmations grows with every new block.
+		this.WhenAnyValue(c => c.Coin.Height).ToSignal()
+			.Merge(_services.EventBus.AsObservable<NetworkTipHeightChanged>().ToSignal())
+			.Select(_ => Coin.GetConfirmations(_services.GetTipHeight()))
+			.Subscribe(
+				confirmations =>
+				{
+					Confirmations = confirmations;
+					ConfirmedToolTip = TextHelpers.GetConfirmationText(confirmations);
+				}).DisposeWith(disposable);
 
 		_subscribedToCoinChanges = true;
 	}
+
+	private static string? GetBannedToolTip(DateTimeOffset? bannedUntil) =>
+		bannedUntil is { } until ? $"Banned from coinjoining until {until.ToUserFacingString()}" : null;
 
 	public bool IsSameAddress(CoinModel anotherCoin) => anotherCoin.Coin.HdPubKey == Coin.HdPubKey;
 

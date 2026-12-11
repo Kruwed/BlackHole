@@ -30,26 +30,6 @@ public static class CoinListDataGridSource
 		return result;
 	}
 
-	private static int GetIndicatorPriority(CoinListItem x)
-	{
-		if (x.IsCoinjoining)
-		{
-			return 1;
-		}
-
-		if (x.BannedUntilUtc.HasValue)
-		{
-			return 2;
-		}
-
-		if (!x.IsConfirmed)
-		{
-			return 3;
-		}
-
-		return 0;
-	}
-
 	private static IColumn<CoinListItem> IndicatorsColumn()
 	{
 		return new HierarchicalExpanderColumn<CoinListItem>(
@@ -60,8 +40,8 @@ public static class CoinListDataGridSource
 				GridLength.Auto,
 				new TemplateColumnOptions<CoinListItem>
 				{
-					CompareAscending = Sort<CoinListItem>.Ascending(GetIndicatorPriority),
-					CompareDescending = Sort<CoinListItem>.Descending(GetIndicatorPriority)
+					CompareAscending = Sort<CoinListItem>.Ascending(x => x.Status),
+					CompareDescending = Sort<CoinListItem>.Descending(x => x.Status)
 				}),
 			group => group.Children,
 			node => node.HasChildren(),

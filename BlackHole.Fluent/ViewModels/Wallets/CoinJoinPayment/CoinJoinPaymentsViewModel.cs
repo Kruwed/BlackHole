@@ -40,17 +40,29 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 	[AutoNotify] private bool _hasCompletedPayments;
 	[AutoNotify] private int _totalPaymentCount;
 
-	/// <param name="startsCoinjoin"><c>true</c> if the dialog is the last step before a coinjoin is started: the user can add payments and then starts the coinjoin or cancels it.</param>
-	public CoinJoinPaymentsViewModel(UiContext uiContext, IWalletModel walletModel, Wallet wallet, ShowQrCodeCameraDialog showQrCodeCameraDialog, bool startsCoinjoin = false) : base(uiContext)
+	/// <summary>
+	/// The menu of the Coinjoin button. Before a coinjoin it is the last step: the user can add payments and then starts the coinjoin or changes their mind.
+	/// While a coinjoin is running the payments can still be changed, and the menu is where the coinjoin is stopped.
+	/// The result is <c>true</c> if the user chose to start, or to stop, the coinjoin.
+	/// </summary>
+	public CoinJoinPaymentsViewModel(UiContext uiContext, IWalletModel walletModel, Wallet wallet, CoinJoinStateViewModel coinJoinState, ShowQrCodeCameraDialog showQrCodeCameraDialog) : base(uiContext)
 	{
 		_showQrCodeCameraDialog = showQrCodeCameraDialog;
-		StartsCoinjoin = startsCoinjoin;
+		StopsCoinjoin = coinJoinState.IsStarted;
 
 		_wallet = wallet;
 		_walletModel = walletModel;
 
 		SetupCancel(enableCancel: true, enableCancelOnEscape: true, enableCancelOnPressed: true);
-		NextCommand = ReactiveCommand.Create(() => Close(DialogResultKind.Normal, true));
+
+		// A coinjoin cannot be stopped once its round is under way, the button is greyed out then.
+		var canExecuteNext = StopsCoinjoin ? coinJoinState.CanStop.ObserveOn(RxApp.MainThreadScheduler) : Observable.Return(true);
+		NextCommand = ReactiveCommand.Create(() => Close(DialogResultKind.Normal, true), canExecuteNext);
+
+		// The reason is told while the coinjoin is there but it cannot be stopped.
+		IsStopUnavailable = StopsCoinjoin
+			? coinJoinState.WhenAnyValue(x => x.IsStarted).CombineLatest(coinJoinState.CanStop, (isStarted, canStop) => isStarted && !canStop).ObserveOn(RxApp.MainThreadScheduler)
+			: Observable.Return(false);
 
 		this.ValidateProperty<CoinJoinPaymentsViewModel, string>(x => x.To, ValidateToField);
 		this.ValidateProperty<CoinJoinPaymentsViewModel, decimal?>(x => x.AmountBtc, ValidateAmount);
@@ -83,9 +95,13 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 
 	public bool IsQrButtonVisible => UiContext.QrCodeReader.IsPlatformSupported;
 
-	public bool StartsCoinjoin { get; }
+	/// <summary><c>true</c> if a coinjoin was running when the menu was opened, so the menu stops it instead of starting one.</summary>
+	public bool StopsCoinjoin { get; }
 
-	public string NextText => StartsCoinjoin ? "Start coinjoin" : "Done";
+	public string NextText => StopsCoinjoin ? "Stop coinjoin" : "Start coinjoin";
+
+	/// <summary>Whether the running coinjoin cannot be stopped at the moment.</summary>
+	public IObservable<bool> IsStopUnavailable { get; }
 
 	public int MaxPaymentsPerRound => 4;
 

@@ -176,11 +176,6 @@ public class AliceClient
 		}
 	}
 
-	public void Finish()
-	{
-		SmartCoin.CoinJoinInProgress = false;
-	}
-
 	public async Task RemoveInputAsync(CancellationToken cancellationToken)
 	{
 		await _arenaClient.RemoveInputAsync(RoundId, AliceId, cancellationToken).ConfigureAwait(false);

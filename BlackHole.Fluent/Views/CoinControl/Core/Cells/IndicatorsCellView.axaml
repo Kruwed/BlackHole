@@ -3,44 +3,42 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:coins="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Coins"
+             xmlns:converters="clr-namespace:BlackHole.Fluent.Converters"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:DataType="coins:CoinListItem"
              x:CompileBindings="True"
              x:Class="BlackHole.Fluent.Views.CoinControl.Core.Cells.IndicatorsCellView">
 
-  <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Spacing="3" Margin="14 0 6 0">
-
-    <Panel>
-      <!-- Confirmed -->
-      <PathIcon IsVisible="{Binding IsConfirmed}"
-                Data="{StaticResource checkmark_filled}"
-                Foreground="{DynamicResource TextControlForeground}"
-                Opacity="0.6"
-                Height="11"
-                ToolTip.Tip="{Binding ConfirmationStatus}" />
-      <!-- Pending -->
-      <PathIcon IsVisible="{Binding !IsConfirmed}"
-                Data="{StaticResource clock_regular}"
-                Height="14"
-                Opacity="0.3"
-                ToolTip.Tip="Pending" />
-    </Panel>
-
-    <Panel>
-      <!-- CJ active -->
-      <PathIcon IsVisible="{Binding IsCoinjoining}"
-                Data="{StaticResource wallet_action_coinjoin}"
-                Foreground="{DynamicResource SystemAccentColor}"
-                Height="15"
-                ToolTip.Tip="Coinjoining" />
-    </Panel>
-
-    <!-- Banned -->
-    <PathIcon Data="{StaticResource warning_circle}"
-              IsVisible="{Binding IsBanned}"
-              Foreground="{DynamicResource SystemControlErrorTextForegroundBrush}"
-              Height="14"
-              ToolTip.Tip="{Binding BannedUntilUtcToolTip}" />
-
-  </StackPanel>
+  <!-- A coin has one symbol: the check of a confirmed coin turns into the symbol of the coinjoin while the coin is in a round,
+       and into the warning while the coordinator bans the coin. Only the height of the symbols differs, so they share the same room. -->
+  <PathIcon HorizontalAlignment="Left" Margin="14 0 6 0"
+            Classes.Confirmed="{Binding Status, ConverterParameter={x:Static coins:CoinStatus.Confirmed}, Converter={x:Static converters:EnumToBoolConverter.Instance}}"
+            Classes.Pending="{Binding Status, ConverterParameter={x:Static coins:CoinStatus.Pending}, Converter={x:Static converters:EnumToBoolConverter.Instance}}"
+            Classes.Coinjoining="{Binding Status, ConverterParameter={x:Static coins:CoinStatus.Coinjoining}, Converter={x:Static converters:EnumToBoolConverter.Instance}}"
+            Classes.Banned="{Binding Status, ConverterParameter={x:Static coins:CoinStatus.Banned}, Converter={x:Static converters:EnumToBoolConverter.Instance}}"
+            ToolTip.Tip="{Binding StatusToolTip}">
+    <PathIcon.Styles>
+      <Style Selector="PathIcon.Confirmed">
+        <Setter Property="Data" Value="{StaticResource checkmark_filled}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextControlForeground}" />
+        <Setter Property="Opacity" Value="0.6" />
+        <Setter Property="Height" Value="11" />
+      </Style>
+      <Style Selector="PathIcon.Pending">
+        <Setter Property="Data" Value="{StaticResource clock_regular}" />
+        <Setter Property="Opacity" Value="0.3" />
+        <Setter Property="Height" Value="14" />
+      </Style>
+      <Style Selector="PathIcon.Coinjoining">
+        <Setter Property="Data" Value="{StaticResource wallet_action_coinjoin}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" />
+        <Setter Property="Height" Value="15" />
+      </Style>
+      <Style Selector="PathIcon.Banned">
+        <Setter Property="Data" Value="{StaticResource warning_circle}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemControlErrorTextForegroundBrush}" />
+        <Setter Property="Height" Value="14" />
+      </Style>
+    </PathIcon.Styles>
+  </PathIcon>
 </UserControl>

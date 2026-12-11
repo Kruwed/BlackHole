@@ -10,7 +10,7 @@
                    IsVisible="{Binding Path=Amount, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
           <TextBlock.Inlines>
             <!-- It is important not to add line breaks here as line breaks add a whitespace -->
-            <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnly}}" Foreground="#A0B8B8B8"/><Run FontWeight="Bold" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnly}}" />
+            <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnly}}" Foreground="{StaticResource AmountDimmedForegroundBrush}"/><Run FontWeight="Bold" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnly}}" />
           </TextBlock.Inlines>
         </TextBlock>
       </ControlTemplate>
@@ -30,7 +30,7 @@
                          DataContext="{Binding Path=Amount, RelativeSource={RelativeSource TemplatedParent}}">
                 <TextBlock.Inlines>
                   <Run FontWeight="Bold" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToSign}}" Foreground="#A058A553"/>
-                  <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnly}}" Foreground="#A0B8B8B8"/><Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnly}}" />
+                  <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnly}}" Foreground="{StaticResource AmountDimmedForegroundBrush}"/><Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnly}}" />
                 </TextBlock.Inlines>
               </TextBlock>
             </StackPanel>
@@ -43,7 +43,7 @@
                          DataContext="{Binding Path=Amount, RelativeSource={RelativeSource TemplatedParent}}">
                 <TextBlock.Inlines>
                   <Run FontWeight="Bold" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToSign}}" Foreground="#A0B43434"/>
-                  <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnly}}" Foreground="#A0B8B8B8"/><Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnly}}"/>
+                  <Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcIrrelevantOnly}}" Foreground="{StaticResource AmountDimmedForegroundBrush}"/><Run FontWeight="Regular" Text="{Binding Path=Btc, Converter={x:Static converters:MoneyConverters.ToBtcRelevantOnly}}"/>
                 </TextBlock.Inlines>
               </TextBlock>
             </StackPanel>

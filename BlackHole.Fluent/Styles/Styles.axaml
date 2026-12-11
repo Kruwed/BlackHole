@@ -7,6 +7,8 @@
     <KeySpline x:Key="FluentKeySpline">0.4,0,0.6,1</KeySpline>
     <FontFamily x:Key="MonospacedFont">avares://BlackHole.Fluent/Assets/Fonts#Roboto Mono</FontFamily>
     <FontFamily x:Key="AmountsFont">avares://BlackHole.Fluent/Assets/Fonts#Amounts Mono</FontFamily>
+    <!-- The grey of the part of an amount that carries no value, like its leading zeros. The part that matters has the color of the text. -->
+    <SolidColorBrush x:Key="AmountDimmedForegroundBrush" Color="#A0B8B8B8" />
     <FontFamily x:Key="BlackHoleLogoTextFont">avares://BlackHole.Fluent/Assets/Fonts#Objectivity</FontFamily>
     <sys:Int32 x:Key="MaxLabelLength">50</sys:Int32>
     <x:Double x:Key="LabelMaxWidth">120</x:Double>
