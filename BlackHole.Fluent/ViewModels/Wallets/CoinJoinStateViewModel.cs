@@ -33,7 +33,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	private const string NoCoinsEligibleToMixMessage = "The selected coins cannot be coinjoined";
 	private const string UserInSendWorkflowMessage = "Awaiting closure of send dialog";
 	private const string GeneralErrorMessage = "Awaiting valid conditions";
-	private const string NoCoordinatorConfiguredMessage = "No coordinator is configured. Set one in the settings";
+	private const string NoCoordinatorConfiguredMessage = "Set a coordinator in the settings to coinjoin";
 	private const string WaitingForConfirmedFunds = "The selected coins are not confirmed";
 	private const string CoinsRejectedMessage = "The selected coins are rejected from coinjoining";
 	private const string OnlyImmatureCoinsAvailableMessage = "The selected coins are immature";
