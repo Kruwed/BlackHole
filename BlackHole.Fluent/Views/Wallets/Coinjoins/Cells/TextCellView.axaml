@@ -8,16 +8,10 @@
              x:DataType="coinjoins:CoinjoinCoinViewModel"
              x:CompileBindings="True">
 
-  <UserControl.Styles>
-    <!-- The margins make up for the width of the expander column, with and without the expander arrow -->
-    <Style Selector="TextBlock">
-      <Setter Property="Margin" Value="-28 0 0 0" />
-    </Style>
-    <Style Selector="TextBlock.hasExpander">
-      <Setter Property="Margin" Value="-70 0 0 0" />
-    </Style>
-  </UserControl.Styles>
-
-  <!-- Centered in the whole row: the row is wider than this cell by the expander on its left, when there is one -->
-  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Classes="bold" Classes.hasExpander="{Binding HasChildren}" Text="{Binding TitleText}"/>
+  <!-- In the middle of the whole row and not only of this cell: the row also has the cell of the expander on the left -->
+  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Classes="bold" Text="{Binding TitleText}">
+    <Interaction.Behaviors>
+      <CenterInTreeDataGridRowBehavior />
+    </Interaction.Behaviors>
+  </TextBlock>
 </UserControl>
