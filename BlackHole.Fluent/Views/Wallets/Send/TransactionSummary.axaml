@@ -13,19 +13,11 @@
   <StackPanel Spacing="15">
 
     <!-- Amount -->
-    <DockPanel>
-      <Button Classes="activeHyperLink"
-              Command="{Binding Parent.ChangeCoinsCommand}"
-              Content="Review coins"
-              Margin="10 0"
-              VerticalAlignment="Center"
-              DockPanel.Dock="Right" />
-      <PreviewItem Icon="{StaticResource btc_logo}"
-                     Label="Amount" HorizontalContentAlignment="Stretch"
-                     CopyableContent="{Binding Amount.Btc}">
-        <AmountControl Amount="{Binding Amount}" />
-      </PreviewItem>
-    </DockPanel>
+    <PreviewItem Icon="{StaticResource btc_logo}"
+                 Label="Amount" HorizontalContentAlignment="Stretch"
+                 CopyableContent="{Binding Amount.Btc}">
+      <AmountControl Amount="{Binding Amount}" />
+    </PreviewItem>
     <Separator />
 
     <!-- Single Recipient: Address -->
@@ -84,20 +76,15 @@
         </Viewbox>
       </Button>
 
-      <StackPanel Spacing="10">
-        <PreviewItem Icon="{StaticResource paper_cash_regular}"
-                       Label="Fee"
-                       CopyableContent="{Binding Fee.Btc, Converter={x:Static converters:MoneyConverters.ToFeeWithoutUnit}}">
-          <AmountControl Amount="{Binding Fee}" />
-        </PreviewItem>
-
-        <!-- Fee Rate-->
-        <PreviewItem Icon="{StaticResource paper_cash_regular}"
-                     Label="Fee Rate"
-                     CopyableContent="{Binding FeeRate.SatoshiPerByte}">
-         <TextBlock Text="{Binding FeeRate.SatoshiPerByte, Mode=OneWay, Converter={x:Static converters:FeeRateConverters.FeeRateConverter}}" />
-        </PreviewItem>
-      </StackPanel>
+      <!-- The fee rate, then the amount it comes to. The amount is what the copy button copies. -->
+      <PreviewItem Icon="{StaticResource paper_cash_regular}"
+                   Label="Fee"
+                   CopyableContent="{Binding Fee.Btc, Converter={x:Static converters:MoneyConverters.ToFeeWithoutUnit}}">
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <TextBlock Text="{Binding FeeRate.SatoshiPerByte, Mode=OneWay, Converter={x:Static converters:FeeRateConverters.FeeRateConverter}}" VerticalAlignment="Center" />
+          <AmountControl Amount="{Binding Fee}" VerticalAlignment="Center" />
+        </StackPanel>
+      </PreviewItem>
     </DockPanel>
   </StackPanel>
 </UserControl>

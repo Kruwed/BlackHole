@@ -44,7 +44,9 @@
             BorderThickness="1,1,1,0">
       <Panel>
         <Panel Background="{DynamicResource TileRegionColor}" Opacity="0.35" />
-        <StackPanel Margin="10 5" Orientation="Horizontal" Spacing="20">
+        <!-- Every gap is 22 pixels wide: between the ends of the box and what is in it, and on both sides of the separator.
+             2 of them are the empty sides of the icon of the stop button, so the margins and the spacing next to it are 20. -->
+        <StackPanel Margin="22 5 20 5" Orientation="Horizontal" Spacing="20">
           <StackPanel.Styles>
             <Style Selector="Button:disabled PathIcon">
               <Setter Property="Foreground" Value="{DynamicResource TextControlForegroundDisabled}" />
@@ -52,7 +54,7 @@
           </StackPanel.Styles>
           <Panel>
             <StackPanel Orientation="Horizontal" Spacing="20" IsVisible="{Binding WalletModel.IsCoinJoinEnabled}">
-              <StackPanel Spacing="5">
+              <StackPanel Spacing="5" Margin="0 0 2 0">
                 <TransitioningContentControl MinWidth="350" MaxWidth="350" MinHeight="18" Content="{Binding CoinJoinStateViewModel.CurrentStatus}">
                   <TransitioningContentControl.PageTransition>
                     <PageSlide Duration="0:0:0.125" Orientation="Vertical" SlideInEasing="0.4,0,0.6,1" SlideOutEasing="0.4,0,0.6,1" />
@@ -79,12 +81,11 @@
                 </DockPanel>
               </StackPanel>
 
-              <Separator Classes="vertical" />
+              <!-- The separator belongs to the stop button, so it is shown only together with it -->
+              <Separator Classes="vertical" IsVisible="{Binding CoinJoinStateViewModel.StopVisible}" />
 
               <!-- A coinjoin is started with the Coinjoin button of the wallet, here it can only be stopped -->
-              <!-- The margin on the right centers the symbol between the separator and the edge of the box -->
               <Button Classes="plain"
-                      Margin="0 0 10 0"
                       IsVisible="{Binding CoinJoinStateViewModel.StopVisible}"
                       Command="{Binding CoinJoinStateViewModel.StopCommand}"
                       ToolTip.Tip="Stop the coinjoin">

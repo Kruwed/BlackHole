@@ -1,13 +1,11 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using Avalonia.Controls;
-using BlackHole.Fluent.Controls.Sorting;
 using BlackHole.Fluent.Helpers;
 using BlackHole.Fluent.Models.Wallets;
 
@@ -96,14 +94,6 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 		TreeDataGridSource.DisposeWith(_disposables);
 		CoinItems = coinItemsCollection;
 
-		// The checkboxes are the first column when coins can be selected.
-		var amountColumn = allowSelection ? 1 : 0;
-
-		Sortables =
-		[
-			new SortableItem("Amount") { SortByAscendingCommand = ReactiveCommand.Create(() => TreeDataGridSource.SortBy(TreeDataGridSource.Columns[amountColumn], ListSortDirection.Ascending)), SortByDescendingCommand = ReactiveCommand.Create(() => TreeDataGridSource.SortBy(TreeDataGridSource.Columns[amountColumn], ListSortDirection.Descending)) },
-		];
-
 		UpdateSelection(CoinItems, initialCoinSelection);
 	}
 
@@ -130,8 +120,6 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 	}
 
 	public HierarchicalTreeDataGridSource<CoinListItem> TreeDataGridSource { get; }
-
-	public IEnumerable<SortableItem> Sortables { get; private set; }
 
 	public void Dispose()
 	{

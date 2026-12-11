@@ -27,8 +27,7 @@
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/TreeDataGrid.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/AmountControl.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/DummyRowsControl.axaml" />
-        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/Sorting/SortControl.axaml" />
-        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ToggleRadioButton.axaml" />
+        <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ToggleButton.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ScrollBar.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/ContentControl.axaml" />
         <MergeResourceInclude Source="avares://BlackHole.Fluent/Controls/WalletIconControl.axaml" />

@@ -13,6 +13,7 @@
                EnableNext="True"
                NextContent="{Binding NextText}"
                EnableCancel="{Binding StartsCoinjoin}"
+               CancelContent="Close"
                IsBusy="{Binding IsBusy}"
                ScrollViewer.VerticalScrollBarVisibility="Auto">
     <ContentArea.Caption>

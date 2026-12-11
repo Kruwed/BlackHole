@@ -1,12 +1,10 @@
 using NBitcoin;
 using System.Collections.Generic;
-using BlackHole.Blockchain.TransactionOutputs;
 using BlackHole.Blockchain.Transactions;
 using BlackHole.Fluent.Models.Transactions;
 using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.AddWallet;
 using BlackHole.Fluent.ViewModels.AddWallet.Create;
-using BlackHole.Fluent.ViewModels.CoinControl;
 using BlackHole.Fluent.ViewModels.Dialogs;
 using BlackHole.Fluent.ViewModels.Dialogs.Authorization;
 using BlackHole.Fluent.ViewModels.Login;
@@ -85,15 +83,6 @@ public partial class FluentNavigate
 		target.To(dialog, navigationMode);
 
 		return new FluentDialog<System.Reactive.Unit>(target.NavigateDialogAsync(dialog, navigationMode));
-	}
-
-	public FluentDialog<IEnumerable<SmartCoin>> SelectCoinsDialog(IWalletModel wallet, IList<CoinModel> selectedCoins, SendFlowModel sendFlow, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
-	{
-		var dialog = new SelectCoinsDialogViewModel(UiContext, wallet, selectedCoins, sendFlow);
-		var target = UiContext.Navigate(navigationTarget);
-		target.To(dialog, navigationMode);
-
-		return new FluentDialog<IEnumerable<SmartCoin>>(target.NavigateDialogAsync(dialog, navigationMode));
 	}
 
 	public void TransactionPreview(IWalletModel walletModel, SendFlowModel sendFlow, NavigationTarget navigationTarget = NavigationTarget.DialogScreen, NavigationMode navigationMode = NavigationMode.Normal)
