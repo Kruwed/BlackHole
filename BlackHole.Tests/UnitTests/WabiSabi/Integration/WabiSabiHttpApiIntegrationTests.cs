@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using NBitcoin;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,7 @@ using BlackHole.Tests.UnitTests.Mocks;
 using BlackHole.Tests.UnitTests.Services;
 using BlackHole.WabiSabi.Client;
 using BlackHole.WabiSabi.Client.CoinJoin.Client;
+using BlackHole.WabiSabi.Client.CoinJoinProgressEvents;
 using BlackHole.WabiSabi.Client.RoundStateAwaiters;
 using BlackHole.WabiSabi.Coordinator;
 using BlackHole.WabiSabi.Coordinator.Models;
@@ -167,9 +169,24 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 
 		var coinJoinClient = WabiSabiFactory.CreateTestCoinJoinClient(_ => apiClient, keyManager, roundStateProvider);
 
+		CoinsLeftInProgress? coinsLeftInProgress = null;
+		coinJoinClient.CoinJoinClientProgress += (_, e) => coinsLeftInProgress = e as CoinsLeftInProgress ?? coinsLeftInProgress;
+
 		// Run the coinjoin client task.
 		var coinjoinResult = await coinJoinClient.StartCoinJoinAsync(() => coins, cts.Token);
-		Assert.True(coinjoinResult is SuccessfulCoinJoinResult);
+		var success = Assert.IsType<SuccessfulCoinJoinResult>(coinjoinResult);
+
+		// The wallet has not seen the broadcast transaction yet, so the coins it spends are left in progress.
+		// The coin that did not fit into the round is free again.
+		Assert.All(success.Coins, coin => Assert.True(coin.CoinJoinInProgress));
+		Assert.All(coins.Except(success.Coins), coin => Assert.False(coin.CoinJoinInProgress));
+		Assert.Equal(inputCount - 1, success.Coins.Count);
+
+		// The coins that were left in progress are announced, so they can be released when the wallet sees them spent.
+		Assert.NotNull(coinsLeftInProgress);
+		Assert.Equal(
+			success.Coins.Select(coin => coin.Outpoint).ToHashSet(),
+			coinsLeftInProgress.Coins.Select(coin => coin.Outpoint).ToHashSet());
 
 		var broadcastedTx = await transactionCompleted.Task; // wait for the transaction to be broadcasted.
 		Assert.NotNull(broadcastedTx);
@@ -260,6 +277,17 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 		var coinJoinClient2 = WabiSabiFactory.CreateTestCoinJoinClient(_ => apiClient2, keyManager2, roundStateProvider);
 		var coinJoinClient3 = WabiSabiFactory.CreateTestCoinJoinClient(_ => apiClient3, keyManager3, roundStateProvider);
 
+		// The first participant signs right away, but the first round only fails when its signing phase times out.
+		// Its coins have to stay in progress all that time: the transaction they signed can be broadcast until the round is over.
+		var participant1RoundEnds = new ConcurrentQueue<(EndRoundState EndRoundState, bool AreCoinsInProgress)>();
+		coinJoinClient1.CoinJoinClientProgress += (_, e) =>
+		{
+			if (e is RoundEnded roundEnded)
+			{
+				participant1RoundEnds.Enqueue((roundEnded.LastRoundState.EndRoundState, participant1Coins.All(coin => coin.CoinJoinInProgress)));
+			}
+		};
+
 		var participant1CoinjoinTask = coinJoinClient1.StartCoinJoinAsync(() => participant1Coins, cts.Token);
 		var participant2CoinjoinTask = coinJoinClient2.StartCoinJoinAsync(() => participant2Coins, cts.Token);
 		var participant3CoinjoinTask = coinJoinClient3.StartCoinJoinAsync(() => participant3Coins, cts.Token);
@@ -269,6 +297,15 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 		Assert.IsType<SuccessfulCoinJoinResult>(await participant1CoinjoinTask);
 		var participant2Result = Assert.IsType<SuccessfulCoinJoinResult>(await participant2CoinjoinTask);
 		Assert.IsType<SuccessfulCoinJoinResult>(await participant3CoinjoinTask);
+
+		Assert.Equal(
+			[(EndRoundState.NotAllAlicesSign, true), (EndRoundState.TransactionBroadcasted, true)],
+			participant1RoundEnds);
+
+		// The coins the broadcast transaction spends are left in progress. The input that was removed from the blame round is free again.
+		Assert.All(participant1Coins, coin => Assert.True(coin.CoinJoinInProgress));
+		Assert.All(participant2Result.Coins, coin => Assert.True(coin.CoinJoinInProgress));
+		Assert.All(participant2Coins.Except(participant2Result.Coins), coin => Assert.False(coin.CoinJoinInProgress));
 
 		var broadcastedTx = await broadcastedTxTcs.Task;
 

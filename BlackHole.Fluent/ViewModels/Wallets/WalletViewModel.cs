@@ -26,7 +26,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	[AutoNotify(SetterModifier = AccessModifier.Protected)] private bool _isCoinJoining;
 
 	[AutoNotify(SetterModifier = AccessModifier.Protected)] private bool _isLoading;
-	[AutoNotify] private bool _isPointerOver;
 	[AutoNotify] private bool _isSelected;
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isSendButtonVisible;
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isCoinjoinButtonVisible;
@@ -39,7 +38,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	public const int HistoryTab = 0;
 	public const int CoinsTab = 1;
 
-	private static readonly TimeSpan CoinjoinBoxLingerTime = TimeSpan.FromSeconds(15);
+	private static readonly TimeSpan CoinjoinTimerLingerTime = TimeSpan.FromSeconds(15);
 
 	private string _title = "";
 	[AutoNotify(SetterModifier = AccessModifier.Protected)] private bool _loaded;
@@ -110,45 +109,43 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			.StartWith((Amount?)null)
 			.ObserveOn(RxApp.MainThreadScheduler);
 
-		CoinCountSummary = CoinList.CoinItems
+		var coinCounts = CoinList.CoinItems
 			.ToObservableChangeSet()
 			.AutoRefreshOnObservable(coin => coin.Coin.WhenAnyValue(x => x.IsConfirmed))
 			.ToCollection()
-			.Select(coins =>
-			{
-				var unconfirmedCount = coins.Count(coin => !coin.Coin.IsConfirmed);
-				var total = $"{coins.Count} coin{TextHelpers.AddSIfPlural(coins.Count)}";
+			.Select(coins => (Total: coins.Count, Unconfirmed: coins.Count(coin => !coin.Coin.IsConfirmed)))
+			.StartWith((Total: 0, Unconfirmed: 0))
+			.ObserveOn(RxApp.MainThreadScheduler)
+			.Replay(1)
+			.RefCount();
 
-				return unconfirmedCount > 0 ? $"{total} ({unconfirmedCount} unconfirmed)" : total;
-			})
-			.StartWith("0 coins")
-			.ObserveOn(RxApp.MainThreadScheduler);
+		CoinCountSummary = coinCounts.Select(counts => $"{counts.Total} coin{TextHelpers.AddSIfPlural(counts.Total)}");
+		UnconfirmedCoinCountSummary = coinCounts.Select(counts => counts.Unconfirmed > 0 ? $" ({counts.Unconfirmed} unconfirmed)" : "");
 
 		CoinJoinStateViewModel = WalletModel.IsCoinJoinEnabled
 			? new CoinJoinStateViewModel(uiContext, WalletModel, Wallet, WalletModel.Coinjoin!)
 			: null;
 
-		// The coinjoin box is shown from the moment the user starts a coinjoin. It goes away at once when the user stops the coinjoin.
+		// The timer of the coinjoin is shown from the moment the user starts a coinjoin. It goes away at once when the user stops the coinjoin.
 		// If the coinjoin ends by itself, it stays for a while to show how it ended.
-		var isCoinjoinStarted = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible) ?? Observable.Return(false);
-		IsTimerBoxVisible = isCoinjoinStarted
+		var isCoinjoinStarted = CoinJoinStateViewModel?.WhenAnyValue(x => x.IsStarted) ?? Observable.Return(false);
+		IsCoinjoinTimerVisible = isCoinjoinStarted
 			.Select(isStarted => isStarted
 				? Observable.Return(true)
 				: CoinJoinStateViewModel is { EndedWithMessage: true }
-					? Observable.Return(false).Delay(CoinjoinBoxLingerTime, RxApp.MainThreadScheduler)
+					? Observable.Return(false).Delay(CoinjoinTimerLingerTime, RxApp.MainThreadScheduler)
 					: Observable.Return(false))
 			.Switch()
 			.StartWith(false)
 			.DistinctUntilChanged()
-			.CombineLatest(this.WhenAnyValue(x => x.IsSelected), (isShown, isSelected) => isShown && isSelected)
 			.ObserveOn(RxApp.MainThreadScheduler);
 
-		// The checked coins are submitted into the next round. A coinjoin that is running has to end before another one is started.
-		var canCoinjoin = CoinJoinStateViewModel?.WhenAnyValue(x => x.StopVisible, isRunning => !isRunning) ?? Observable.Return(false);
-		// The command returns right away, so the button is not greyed out while the dialog that starts the coinjoin is open.
+		// The button opens the menu of the coinjoin. Before a coinjoin the menu starts one with the checked coins, so a coin has to be checked.
+		// While a coinjoin is running the menu is the place where it is stopped, so the button works without any checked coin too.
+		// The command returns right away, so the button is not greyed out while the menu is open.
 		CoinjoinCommand = ReactiveCommand.Create(
-			() => RxApp.MainThreadScheduler.Schedule(async () => await CoinjoinSelectedCoinsAsync()),
-			canCoinjoin.CombineLatest(isAnyCoinSelected, (canStart, isAnySelected) => canStart && isAnySelected).ObserveOn(RxApp.MainThreadScheduler));
+			() => RxApp.MainThreadScheduler.Schedule(async () => await OpenCoinjoinMenuAsync()),
+			isCoinjoinStarted.CombineLatest(isAnyCoinSelected, (isStarted, isAnySelected) => isStarted || isAnySelected).ObserveOn(RxApp.MainThreadScheduler));
 
 
 
@@ -164,7 +161,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	public bool IsWatchOnly => WalletModel.IsWatchOnlyWallet;
 
-	public IObservable<bool> IsTimerBoxVisible { get; }
+	public IObservable<bool> IsCoinjoinTimerVisible { get; }
 
 	public CoinJoinStateViewModel? CoinJoinStateViewModel { get; private set; }
 
@@ -179,8 +176,11 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	/// <summary>The value of the checked coins, or <c>null</c> when no coin is checked.</summary>
 	public IObservable<Amount?> SelectedAmount { get; }
 
-	/// <summary>How many coins the wallet has and how many of them are unconfirmed.</summary>
+	/// <summary>How many coins the wallet has, the unconfirmed ones included.</summary>
 	public IObservable<string> CoinCountSummary { get; }
+
+	/// <summary>How many of the coins are unconfirmed, in parentheses so it continues <see cref="CoinCountSummary"/>. Empty if all the coins are confirmed.</summary>
+	public IObservable<string> UnconfirmedCoinCountSummary { get; }
 
 	public IObservable<Amount> Balance => WalletModel.Balances;
 
@@ -222,10 +222,23 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			.DisposeWith(disposables);
 	}
 
-	private async Task CoinjoinSelectedCoinsAsync()
+	private async Task OpenCoinjoinMenuAsync()
 	{
 		if (CoinJoinStateViewModel is not { } coinJoinState || WalletModel.Coinjoin is not { } coinjoin)
 		{
+			return;
+		}
+
+		if (coinJoinState.IsStarted)
+		{
+			// A coinjoin that is running has to end before another one is started, so the menu offers to stop it.
+			var isStopRequested = await Navigate(NavigationTarget.DialogScreen).To().CoinJoinPayments(WalletModel, Wallet, coinJoinState).GetResultAsync();
+
+			if (isStopRequested)
+			{
+				coinJoinState.Stop();
+			}
+
 			return;
 		}
 
@@ -261,7 +274,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		}
 
 		// The last step before the round: payments can be added to the coinjoin, then the user starts it or changes their mind.
-		var isConfirmed = await Navigate(NavigationTarget.DialogScreen).To().CoinJoinPayments(WalletModel, Wallet, startsCoinjoin: true).GetResultAsync();
+		var isConfirmed = await Navigate(NavigationTarget.DialogScreen).To().CoinJoinPayments(WalletModel, Wallet, coinJoinState).GetResultAsync();
 
 		if (!isConfirmed)
 		{

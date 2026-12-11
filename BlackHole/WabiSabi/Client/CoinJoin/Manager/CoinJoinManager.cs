@@ -30,6 +30,11 @@ public class CoinJoinManager : BackgroundService
 
 	private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
+	/// <summary>
+	/// The longest time the coins that signed a broadcast coinjoin transaction are kept in progress, while the wallet has not seen the transaction.
+	/// </summary>
+	private static readonly TimeSpan SignedCoinsReleaseTimeout = TimeSpan.FromMinutes(10);
+
 	public CoinJoinManager(
 		WalletProvider getWallets,
 		CoordinatorConnection? coordinator,
@@ -49,6 +54,7 @@ public class CoinJoinManager : BackgroundService
 	public event EventHandler<StatusChangedEventArgs>? StatusChanged;
 
 	private readonly ManagerState _state;
+	private readonly SignedCoinTracker _signedCoins = new(SignedCoinsReleaseTimeout);
 	public ImmutableDictionary<WalletId, ImmutableList<SmartCoin>> CoinsInCriticalPhase => _state.CoinsInCriticalPhase;
 	private readonly WalletProvider _getWalletsAsync;
 	private volatile CoordinatorConnection? _coordinator;
@@ -382,6 +388,8 @@ public class CoinJoinManager : BackgroundService
 				await HandleCoinJoinFinalizationAsync(finishedCoinJoin, stoppingToken).ConfigureAwait(false);
 			}
 
+			_signedCoins.ReleaseSpentAndExpired(DateTimeOffset.UtcNow);
+
 			// Updates coinjoin client states.
 			var wallets = await _getWalletsAsync().ConfigureAwait(false);
 
@@ -707,6 +715,12 @@ public class CoinJoinManager : BackgroundService
 		if (sender is not Wallet wallet)
 		{
 			throw new InvalidOperationException("Sender must be a wallet.");
+		}
+
+		if (e is CoinsLeftInProgress coinsLeftInProgress)
+		{
+			// The wallet has not seen the transaction that spends the coins yet. They are released once it has.
+			_signedCoins.Track(coinsLeftInProgress.Coins, DateTimeOffset.UtcNow);
 		}
 
 		NotifyCoinJoinStatusChanged(wallet, e);

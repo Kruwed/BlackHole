@@ -3,9 +3,9 @@ using Avalonia.Markup.Xaml;
 
 namespace BlackHole.Fluent.Views.Wallets;
 
-public class TimerBoxView : UserControl
+public class CoinjoinTimerView : UserControl
 {
-	public TimerBoxView()
+	public CoinjoinTimerView()
 	{
 		InitializeComponent();
 	}

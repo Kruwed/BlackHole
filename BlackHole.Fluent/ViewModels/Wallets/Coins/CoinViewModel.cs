@@ -13,14 +13,21 @@ public class CoinViewModel : CoinListItem
 		Coin = coin;
 		BtcAddress = coin.BtcAddress;
 		Amount = new Amount(coin.Amount);
-		IsConfirmed = coin.IsConfirmed;
-		IsBanned = coin.IsBanned;
-		var confirmationCount = coin.Confirmations;
-		ConfirmationStatus = $"{confirmationCount} confirmation{TextHelpers.AddSIfPlural((int)confirmationCount)}";
-		BannedUntilUtcToolTip = coin.BannedUntilUtcToolTip;
-		BannedUntilUtc = coin.BannedUntilUtc;
 		IsSelected = false;
-		this.WhenAnyValue(x => x.Coin.IsCoinJoinInProgress).BindTo(this, x => x.IsCoinjoining).DisposeWith(_disposables);
+
+		// The state of the coin changes while it is listed: it gets confirmed, it joins and leaves rounds, it gets banned.
+		UpdateStatus();
+		this.WhenAnyValue(
+				x => x.Coin.IsCoinJoinInProgress,
+				x => x.Coin.IsBanned,
+				x => x.Coin.IsConfirmed,
+				x => x.Coin.Confirmations,
+				x => x.Coin.BannedUntilUtcToolTip)
+			.Skip(1)
+			.ObserveOn(RxApp.MainThreadScheduler)
+			.Subscribe(_ => UpdateStatus())
+			.DisposeWith(_disposables);
+
 		this.WhenAnyValue(x => x.CanBeSelected)
 			.Where(b => !b)
 			.Do(_ => IsSelected = false)
@@ -34,6 +41,27 @@ public class CoinViewModel : CoinListItem
 
 	public CoinModel Coin { get; }
 
-
 	public override string Key => Coin.Key.ToString();
+
+	/// <summary>
+	/// A coin has one symbol. What is happening to the coin comes first: a coin in a round or a banned coin does not show that it is confirmed.
+	/// </summary>
+	private void UpdateStatus()
+	{
+		Status = Coin switch
+		{
+			{ IsCoinJoinInProgress: true } => CoinStatus.Coinjoining,
+			{ IsBanned: true } => CoinStatus.Banned,
+			{ IsConfirmed: true } => CoinStatus.Confirmed,
+			_ => CoinStatus.Pending
+		};
+
+		StatusToolTip = Status switch
+		{
+			CoinStatus.Coinjoining => "Coinjoining",
+			CoinStatus.Banned => Coin.BannedUntilUtcToolTip,
+			CoinStatus.Confirmed => $"{Coin.Confirmations} confirmation{TextHelpers.AddSIfPlural((int)Coin.Confirmations)}",
+			_ => "Pending"
+		};
+	}
 }

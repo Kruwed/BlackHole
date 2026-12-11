@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using NBitcoin;
 using System.Reactive.Linq;
-using System.Threading.Tasks;
-using System.Windows.Input;
 using Avalonia.Threading;
 using BlackHole.Fluent.Infrastructure;
 using BlackHole.Fluent.Models.Wallets;
@@ -48,7 +46,9 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	private readonly DispatcherTimer _countdownTimer;
 
 	[AutoNotify] private bool _stopSpreading;
-	[AutoNotify] private bool _stopVisible;
+
+	/// <summary><c>true</c> from the moment the user starts a coinjoin until its coinjoin transaction is made or the coinjoin is stopped.</summary>
+	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isStarted;
 	[AutoNotify] private string _currentStatus = "";
 	[AutoNotify] private double _progressValue;
 	[AutoNotify] private string _leftText = "";
@@ -78,13 +78,12 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 
 		ConfigureStateMachine();
 
-		var stopCommandCanExecute =
+		CanStop =
 			this.WhenAnyValue(
+				x => x.IsStarted,
 				x => x.IsInCriticalPhase,
 				x => x.StopSpreading,
-				(isInCriticalPhase, stopSpreading) => !isInCriticalPhase && !stopSpreading);
-
-		StopCommand = ReactiveCommand.Create(walletCoinjoinModel.Stop, stopCommandCanExecute);
+				(isStarted, isInCriticalPhase, stopSpreading) => isStarted && !isInCriticalPhase && !stopSpreading);
 
 		_countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 		_countdownTimer.Tick += (_, _) => _stateMachine.Fire(Trigger.Tick);
@@ -126,7 +125,12 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 		_walletCoinjoinModel.Start(coins);
 	}
 
-	public ICommand StopCommand { get; }
+	/// <summary>
+	/// Whether the coinjoin can be stopped now: there is one, and its round has not reached the point from where it has to be seen through.
+	/// </summary>
+	public IObservable<bool> CanStop { get; }
+
+	public void Stop() => _walletCoinjoinModel.Stop();
 
 	/// <summary>Whether the coinjoin ended by itself with a message for the user, as opposed to being stopped by the user.</summary>
 	public bool EndedWithMessage => _stopReason is not null;
@@ -141,7 +145,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 			{
 				StopCountDown();
 				StopSpreading = false;
-				StopVisible = false;
+				IsStarted = false;
 				CurrentStatus = _stopReason ?? StoppedMessage;
 			});
 
@@ -149,7 +153,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 			.Permit(Trigger.WalletStoppedCoinJoin, State.Stopped)
 			.OnEntry(() =>
 			{
-				StopVisible = true;
+				IsStarted = true;
 
 				CurrentStatus = WaitingMessage;
 			})

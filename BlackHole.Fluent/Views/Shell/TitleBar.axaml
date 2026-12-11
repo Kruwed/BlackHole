@@ -26,10 +26,16 @@
                      IsVisible="{Binding LoadedWallet, Converter={x:Static ObjectConverters.IsNotNull}}"
                      VerticalAlignment="Center" FontSize="17" Margin="0 0 8 0" />
 
-      <!-- Count of the coins of the wallet, with the unconfirmed ones in parentheses. The margin on the top puts it on the baseline of the balance. -->
-      <TextBlock DockPanel.Dock="Right" Text="{Binding LoadedWallet.CoinCountSummary^}"
+      <!-- Count of the coins of the wallet, with the unconfirmed ones in parentheses. The margin on the top puts it on the baseline of the balance.
+           It has the colors of the balance: the count is as bright as the digits that matter, the unconfirmed part has the grey of the other digits. -->
+      <TextBlock DockPanel.Dock="Right"
                  IsVisible="{Binding LoadedWallet, Converter={x:Static ObjectConverters.IsNotNull}}"
-                 VerticalAlignment="Center" FontSize="17" Opacity="0.7" Margin="0 2 14 0" />
+                 VerticalAlignment="Center" FontSize="17" Margin="0 2 14 0">
+        <TextBlock.Inlines>
+          <!-- It is important not to add line breaks here as line breaks add a whitespace -->
+          <Run Text="{Binding LoadedWallet.CoinCountSummary^}" /><Run Text="{Binding LoadedWallet.UnconfirmedCoinCountSummary^}" Foreground="{StaticResource AmountDimmedForegroundBrush}" />
+        </TextBlock.Inlines>
+      </TextBlock>
 
       <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 12 0" />
 

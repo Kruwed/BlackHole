@@ -12,13 +12,19 @@
                EnableBack="{Binding EnableBack}"
                EnableNext="True"
                NextContent="{Binding NextText}"
-               EnableCancel="{Binding StartsCoinjoin}"
+               EnableCancel="True"
                CancelContent="Close"
                IsBusy="{Binding IsBusy}"
                ScrollViewer.VerticalScrollBarVisibility="Auto">
     <ContentArea.Caption>
       Payments queued here are made by the coinjoin, if the coins you selected cover them. Maximum 4 payments per round. The queue is cleared when you close Black Hole.
     </ContentArea.Caption>
+    <!-- Next to the greyed out button that stops the coinjoin: why it cannot be used -->
+    <ContentArea.BottomContent>
+      <TextBlock IsVisible="{Binding IsStopUnavailable^}"
+                 Text="The coinjoin cannot be stopped while its round is under way."
+                 Opacity="0.6" TextWrapping="Wrap" TextAlignment="Center" Margin="20 0" />
+    </ContentArea.BottomContent>
 
     <StackPanel>
       <StackPanel.Styles>

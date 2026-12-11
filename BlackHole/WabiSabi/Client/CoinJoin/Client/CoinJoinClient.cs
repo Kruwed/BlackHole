@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using BlackHole.Crypto.Randomness;
 using BlackHole.Helpers;
 using BlackHole.Exceptions;
@@ -44,6 +45,9 @@ public class CoinJoinClient
 	public event EventHandler<CoinJoinProgressEventArgs>? CoinJoinClientProgress;
 
 	public ImmutableList<SmartCoin> CoinsInCriticalPhase { get; private set; } = [];
+
+	/// <summary>The coins whose signature was sent to the coordinator in the current round, whether or not it is known to have arrived.</summary>
+	private ConcurrentBag<SmartCoin> _coinsWithSentSignature = [];
 
 	private readonly SecureRandom _secureRandom;
 	private Func<string, IWabiSabiApiRequestHandler> ArenaRequestHandlerFactory { get; }
@@ -216,9 +220,19 @@ public class CoinJoinClient
 		throw new InvalidOperationException("Blame rounds were not successful.");
 	}
 
+	/// <remarks>
+	/// The coins stay in progress until it is known how the round ended, so they cannot be spent while the coordinator may still broadcast
+	/// the transaction they signed. If the round failed they are released. If the transaction was broadcast, or the end of the round is not known,
+	/// the coins it spends, or may spend, are left in progress, because the wallet only learns about the transaction later.
+	/// They are announced with <see cref="CoinsLeftInProgress"/> and it is up to the listener to release them.
+	/// </remarks>
 	public async Task<CoinJoinResult> StartRoundAsync(ImmutableList<SmartCoin> mySmartCoins, IRoundRestrictions roundRestrictions, RoundState roundState, CancellationToken cancellationToken)
 	{
 		var roundId = roundState.Id;
+
+		// The coins that a transaction the wallet does not know about yet spends, or may spend.
+		ImmutableList<SmartCoin> coinsLeftInProgress = [];
+		_coinsWithSentSignature = [];
 
 		// the task is watching if the round ends during operations. If it does it will trigger cancellation.
 		using CancellationTokenSource waitRoundEndedTaskCts = new();
@@ -270,6 +284,9 @@ public class CoinJoinClient
 			catch (Exception ex)
 			{
 				Logger.LogWarning(FormatLog($"Waiting for the round to end failed with: '{ex}'.", roundState));
+
+				// The transaction may have been broadcast with every signature that was sent, even with the ones that are not known to have arrived.
+				coinsLeftInProgress = [.. _coinsWithSentSignature.Distinct()];
 				throw new UnknownRoundEndingException(mySignedCoins,
 					outputTxOuts.Select(o => o.ScriptPubKey).ToImmutableList(), ex);
 			}
@@ -292,6 +309,14 @@ public class CoinJoinClient
 			};
 
 			Logger.LogInfo(FormatLog(msg, roundState));
+
+			if (roundState.EndRoundState == EndRoundState.TransactionBroadcasted)
+			{
+				// The transaction spends every coin of the wallet that is among its inputs, whatever the wallet knows about its own signatures:
+				// the round can end before the answer to the last signature arrives.
+				var spentOutPoints = roundState.CoinjoinState.Inputs.Select(input => input.Outpoint).ToHashSet();
+				coinsLeftInProgress = [.. mySmartCoins.Where(coin => spentOutPoints.Contains(coin.Outpoint))];
+			}
 
 			// Coinjoin succeeded but wallet had no input in it.
 			if (mySignedCoins.IsEmpty && roundState.EndRoundState == EndRoundState.TransactionBroadcasted)
@@ -336,6 +361,17 @@ public class CoinJoinClient
 
 			CoinJoinClientProgress.SafeInvoke(this, new LeavingCriticalPhase());
 			CoinJoinClientProgress.SafeInvoke(this, new RoundEnded(roundState));
+
+			// The round is over for the wallet, so its coins are released, except the ones that are released when the wallet sees them spent.
+			foreach (var coin in mySmartCoins.Where(coin => !coinsLeftInProgress.Contains(coin)))
+			{
+				coin.CoinJoinInProgress = false;
+			}
+
+			if (!coinsLeftInProgress.IsEmpty)
+			{
+				CoinJoinClientProgress.SafeInvoke(this, new CoinsLeftInProgress(coinsLeftInProgress));
+			}
 		}
 	}
 
@@ -345,42 +381,27 @@ public class CoinJoinClient
 		IRoundRestrictions roundRestrictions,
 		CancellationToken cancellationToken)
 	{
-		var registeredAliceClients = ImmutableArray<AliceClient>.Empty;
-		try
+		var roundId = roundState.Id;
+
+		var registeredAliceClients = await ProceedWithInputRegAndConfirmAsync(smartCoins, roundState, cancellationToken).ConfigureAwait(false);
+		if (!registeredAliceClients.Any())
 		{
-			var roundId = roundState.Id;
-
-			registeredAliceClients = await ProceedWithInputRegAndConfirmAsync(smartCoins, roundState, cancellationToken).ConfigureAwait(false);
-			if (!registeredAliceClients.Any())
-			{
-				var error = smartCoins.Any(coin => coin.IsBanned) ? CoinjoinError.CoinsRejected : CoinjoinError.UserWasntInRound;
-				throw new CoinJoinClientException(error, $"None of the {smartCoins.Count} inputs could be registered.");
-			}
-
-			Logger.LogInfo(FormatLog($"Successfully registered {registeredAliceClients.Length} inputs.", roundState));
-
-			CoinsInCriticalPhase = registeredAliceClients.Select(alice => alice.SmartCoin).ToImmutableList();
-
-			var outputTxOuts = await ProceedWithOutputRegistrationPhaseAsync(roundId, registeredAliceClients, roundRestrictions, cancellationToken).ConfigureAwait(false);
-
-			var (unsignedCoinJoin, aliceClientsThatSigned) = await ProceedWithSigningStateAsync(roundId, registeredAliceClients, outputTxOuts, cancellationToken).ConfigureAwait(false);
-
-			LogCoinJoinSummary(registeredAliceClients, outputTxOuts, roundState);
-
-			return (aliceClientsThatSigned, outputTxOuts, unsignedCoinJoin);
+			var error = smartCoins.Any(coin => coin.IsBanned) ? CoinjoinError.CoinsRejected : CoinjoinError.UserWasntInRound;
+			throw new CoinJoinClientException(error, $"None of the {smartCoins.Count} inputs could be registered.");
 		}
-		finally
-		{
-			foreach (var coins in smartCoins)
-			{
-				coins.CoinJoinInProgress = false;
-			}
 
-			foreach (var aliceClient in registeredAliceClients)
-			{
-				aliceClient.Finish();
-			}
-		}
+		Logger.LogInfo(FormatLog($"Successfully registered {registeredAliceClients.Length} inputs.", roundState));
+
+		CoinsInCriticalPhase = registeredAliceClients.Select(alice => alice.SmartCoin).ToImmutableList();
+
+		var outputTxOuts = await ProceedWithOutputRegistrationPhaseAsync(roundId, registeredAliceClients, roundRestrictions, cancellationToken).ConfigureAwait(false);
+
+		var (unsignedCoinJoin, aliceClientsThatSigned) = await ProceedWithSigningStateAsync(roundId, registeredAliceClients, outputTxOuts, cancellationToken).ConfigureAwait(false);
+
+		LogCoinJoinSummary(registeredAliceClients, outputTxOuts, roundState);
+
+		// The coins are not released here: they signed, so the transaction can be broadcast until the round ends.
+		return (aliceClientsThatSigned, outputTxOuts, unsignedCoinJoin);
 	}
 
 	private async Task<ImmutableArray<AliceClient>> CreateRegisterAndConfirmCoinsAsync(ImmutableList<SmartCoin> smartCoins, RoundState roundState, CancellationToken cancellationToken)
@@ -658,6 +679,7 @@ public class CoinJoinClient
 
 				try
 				{
+					_coinsWithSentSignature.Add(aliceClient.SmartCoin);
 					await aliceClient.SignTransactionAsync(unsignedPsbt, _keyChain, cancellationToken).ConfigureAwait(false);
 					return true;
 				}
