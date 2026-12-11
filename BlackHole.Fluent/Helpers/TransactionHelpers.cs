@@ -1,13 +1,9 @@
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using NBitcoin;
-using BlackHole.Blockchain.Keys;
 using BlackHole.Blockchain.TransactionBuilding;
-using BlackHole.Blockchain.TransactionOutputs;
 using BlackHole.Blockchain.Transactions;
-using BlackHole.Exceptions;
 using BlackHole.Extensions;
 using BlackHole.Fluent.ViewModels.Wallets.Send;
 using BlackHole.Logging;
@@ -41,60 +37,6 @@ public static class TransactionHelpers
 			feeStrategy: FeeStrategy.CreateFromFeeRate(transactionInfo.FeeRate),
 			allowUnconfirmed: true,
 			allowedInputs: transactionInfo.Coins.Select(c => c.Outpoint));
-	}
-
-	public static bool TryBuildTransactionWithoutPrevTx(
-		KeyManager keyManager,
-		TransactionInfo transactionInfo,
-		ICoinsView allCoins,
-		IEnumerable<SmartCoin> allowedCoins,
-		string password,
-		out Money minimumAmount)
-	{
-		minimumAmount = transactionInfo.IsPayToMany ? transactionInfo.TotalAmount : transactionInfo.Amount;
-
-		try
-		{
-			PaymentIntent intent;
-			if (transactionInfo.IsPayToMany)
-			{
-				intent = BuildPayToManyIntent(transactionInfo);
-			}
-			else
-			{
-				intent = new PaymentIntent(
-					destination: transactionInfo.Destination,
-					amount: transactionInfo.Amount,
-					subtractFee: transactionInfo.SubtractFee);
-			}
-
-			var network = keyManager.GetNetwork();
-			var builder = new TransactionFactory(network, keyManager, allCoins, new EmptyTransactionStore(network));
-
-			TransactionParameters parameters = new (
-				intent,
-				transactionInfo.FeeRate,
-				AllowUnconfirmed: true,
-				AllowDoubleSpend: false,
-				AllowedInputs: allowedCoins.Select(x => x.Outpoint),
-				OverrideFeeOverpaymentProtection: false);
-
-			builder.BuildTransaction(
-				parameters,
-				lockTimeSelector: () => LockTime.Zero); // Doesn't matter.
-
-			return true;
-		}
-		catch (InsufficientBalanceException ex)
-		{
-			minimumAmount = ex.Minimum;
-		}
-		catch (Exception)
-		{
-			// Ignore.
-		}
-
-		return false;
 	}
 
 	public static async Task<SmartTransaction> ParseTransactionAsync(string path, Network network)

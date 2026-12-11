@@ -184,12 +184,9 @@ public partial class CoinJoinPaymentsViewModel : DialogViewModelBase<bool>
 		{
 			errors.Add(ErrorSeverity.Error, "Amount must be less than the total supply of BTC.");
 		}
-		else if (AmountBtc <= 0)
-		{
-			errors.Add(ErrorSeverity.Error, "Amount must be more than 0 BTC.");
-		}
 		else if (AmountBtc < PaymentBatch.MinimumPaymentAmount.ToDecimal(MoneyUnit.BTC))
 		{
+			// Zero is below the minimum like any other small amount, so the message stays the same while the amount is being typed.
 			errors.Add(ErrorSeverity.Error, $"Amount must be at least {PaymentBatch.MinimumPaymentAmount.ToDecimal(MoneyUnit.BTC)} BTC.");
 		}
 	}

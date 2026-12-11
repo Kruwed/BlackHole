@@ -92,7 +92,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 				return;
 			}
 
-			Navigate().To().Send(WalletModel, new SendFlowModel(Wallet, WalletModel, coins, UiContext.Services));
+			Navigate().To().Send(WalletModel, new SendFlowModel(Wallet, coins));
 		},
 		isAnyCoinSelected);
 

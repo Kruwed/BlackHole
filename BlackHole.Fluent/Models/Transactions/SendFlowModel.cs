@@ -2,7 +2,6 @@ using NBitcoin;
 using System.Collections.Generic;
 using System.Linq;
 using BlackHole.Blockchain.TransactionOutputs;
-using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.Wallets.Send;
 using BlackHole.Wallets;
 
@@ -14,20 +13,16 @@ namespace BlackHole.Fluent.Models.Transactions;
 public record SendFlowModel
 {
 	/// <param name="coins">The coins the user selected. The transaction spends all of them.</param>
-	public SendFlowModel(Wallet wallet, IWalletModel walletModel, IEnumerable<SmartCoin> coins, IServices services)
+	public SendFlowModel(Wallet wallet, IEnumerable<SmartCoin> coins)
 	{
 		Wallet = wallet;
-		var selectedCoins = coins.ToArray();
-		AvailableCoins = new CoinsView(selectedCoins);
-		CoinList = new UserSelectionCoinListModel(wallet, walletModel, selectedCoins, services);
+		AvailableCoins = new CoinsView(coins.ToArray());
 	}
 
 	public Wallet Wallet { get; }
 
 	/// <summary>The coins the user selected.</summary>
 	public ICoinsView AvailableCoins { get; }
-
-	public ICoinListModel CoinList { get; }
 
 	public TransactionInfo? TransactionInfo { get; init; } = null;
 
