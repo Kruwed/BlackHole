@@ -26,6 +26,11 @@
                      IsVisible="{Binding LoadedWallet, Converter={x:Static ObjectConverters.IsNotNull}}"
                      VerticalAlignment="Center" FontSize="17" Margin="0 0 8 0" />
 
+      <!-- Count of the coins of the wallet, with the unconfirmed ones in parentheses. The margin on the top puts it on the baseline of the balance. -->
+      <TextBlock DockPanel.Dock="Right" Text="{Binding LoadedWallet.CoinCountSummary^}"
+                 IsVisible="{Binding LoadedWallet, Converter={x:Static ObjectConverters.IsNotNull}}"
+                 VerticalAlignment="Center" FontSize="17" Opacity="0.7" Margin="0 2 14 0" />
+
       <shell:NetworkBadge DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0 0 12 0" />
 
       <!-- The tabs that change what the wallet screen shows -->
