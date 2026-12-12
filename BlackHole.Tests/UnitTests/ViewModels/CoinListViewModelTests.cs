@@ -1,25 +1,16 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Net.Http;
 using System.Reactive.Subjects;
-using System.Threading.Tasks;
+using System.Reflection;
 using DynamicData;
-using Microsoft.Extensions.Hosting;
 using NBitcoin;
 using BlackHole.Blockchain.Keys;
-using BlackHole.Blockchain.TransactionOutputs;
-using BlackHole.Blockchain.Transactions;
-using BlackHole.Client.Configuration;
 using BlackHole.Fluent;
-using BlackHole.Fluent.Configuration;
 using BlackHole.Fluent.Models.Wallets;
-using BlackHole.Models;
 using BlackHole.Fluent.ViewModels.Wallets.Coins;
 using BlackHole.Services;
 using BlackHole.Tests.Helpers;
-using BlackHole.Wallets;
 using Xunit;
 
 namespace BlackHole.Tests.UnitTests.ViewModels;
@@ -165,7 +156,7 @@ public class CoinListViewModelTests
 	private sealed class TestCoinList : ICoinListModel, IDisposable
 	{
 		private readonly KeyManager _keyManager = ServiceFactory.CreateKeyManager();
-		private readonly IServices _services = new TestServices();
+		private readonly IServices _services = TestServices.Create();
 
 		public TestCoinList(int coinCount)
 		{
@@ -204,41 +195,22 @@ public class CoinListViewModelTests
 		}
 	}
 
-	/// <summary>The coin list only asks for the height of the chain and for the events of the application.</summary>
-	private sealed class TestServices : IServices
+	/// <summary>
+	/// The coin list only asks for the height of the chain and for the events of the application.
+	/// It is a proxy so that the test does not have to follow every change of the interface.
+	/// </summary>
+	private class TestServices : DispatchProxy
 	{
-		public EventBus EventBus { get; } = new();
+		private readonly EventBus _eventBus = new();
 
-		public uint GetTipHeight() => 1_000;
+		public static IServices Create() => Create<IServices, TestServices>();
 
-		public string DataDir => throw new NotSupportedException();
-		public string PersistentConfigFilePath => throw new NotSupportedException();
-		public PersistentConfig PersistentConfig => throw new NotSupportedException();
-		public WalletManager WalletManager => throw new NotSupportedException();
-		public UiConfig UiConfig => throw new NotSupportedException();
-		public Config Config => throw new NotSupportedException();
-
-		public bool TryGetTransaction(uint256 hash, [NotNullWhen(true)] out SmartTransaction? tx) => throw new NotSupportedException();
-		public Network GetNetwork() => throw new NotSupportedException();
-		public IEnumerable<BlackHole.Wallets.Wallet> GetWallets() => throw new NotSupportedException();
-		public BlackHole.Wallets.Wallet? GetWallet() => throw new NotSupportedException();
-		public bool HasWallet() => throw new NotSupportedException();
-		public BlackHole.Wallets.Wallet GetWalletByName(string walletName) => throw new NotSupportedException();
-		public string GetWalletsDir() => throw new NotSupportedException();
-		public string GetWalletFilePath(string walletName) => throw new NotSupportedException();
-		public Task StartWalletAsync(BlackHole.Wallets.Wallet wallet) => throw new NotSupportedException();
-		public void AddWallet(KeyManager keyManager) => throw new NotSupportedException();
-		public string GetTorLogFilePath() => throw new NotSupportedException();
-		public TorMode GetUseTor() => throw new NotSupportedException();
-		public double? GetWindowWidth() => throw new NotSupportedException();
-		public double? GetWindowHeight() => throw new NotSupportedException();
-		public void SetWindowWidth(double? width) => throw new NotSupportedException();
-		public void SetWindowHeight(double? height) => throw new NotSupportedException();
-		public int GetFeeTarget() => throw new NotSupportedException();
-		public void SetFeeTarget(int value) => throw new NotSupportedException();
-		public T? GetHostedService<T>() where T : class, IHostedService => throw new NotSupportedException();
-		public Task SendTransactionAsync(SmartTransaction transaction) => throw new NotSupportedException();
-		public HttpClient CreateHttpClient(string name) => throw new NotSupportedException();
-		public bool IsForcefulTerminationRequested() => throw new NotSupportedException();
+		protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+			targetMethod?.Name switch
+			{
+				nameof(IServices.GetTipHeight) => 1_000u,
+				"get_" + nameof(IServices.EventBus) => _eventBus,
+				_ => throw new NotSupportedException($"{targetMethod?.Name} is not available in this test.")
+			};
 	}
 }
