@@ -110,6 +110,11 @@
                                 DataContext="{Binding History}"
                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
         </TabItem>
+
+        <!-- Placeholder: the maker/taker coinjoin market comes here -->
+        <TabItem Header="Market">
+          <Panel />
+        </TabItem>
       </TabControl>
     </DockPanel>
   </ContentArea>

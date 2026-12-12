@@ -32,7 +32,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isWalletBalanceZero;
 
-	/// <summary>The tab that is shown: Coins (0) or History (1). A wallet opens with the first one.</summary>
+	/// <summary>The tab that is shown: Coins (0), History (1) or Market (2). A wallet opens with the first one.</summary>
 	[AutoNotify] private int _selectedTab;
 
 	public const int CoinsTab = 0;
