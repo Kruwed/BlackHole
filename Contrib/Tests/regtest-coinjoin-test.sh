@@ -244,6 +244,10 @@ echo -e "${GREEN}✓ Wallet daemons started${NC}"
 #---------------------------------------------------------------------------------
 echo -e "${YELLOW}Creating and funding the wallets...${NC}"
 
+is_wallet_loaded() {
+  [[ "$(blackhole_rpc "$1" getwalletinfo | jq -r '.loaded')" == "true" ]]
+}
+
 for (( i = 0; i < NUM_WALLETS; i++ )); do
   # The backup of the wallet is a single SLIP39 share by default. The password only encrypts the wallet file.
   shares=$(blackhole_rpc "$i" createwallet "[\"$WALLET_PASSWORD\"]")
@@ -252,7 +256,9 @@ for (( i = 0; i < NUM_WALLETS; i++ )); do
     exit 1
   fi
 
+  # The daemon loads the wallet in the background, so the call returns before the wallet can hand out an address.
   blackhole_rpc "$i" loadwallet > /dev/null
+  wait_until "Wallet $i was not loaded." 120 is_wallet_loaded "$i"
 
   for (( c = 0; c < COINS_PER_WALLET; c++ )); do
     address=$(blackhole_rpc "$i" getnewaddress | jq -r '.address')
