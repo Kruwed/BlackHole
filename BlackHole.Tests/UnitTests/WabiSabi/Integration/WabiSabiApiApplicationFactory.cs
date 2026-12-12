@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using NBitcoin;
 using BlackHole.BitcoinRpc;
 using BlackHole.Crypto.Randomness;
@@ -73,10 +74,15 @@ public class WabiSabiApiApplicationFactory<TStartup> : WebApplicationFactory<TSt
 		});
 		builder.ConfigureLogging(o =>
 		{
+			// The tests run with the settings file of the coordinator, which asks the console for debug messages: dozens of lines for every
+			// request, which slow the rounds down. Only rules for the console overrule that file, a general minimum level does not.
 			o.SetMinimumLevel(LogLevel.Warning);
+			o.AddFilter<ConsoleLoggerProvider>(category: null, LogLevel.Warning);
+			o.AddFilter<ConsoleLoggerProvider>("Microsoft", LogLevel.Warning);
+
 			// Suppress warnings about request body size limits - TestServer doesn't support IHttpRequestBodySizeFeature
-			o.AddFilter("Microsoft.AspNetCore.Mvc.Filters.RequestSizeLimitFilter", LogLevel.None);
-			o.AddFilter("Microsoft.AspNetCore.Routing.EndpointRoutingMiddleware", LogLevel.None);
+			o.AddFilter<ConsoleLoggerProvider>("Microsoft.AspNetCore.Mvc.Filters.RequestSizeLimitFilter", LogLevel.None);
+			o.AddFilter<ConsoleLoggerProvider>("Microsoft.AspNetCore.Routing.EndpointRoutingMiddleware", LogLevel.None);
 		});
 	}
 
