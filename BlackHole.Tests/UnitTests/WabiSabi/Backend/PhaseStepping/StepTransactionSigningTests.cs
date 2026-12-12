@@ -39,6 +39,7 @@ public class StepTransactionSigningTests
 		var (keyChain, coin1, coin2) = WabiSabiFactory.CreateCoinKeyPairs();
 
 		var mockRpc = WabiSabiFactory.CreatePreconfiguredRpcClient(coin1.Coin, coin2.Coin);
+		mockRpc.OnSendRawTransactionAsync = tx => tx.GetHash();
 		using Arena arena = await ArenaBuilder.From(cfg).With(mockRpc).CreateAndStartAsync();
 		var (round, aliceClient1, aliceClient2) = await CreateRoundWithOutputsRegisteredAsync(arena, keyChain, coin1, coin2);
 
@@ -52,6 +53,51 @@ public class StepTransactionSigningTests
 		await arena.TriggerAndWaitRoundAsync(token);
 		Assert.DoesNotContain(round, arena.GetActiveRounds());
 		Assert.Equal(Phase.Ended, round.Phase);
+		Assert.Equal(EndRoundState.TransactionBroadcasted, round.EndRoundState);
+
+		// The coordinator has no key, so the round had no script of the coordinator and there is nothing to mark as used.
+		Assert.Null(round.CoordinatorScript);
+		Assert.Equal(1, cfg.CoordinatorExtPubKeyCurrentDepth);
+
+		await arena.StopAsync(token);
+	}
+
+	[Fact]
+	public async Task ScriptOfTheCoordinatorIsUsedOnlyOnceAsync()
+	{
+		using CancellationTokenSource cancellationTokenSource = new(TestTimeout);
+		var token = cancellationTokenSource.Token;
+
+		WabiSabiConfig cfg = new()
+		{
+			MaxInputCountByRound = 2,
+			MinInputCountByRoundMultiplier = 0.5,
+			CoordinatorExtPubKey = WabiSabiFactory.CreateCoordinatorExtPubKey(),
+		};
+		var firstScript = cfg.GetNextCleanCoordinatorScript();
+		Assert.NotNull(firstScript);
+
+		var (keyChain, coin1, coin2) = WabiSabiFactory.CreateCoinKeyPairs();
+
+		var mockRpc = WabiSabiFactory.CreatePreconfiguredRpcClient(coin1.Coin, coin2.Coin);
+		mockRpc.OnSendRawTransactionAsync = tx => tx.GetHash();
+		using Arena arena = await ArenaBuilder.From(cfg).With(mockRpc).CreateAndStartAsync();
+		var (round, aliceClient1, aliceClient2) = await CreateRoundWithOutputsRegisteredAsync(arena, keyChain, coin1, coin2);
+
+		await arena.TriggerAndWaitRoundAsync(token);
+		Assert.Equal(Phase.TransactionSigning, round.Phase);
+		Assert.Equal(firstScript, round.CoordinatorScript);
+
+		var signedCoinJoin = round.Assert<SigningState>().CreateUnsignedPsbt();
+
+		await aliceClient1.SignTransactionAsync(signedCoinJoin, keyChain, token);
+		await aliceClient2.SignTransactionAsync(signedCoinJoin, keyChain, token);
+		await arena.TriggerAndWaitRoundAsync(token);
+		Assert.Equal(EndRoundState.TransactionBroadcasted, round.EndRoundState);
+
+		// The script of the broadcast coinjoin is not handed out again: the next round gets the next one.
+		Assert.Equal(2, cfg.CoordinatorExtPubKeyCurrentDepth);
+		Assert.NotEqual(firstScript, cfg.GetNextCleanCoordinatorScript());
 
 		await arena.StopAsync(token);
 	}

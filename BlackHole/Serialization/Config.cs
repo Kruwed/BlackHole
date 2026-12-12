@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using NBitcoin;
 using BlackHole.Discoverability;
@@ -55,7 +56,8 @@ public static partial class Encode
 			("MinInputCountByRoundMultiplier", Double(cfg.MinInputCountByRoundMultiplier) ),
 			("MinInputCountByBlameRoundMultiplier", Double(cfg.MinInputCountByBlameRoundMultiplier) ),
 			("RoundDestroyerThreshold", Int(cfg.RoundDestroyerThreshold) ),
-			("CoordinatorExtPubKey", ExtPubKey(cfg.CoordinatorExtPubKey) ),
+			// A coordinator without a key has an empty one in the file, so the operator sees where to put theirs.
+			("CoordinatorExtPubKey", cfg.CoordinatorExtPubKey is { } coordinatorExtPubKey ? ExtPubKey(coordinatorExtPubKey) : String("") ),
 			("CoordinatorExtPubKeyCurrentDepth", Int(cfg.CoordinatorExtPubKeyCurrentDepth) ),
 			("RoundParallelization", Int(cfg.RoundParallelization) ),
 			("CoordinatorIdentifier", String(cfg.CoordinatorIdentifier) ),
@@ -84,6 +86,15 @@ public static partial class Decode
 
 	public static Decoder<ExtPubKey> ExtPubKey =>
 		String.Map(s => NBitcoin.ExtPubKey.Parse(s, NBitcoin.Network.Main)).Catch();
+
+	/// <summary>
+	/// A key that may be missing: <c>null</c> and an empty text mean that there is no key.
+	/// Anything else has to be a key, so a mistyped key is an error and is not taken for no key at all.
+	/// </summary>
+	private static Decoder<ExtPubKey?> OptionalExtPubKey =>
+		value => value.ValueKind == JsonValueKind.Null || (value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.GetString()))
+			? Result<ExtPubKey?, string>.Ok(null)
+			: ExtPubKey(value).Map<ExtPubKey?>(key => key);
 
 	private static Decoder<AnnouncerConfig> AnnouncerConfig =>
 		Object(get => new AnnouncerConfig{
@@ -127,7 +138,7 @@ public static partial class Decode
 			MinInputCountByRoundMultiplier = get.Required("MinInputCountByRoundMultiplier", Double),
 			MinInputCountByBlameRoundMultiplier = get.Required("MinInputCountByBlameRoundMultiplier", Double),
 			RoundDestroyerThreshold = get.Required("RoundDestroyerThreshold", Int),
-			CoordinatorExtPubKey = get.Required("CoordinatorExtPubKey", ExtPubKey),
+			CoordinatorExtPubKey = get.Value.TryGetProperty("CoordinatorExtPubKey", out _) ? get.Required("CoordinatorExtPubKey", OptionalExtPubKey) : null,
 			CoordinatorExtPubKeyCurrentDepth = get.Required("CoordinatorExtPubKeyCurrentDepth", Int),
 			RoundParallelization = get.Required("RoundParallelization", Int),
 			CoordinatorIdentifier = get.Required("CoordinatorIdentifier", String),

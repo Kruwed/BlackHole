@@ -375,6 +375,9 @@ public static class WabiSabiFactory
 		return prison;
 	}
 
+	/// <summary>A key for the output of the coordinator. A coordinator has none unless its operator sets one.</summary>
+	public static ExtPubKey CreateCoordinatorExtPubKey() => new ExtKey().Neuter();
+
 	internal static WabiSabiConfig CreateWabiSabiConfig()
 	{
 		return new WabiSabiConfig

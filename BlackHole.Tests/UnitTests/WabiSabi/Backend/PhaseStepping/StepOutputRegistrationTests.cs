@@ -81,6 +81,7 @@ public class StepOutputRegistrationTests
 			MaxInputCountByRound = 2,
 			MinInputCountByRoundMultiplier = 0.5,
 			OutputRegistrationTimeout = TimeSpan.Zero,
+			CoordinatorExtPubKey = WabiSabiFactory.CreateCoordinatorExtPubKey(),
 		};
 		var (keyChain, coin1, coin2) = WabiSabiFactory.CreateCoinKeyPairs();
 
@@ -110,6 +111,52 @@ public class StepOutputRegistrationTests
 	}
 
 	[Fact]
+	public async Task CoordinatorWithoutKeyTakesNothingAsync()
+	{
+		using CancellationTokenSource cancellationTokenSource = new(TestTimeout);
+		var token = cancellationTokenSource.Token;
+
+		// The coordinator has no key by default.
+		WabiSabiConfig cfg = new()
+		{
+			MaxInputCountByRound = 2,
+			MinInputCountByRoundMultiplier = 0.5,
+			OutputRegistrationTimeout = TimeSpan.Zero,
+		};
+		Assert.Null(cfg.CoordinatorExtPubKey);
+		var (keyChain, coin1, coin2) = WabiSabiFactory.CreateCoinKeyPairs();
+
+		var mockRpc = WabiSabiFactory.CreatePreconfiguredRpcClient(coin1.Coin, coin2.Coin);
+		using Arena arena = await ArenaBuilder.From(cfg).With(mockRpc).CreateAndStartAsync();
+		var (round, arenaClient, alices) = await CreateRoundWithTwoConfirmedConnectionsAsync(arena, keyChain, coin1, coin2);
+		var (amountCredentials1, vsizeCredentials1) = (alices[0].IssuedAmountCredentials, alices[0].IssuedVsizeCredentials);
+
+		// Only one of the two participants registers an output, so a lot is left over.
+		var bobClient = new BobClient(round.Id, arenaClient);
+		using var destinationKey = new Key();
+		var destinationScript = destinationKey.PubKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86);
+		await bobClient.RegisterOutputAsync(
+			destinationScript,
+			amountCredentials1.Take(ProtocolConstants.CredentialNumber),
+			vsizeCredentials1.Take(ProtocolConstants.CredentialNumber),
+			token);
+
+		await arena.TriggerAndWaitRoundAsync(token);
+		Assert.Equal(Phase.TransactionSigning, round.Phase);
+
+		// Nothing is added to the transaction: what is left over is its mining fee.
+		var tx = round.Assert<SigningState>().CreateTransaction();
+		Assert.Equal(2, tx.Inputs.Count);
+		var output = Assert.Single(tx.Outputs);
+		Assert.Equal(destinationScript, output.ScriptPubKey);
+		Assert.Null(round.CoordinatorScript);
+		Assert.Equal(coin1.Amount + coin2.Amount - output.Value, tx.GetFee([coin1.Coin, coin2.Coin]));
+		Assert.Equal(1, cfg.CoordinatorExtPubKeyCurrentDepth);
+
+		await arena.StopAsync(token);
+	}
+
+	[Fact]
 	public async Task DiffTooSmallToBlameAsync()
 	{
 		using CancellationTokenSource cancellationTokenSource = new(TestTimeout);
@@ -120,6 +167,7 @@ public class StepOutputRegistrationTests
 			MaxInputCountByRound = 2,
 			MinInputCountByRoundMultiplier = 0.5,
 			OutputRegistrationTimeout = TimeSpan.Zero,
+			CoordinatorExtPubKey = WabiSabiFactory.CreateCoordinatorExtPubKey(),
 		};
 		var (keyChain, coin1, coin2) = WabiSabiFactory.CreateCoinKeyPairs();
 

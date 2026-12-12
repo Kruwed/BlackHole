@@ -79,7 +79,11 @@ public record WabiSabiConfig
 
 	public int RoundDestroyerThreshold { get; init; } = 375;
 
-	public ExtPubKey CoordinatorExtPubKey { get; init; } = NBitcoinHelpers.BetterParseExtPubKey(Constants.WabiSabiFallBackCoordinatorExtPubKey);
+	/// <summary>
+	/// The key that the output of the coordinator is paid to. There is none by default: the coordinator then adds no output of its own
+	/// and what the participants could not put into their outputs stays in the coinjoin as mining fee.
+	/// </summary>
+	public ExtPubKey? CoordinatorExtPubKey { get; init; }
 
 	public int CoordinatorExtPubKeyCurrentDepth { get; set; } = 1;
 
@@ -106,9 +110,10 @@ public record WabiSabiConfig
 	public bool PublishAsOnionService { get; init; }
 	public string? OnionServicePrivateKey { get; set; }
 
-	public Script GetNextCleanCoordinatorScript() => DeriveCoordinatorScript(CoordinatorExtPubKeyCurrentDepth);
+	/// <returns>The script the next output of the coordinator is paid to, or <c>null</c> when the coordinator has no key.</returns>
+	public Script? GetNextCleanCoordinatorScript() => DeriveCoordinatorScript(CoordinatorExtPubKeyCurrentDepth);
 
-	public Script DeriveCoordinatorScript(int index) => CoordinatorExtPubKey.Derive(0, false).Derive(index, false).PubKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86);
+	public Script? DeriveCoordinatorScript(int index) => CoordinatorExtPubKey?.Derive(0, false).Derive(index, false).PubKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86);
 
 	public void MakeNextCoordinatorScriptDirty()
 	{
@@ -166,7 +171,15 @@ public record WabiSabiConfig
 			using var cfgFile = File.Open(filePath, FileMode.Open, FileAccess.Read);
 			var decoder = JsonDecoder.FromStream(Decode.WabiSabiConfig(filePath));
 			var decodingResult = decoder(cfgFile);
-			return decodingResult.Match(cfg => cfg, error => throw new InvalidOperationException(error));
+			var config = decodingResult.Match(cfg => cfg, error => throw new InvalidOperationException(error));
+
+			if (config.CoordinatorExtPubKey is { } key && IsKeyOfWasabiWalletSource(key))
+			{
+				Logger.LogWarning($"The {nameof(CoordinatorExtPubKey)} in '{filePath}' is the key that comes with the source code of Wasabi Wallet, not a key of this coordinator. It is ignored: no coordinator output is added to the coinjoins and what is left over goes to the miners. Set a key of your own to collect it.");
+				config = config with { CoordinatorExtPubKey = null };
+			}
+
+			return config;
 		}
 		catch (Exception ex)
 		{
@@ -182,6 +195,15 @@ public record WabiSabiConfig
 			return null;
 		}
 	}
+
+	/// <summary>
+	/// The config files that the first versions wrote contain the key of Wasabi Wallet's source code, because it was the default.
+	/// Whoever runs this coordinator does not hold that key, so an output paid to it would be given away.
+	/// </summary>
+	public static bool IsKeyOfWasabiWalletSource(ExtPubKey key) =>
+		key.GetWif(Network.Main).ToWif() == KeyOfWasabiWalletSource;
+
+	private const string KeyOfWasabiWalletSource = "xpub6C13JhXzjAhVRgeTcRSWqKEPe1vHi3Tmh2K9PN1cZaZFVjjSaj76y5NNyqYjc2bugj64LVDFYu8NZWtJsXNYKFb9J94nehLAPAKqKiXcebC";
 
 	protected string EncodeAsJson() =>
 		JsonEncoder.ToReadableString(this, Encode.WabiSabiConfig);
