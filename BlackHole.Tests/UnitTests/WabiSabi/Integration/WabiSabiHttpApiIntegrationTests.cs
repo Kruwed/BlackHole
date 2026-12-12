@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using NBitcoin;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
@@ -12,6 +13,7 @@ using BlackHole.BitcoinRpc;
 using BlackHole.Blockchain.Keys;
 using BlackHole.Blockchain.TransactionOutputs;
 using BlackHole.Blockchain.Transactions;
+using BlackHole.Coordinator.WabiSabi;
 using BlackHole.Models;
 using BlackHole.Tests.Helpers;
 using BlackHole.Tests.UnitTests.Mocks;
@@ -124,7 +126,7 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 
 		// Create a key manager and use it to create fake coins.
 		_output.WriteLine("Creating key manager...");
-		KeyManager keyManager = ServiceFactory.CreateKeyManager("");
+		KeyManager keyManager = CreateUnlockedKeyManager();
 
 		var coins = GenerateSmartCoins(keyManager, amounts, inputCount);
 
@@ -151,7 +153,7 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 					MaxInputCountByRound = inputCount - 1,  // Make sure that at least one IR fails for WrongPhase
 					StandardInputRegistrationTimeout = TimeSpan.FromSeconds(20),
 					ConnectionConfirmationTimeout = TimeSpan.FromSeconds(20),
-					OutputRegistrationTimeout = TimeSpan.FromSeconds(20),
+					OutputRegistrationTimeout = OutputRegistrationFallbackTimeout,
 					TransactionSigningTimeout = TimeSpan.FromSeconds(20),
 				})));
 
@@ -164,7 +166,9 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(200));
 		cts.Token.Register(() => transactionCompleted.TrySetCanceled(), useSynchronizationContext: false);
 
-		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(apiClient);
+		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(
+			apiClient,
+			onMessage: EndOutputRegistrationWhenEveryoneIsDone(coordinatorApp.Services.GetRequiredService<Arena>(), coins));
 		var roundStateProvider = new RoundStateProvider(roundStateUpdater);
 
 		var coinJoinClient = WabiSabiFactory.CreateTestCoinJoinClient(_ => apiClient, keyManager, roundStateProvider);
@@ -207,9 +211,9 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
 		cts.Token.Register(() => broadcastedTxTcs.TrySetCanceled(), useSynchronizationContext: false);
 
-		KeyManager keyManager1 = ServiceFactory.CreateKeyManager("");
-		KeyManager keyManager2 = ServiceFactory.CreateKeyManager("");
-		KeyManager keyManager3 = ServiceFactory.CreateKeyManager("");
+		KeyManager keyManager1 = CreateUnlockedKeyManager();
+		KeyManager keyManager2 = CreateUnlockedKeyManager();
+		KeyManager keyManager3 = CreateUnlockedKeyManager();
 
 		// The second participant signs all but one of its inputs.
 		var participant1Coins = GenerateSmartCoins(keyManager1, satAmounts1, inputCount);
@@ -239,15 +243,18 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 					AllowP2trInputs = true,
 					AllowP2trOutputs = true,
 					MaxInputCountByRound = 3 * inputCount,
-					// The output registration phase always lasts until its timeout.
-					OutputRegistrationTimeout = TimeSpan.FromSeconds(20),
+					// The test ends the output registration phase as soon as every participant is done with it.
+					OutputRegistrationTimeout = OutputRegistrationFallbackTimeout,
 					TransactionSigningTimeout = TimeSpan.FromSeconds(4 * inputCount),
 				})));
 
 		await Task.Delay(100);
 
 		var apiClient1 = _apiApplicationFactory.CreateWabiSabiHttpApiClient(coordinatorApp.CreateClient());
-		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(apiClient1, cts.Token);
+		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(
+			apiClient1,
+			cts.Token,
+			EndOutputRegistrationWhenEveryoneIsDone(coordinatorApp.Services.GetRequiredService<Arena>(), participant1Coins, participant2Coins, participant3Coins));
 		var roundStateProvider = new RoundStateProvider(roundStateUpdater);
 
 		using var httpClient = coordinatorApp.CreateClient();
@@ -336,9 +343,9 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
 		cts.Token.Register(() => broadcastedTxTcs.TrySetCanceled(), useSynchronizationContext: false);
 
-		KeyManager keyManager1 = ServiceFactory.CreateKeyManager("");
-		KeyManager keyManager2 = ServiceFactory.CreateKeyManager("");
-		KeyManager keyManager3 = ServiceFactory.CreateKeyManager("");
+		KeyManager keyManager1 = CreateUnlockedKeyManager();
+		KeyManager keyManager2 = CreateUnlockedKeyManager();
+		KeyManager keyManager3 = CreateUnlockedKeyManager();
 
 		var participant1Coins = GenerateSmartCoins(keyManager1, satAmounts1, inputCount);
 		var participant2Coins = GenerateSmartCoins(keyManager2, satAmounts2, inputCount);
@@ -374,15 +381,18 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 					AllowP2trInputs = true,
 					AllowP2trOutputs = true,
 					MaxInputCountByRound = 3 * inputCount,
-					// The output registration phase always lasts until its timeout.
-					OutputRegistrationTimeout = TimeSpan.FromSeconds(20),
+					// The test ends the output registration phase as soon as every participant is done with it.
+					OutputRegistrationTimeout = OutputRegistrationFallbackTimeout,
 					TransactionSigningTimeout = TimeSpan.FromSeconds(4 * inputCount),
 				})));
 
 		await Task.Delay(100);
 
 		var apiClient1 = _apiApplicationFactory.CreateWabiSabiHttpApiClient(coordinatorApp.CreateClient());
-		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(apiClient1, cts.Token);
+		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(
+			apiClient1,
+			cts.Token,
+			EndOutputRegistrationWhenEveryoneIsDone(coordinatorApp.Services.GetRequiredService<Arena>(), participant1Coins, participant2Coins, participant3Coins));
 		var roundStateProvider = new RoundStateProvider(roundStateUpdater);
 
 		using var httpClient = coordinatorApp.CreateClient();
@@ -451,9 +461,9 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
 		cts.Token.Register(() => broadcastedTxTcs.TrySetCanceled(), useSynchronizationContext: false);
 
-		KeyManager keyManager1 = ServiceFactory.CreateKeyManager("");
-		KeyManager keyManager2 = ServiceFactory.CreateKeyManager("");
-		KeyManager keyManager3 = ServiceFactory.CreateKeyManager("");
+		KeyManager keyManager1 = CreateUnlockedKeyManager();
+		KeyManager keyManager2 = CreateUnlockedKeyManager();
+		KeyManager keyManager3 = CreateUnlockedKeyManager();
 
 		// There are three participants. The second participant will not sign and will enforce a blame round.
 		var participant1Coins = GenerateSmartCoins(keyManager1, satAmounts1, inputCount);
@@ -493,8 +503,8 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 					AllowP2trInputs = true,
 					AllowP2trOutputs = true,
 					MaxInputCountByRound = 3 * inputCount, // To make the input phase end as early as all inputs are registered.
-					// The output registration phase always lasts until its timeout.
-					OutputRegistrationTimeout = TimeSpan.FromSeconds(20),
+					// The test ends the output registration phase as soon as every participant is done with it.
+					OutputRegistrationTimeout = OutputRegistrationFallbackTimeout,
 					TransactionSigningTimeout = TimeSpan.FromSeconds(4 * inputCount),
 				})));
 
@@ -502,7 +512,10 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 
 		// Create the coinjoin client
 		var apiClient1 = _apiApplicationFactory.CreateWabiSabiHttpApiClient(coordinatorApp.CreateClient());
-		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(apiClient1, cts.Token);
+		using var roundStateUpdater = RoundStateUpdaterForTesting.Create(
+			apiClient1,
+			cts.Token,
+			EndOutputRegistrationWhenEveryoneIsDone(coordinatorApp.Services.GetRequiredService<Arena>(), participant1Coins, participant2CoinsBad, participant3Coins));
 		var roundStateProvider = new RoundStateProvider(roundStateUpdater);
 
 		var roundState = await roundStateProvider.CreateRoundAwaiterAsync(roundState => roundState.Phase == Phase.InputRegistration, cts.Token);
@@ -746,6 +759,82 @@ public class WabiSabiHttpApiIntegrationTests : IClassFixture<WabiSabiApiApplicat
 		var response = await stutteredApiClient.RegisterInputAsync(round.Id, coinToRegister.Outpoint, ownershipProof, CancellationToken.None);
 
 		Assert.NotEqual(Guid.Empty, response.Value);
+	}
+
+	/// <summary>
+	/// How long the output registration phase lasts when nothing ends it before. The tests below end it themselves,
+	/// so the time only matters when a participant never gets done: it is long enough for the slowest machine.
+	/// </summary>
+	private static readonly TimeSpan OutputRegistrationFallbackTimeout = TimeSpan.FromMinutes(3);
+
+	/// <summary>
+	/// Makes the coordinator end the output registration phase of a round as soon as every participant is done with it.
+	/// </summary>
+	/// <remarks>
+	/// The coordinator cannot tell when the participants are done, so the phase lasts until its timeout. How long the participants need
+	/// depends on the machine: dozens of proofs are made and verified for each of them. A short timeout fails the tests on a slow or busy
+	/// machine, and a long one makes every round last that long. A test knows more than the coordinator: a participant asks to be told
+	/// about the signing phase of the round right after it registered its outputs.
+	/// </remarks>
+	/// <param name="participants">The coins of every participant.</param>
+	/// <returns>What has to see the messages of the round state updater that the participants share.</returns>
+	private static Action<RoundUpdateMessage> EndOutputRegistrationWhenEveryoneIsDone(Arena arena, params IEnumerable<SmartCoin>[] participants)
+	{
+		Dictionary<uint256, int> doneCountByRound = [];
+
+		return message =>
+		{
+			if (message is not RoundUpdateMessage.CreateRoundAwaiter { RoundId: { } roundId, Phase: Phase.TransactionSigning })
+			{
+				return;
+			}
+
+			var doneCount = doneCountByRound.GetValueOrDefault(roundId) + 1;
+			doneCountByRound[roundId] = doneCount;
+
+			if (FindRound(arena, roundId) is not { Phase: Phase.OutputRegistration } round)
+			{
+				return;
+			}
+
+			// The inputs of the round are final in this phase, so it is known which participants are in it.
+			var inputs = round.Alices.Select(alice => alice.Coin.Outpoint).ToHashSet();
+			var participantCount = participants.Count(coins => coins.Any(coin => inputs.Contains(coin.Outpoint)));
+
+			if (doneCount >= participantCount)
+			{
+				round.OutputRegistrationTimeFrame = TimeFrame.Create(TimeSpan.Zero).StartNow();
+				arena.TriggerRound();
+			}
+		};
+	}
+
+	/// <summary>
+	/// Finds a round of the arena from outside of the arena. The arena can add or remove a round during the search, then the search starts again.
+	/// </summary>
+	private static Round? FindRound(Arena arena, uint256 roundId)
+	{
+		while (true)
+		{
+			try
+			{
+				return arena.Rounds.FirstOrDefault(round => round.Id == roundId);
+			}
+			catch (InvalidOperationException)
+			{
+			}
+		}
+	}
+
+	/// <summary>
+	/// Creates a wallet whose key is already decrypted, as it is in the application once the user has logged in.
+	/// Otherwise every input decrypts the key when it is registered, all of them at once, which takes seconds of the round on a busy machine.
+	/// </summary>
+	private static KeyManager CreateUnlockedKeyManager()
+	{
+		KeyManager keyManager = ServiceFactory.CreateKeyManager("");
+		keyManager.GetMasterExtKey("");
+		return keyManager;
 	}
 
 	private ImmutableList<SmartCoin> GenerateSmartCoins(KeyManager keyManager, long[] amounts, int inputCount)

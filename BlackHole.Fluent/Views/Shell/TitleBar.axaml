@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:shell="clr-namespace:BlackHole.Fluent.Views.Shell"
              xmlns:viewModels="clr-namespace:BlackHole.Fluent.ViewModels"
+             xmlns:statusIcon="clr-namespace:BlackHole.Fluent.Views.StatusIcon"
              mc:Ignorable="d" d:DesignWidth="1000"
              x:Class="BlackHole.Fluent.Views.Shell.TitleBar"
              x:DataType="viewModels:MainViewModel"
@@ -20,6 +21,10 @@
         <PathIcon Data="{StaticResource nav_settings_24_regular}" Width="19" Height="19"
                   Foreground="{DynamicResource AcrylicTrimForeground}" />
       </Button>
+
+      <!-- Status of the connections: it stands between the balance and the settings -->
+      <statusIcon:StatusIcon DockPanel.Dock="Right" DataContext="{Binding StatusIcon}"
+                             VerticalAlignment="Center" Margin="0 0 4 0" />
 
       <!-- Balance of the wallet -->
       <AmountControl DockPanel.Dock="Right" Amount="{Binding LoadedWallet.Balance^}"
@@ -54,8 +59,8 @@
             <Setter Property="Margin" Value="0 0 0 7" />
           </Style>
         </TabStrip.Styles>
-        <TabStripItem Content="History" />
         <TabStripItem Content="Coins" />
+        <TabStripItem Content="History" />
         <TabStripItem Content="Market" />
       </TabStrip>
     </DockPanel>

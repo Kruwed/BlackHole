@@ -234,7 +234,15 @@ public partial class Arena : PeriodicRunner
 					Logger.LogInfo(FormatLog($"{coinjoin.Outputs.Count()} outputs were added.", round));
 
 					round.CoordinatorScript = GetCoordinatorScriptPreventReuse(round);
-					coinjoin = AddCoordinationFee(round, coinjoin, round.CoordinatorScript, _config.TrimCoordinatorOutput);
+					if (round.CoordinatorScript is { } coordinatorScript)
+					{
+						coinjoin = AddCoordinationFee(round, coinjoin, coordinatorScript, _config.TrimCoordinatorOutput);
+					}
+					else
+					{
+						// The coordinator has no key to be paid to, so it takes nothing: what the participants left over stays in the coinjoin as mining fee.
+						Logger.LogInfo(FormatLog($"No coordinator output was added, because no {nameof(WabiSabiConfig.CoordinatorExtPubKey)} is configured. The coinjoin pays {coinjoin.Balance} of mining fee.", round));
+					}
 
 					round.CoinjoinState = FinalizeTransaction(coinjoin);
 
@@ -298,8 +306,7 @@ public partial class Arena : PeriodicRunner
 					EndRound(round, EndRoundState.TransactionBroadcasted);
 					Logger.LogInfo(FormatLog($"Successfully broadcast the coinjoin: {coinjoin.GetHash()}.", round));
 
-					var coordinatorScriptPubKey = _config.GetNextCleanCoordinatorScript();
-					if (round.CoordinatorScript == coordinatorScriptPubKey)
+					if (round.CoordinatorScript is { } usedCoordinatorScript && usedCoordinatorScript == _config.GetNextCleanCoordinatorScript())
 					{
 						_config.MakeNextCoordinatorScriptDirty();
 					}
@@ -487,12 +494,13 @@ public partial class Arena : PeriodicRunner
 		return denomination;
 	}
 
-	private Script GetCoordinatorScriptPreventReuse(Round round)
+	/// <returns>The script the output of the coordinator is paid to in this round, or <c>null</c> when the coordinator has no key.</returns>
+	private Script? GetCoordinatorScriptPreventReuse(Round round)
 	{
 		var coordinatorScriptPubKey = _config.GetNextCleanCoordinatorScript();
 
 		// Prevent coordinator script reuse.
-		if (Rounds.Any(r => r.CoordinatorScript == coordinatorScriptPubKey))
+		if (coordinatorScriptPubKey is not null && Rounds.Any(r => r.CoordinatorScript == coordinatorScriptPubKey))
 		{
 			_config.MakeNextCoordinatorScriptDirty();
 			coordinatorScriptPubKey = _config.GetNextCleanCoordinatorScript();
