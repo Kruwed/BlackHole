@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -6,6 +7,7 @@ using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using Avalonia.Controls;
+using NBitcoin;
 using BlackHole.Fluent.Helpers;
 using BlackHole.Fluent.Models.Wallets;
 
@@ -20,9 +22,14 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 	private readonly ReadOnlyObservableCollection<CoinListItem> _itemsCollection;
 	private readonly bool _allowCoinjoiningCoinSelection;
 	private readonly Func<CoinModel, bool> _filter;
+	private IReadOnlySet<OutPoint> _reservedCoins = ImmutableHashSet<OutPoint>.Empty;
 	private bool? _areAllSelected = false;
 
 	/// <param name="filter">Only the coins that satisfy the condition are listed, <c>null</c> to list all the coins.</param>
+	/// <param name="reservedCoins">
+	/// The coins the user selected for the coinjoin that is started. They cannot be selected as long as they are reported here,
+	/// just like the coins that are in a round. <c>null</c> if coins are never reserved.
+	/// </param>
 	[SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Uses DisposeWith()")]
 	public CoinListViewModel(
 		UiContext uiContext,
@@ -30,7 +37,8 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 		IList<CoinModel> initialCoinSelection,
 		bool allowCoinjoiningCoinSelection,
 		bool allowSelection = true,
-		Func<CoinModel, bool>? filter = null) : base(uiContext)
+		Func<CoinModel, bool>? filter = null,
+		IObservable<IReadOnlySet<OutPoint>>? reservedCoins = null) : base(uiContext)
 	{
 		_allowCoinjoiningCoinSelection = allowCoinjoiningCoinSelection;
 		_filter = filter ?? (_ => true);
@@ -39,7 +47,12 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 
 		var coinItems = viewModels.Connect().AddKey(model => model.Coin.Key);
 
-		coinItems.OnItemAdded(model => model.Coin.SubscribeToCoinChanges(_disposables))
+		coinItems.OnItemAdded(
+				model =>
+				{
+					model.Coin.SubscribeToCoinChanges(_disposables);
+					model.IsReservedForCoinjoin = _reservedCoins.Contains(model.Coin.Outpoint);
+				})
 			.Subscribe()
 			.DisposeWith(_disposables);
 
@@ -64,6 +77,19 @@ public class CoinListViewModel : ViewModelBase, IDisposable
 			.DisposeWith(_disposables);
 
 		Selection = selection;
+
+		reservedCoins?
+			.ObserveOn(RxApp.MainThreadScheduler)
+			.Subscribe(coins =>
+			{
+				_reservedCoins = coins;
+
+				foreach (var coinItem in coinItemsCollection)
+				{
+					coinItem.IsReservedForCoinjoin = coins.Contains(coinItem.Coin.Outpoint);
+				}
+			})
+			.DisposeWith(_disposables);
 
 		// Keeps the checkbox that selects all the coins in line with the checkboxes of the coins.
 		coinItems.AutoRefresh(x => x.IsSelected)
