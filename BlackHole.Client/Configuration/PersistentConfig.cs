@@ -12,6 +12,8 @@ public record PersistentConfig(
 	ValueList<string> TorBridges,
 	string BitcoinRpcCredentialString,
 	string BitcoinRpcUri,
+	bool RunBitcoinNode,
+	string BitcoinNodeDataDir,
 	bool JsonRpcServerEnabled,
 	string JsonRpcUser,
 	string JsonRpcPassword,

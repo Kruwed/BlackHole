@@ -7,21 +7,18 @@ namespace BlackHole.WabiSabi.Client.CoinJoin.Manager;
 public class CoinJoinTrackerFactory
 {
 	public CoinJoinTrackerFactory(
-		Func<string, IWabiSabiApiRequestHandler> arenaRequestHandlerFactory,
-		RoundStateProvider roundStatusProvider,
+		CoordinatorConnection coordinator,
 		CoinJoinConfiguration coinJoinConfiguration,
 		InputVerifier inputVerifier,
 		CancellationToken cancellationToken)
 	{
-		ArenaRequestHandlerFactory = arenaRequestHandlerFactory;
-		_roundStatusProvider = roundStatusProvider;
+		_coordinator = coordinator;
 		_coinJoinConfiguration = coinJoinConfiguration;
 		_inputVerifier = inputVerifier;
 		_cancellationToken = cancellationToken;
 	}
 
-	private Func<string, IWabiSabiApiRequestHandler> ArenaRequestHandlerFactory { get; }
-	private readonly RoundStateProvider _roundStatusProvider;
+	private readonly CoordinatorConnection _coordinator;
 	private readonly CoinJoinConfiguration _coinJoinConfiguration;
 	private readonly InputVerifier _inputVerifier;
 	private readonly CancellationToken _cancellationToken;
@@ -36,14 +33,14 @@ public class CoinJoinTrackerFactory
 		}
 
 		var coinJoinClient = new CoinJoinClient(
-			ArenaRequestHandlerFactory,
+			_coordinator.ArenaRequestHandlerFactory,
 			wallet.KeyChain,
 			wallet.OutputProvider,
-			_roundStatusProvider,
+			_coordinator.RoundStateProvider,
 			_coinJoinConfiguration,
 			_inputVerifier,
 			doNotRegisterInLastMinuteTimeLimit: TimeSpan.FromMinutes(1));
 
-		return new CoinJoinTracker(wallet, coinJoinClient, selectedCoins, coinCandidatesFunc, _cancellationToken);
+		return new CoinJoinTracker(wallet, coinJoinClient, _coordinator, selectedCoins, coinCandidatesFunc, _cancellationToken);
 	}
 }

@@ -27,7 +27,7 @@
                      Opacity="{Binding IsModified, Converter={x:Static conv:BoolOpacityConverters.BoolToOpacity}}"
                      DockPanel.Dock="Bottom">
         <StackPanel Orientation="Horizontal">
-          <TextBlock Text="Changes will be applied after restarting the application." />
+          <TextBlock Text="The network and Tor settings are applied after restarting the application." />
           <Button Content="Restart Black Hole" Classes="activeHyperLink plain" Margin="5 0 0 0" Command="{Binding RestartCommand}" />
         </StackPanel>
       </InfoMessage>

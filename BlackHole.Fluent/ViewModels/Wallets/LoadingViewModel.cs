@@ -16,6 +16,8 @@ public partial class LoadingViewModel : RoutableViewModel
 
 	// Sync progress card models (initial, current, target - percent/isComplete are calculated)
 	[AutoNotify] private SyncProgressCardModel _blocks = new(0, 0, null);
+	[AutoNotify] private SyncProgressCardModel _node = new(0, 0, null);
+	[AutoNotify] private bool _isNodeKnown;
 
 	public LoadingViewModel(UiContext uiContext, IWalletModel wallet) : base(uiContext)
 	{
@@ -33,8 +35,21 @@ public partial class LoadingViewModel : RoutableViewModel
 	private void UpdateStatus(WalletLoadProgress progress)
 	{
 		Blocks = progress.Blocks;
-		Status = progress.ChainTip is { } chainTip
-			? $"Downloading blocks from your Bitcoin full node — Latest block: {chainTip:N0}"
-			: "Connecting to your Bitcoin full node";
+		IsNodeKnown = progress.Node is not null;
+		if (progress.Node is { } node)
+		{
+			Node = node;
+		}
+
+		Status = progress switch
+		{
+			{ IsWaitingForNode: true, Node: { Target: { } target } nodeProgress } =>
+				$"Your Bitcoin full node is downloading the blockchain — block {nodeProgress.Current:N0} of {target:N0} ({nodeProgress.Percent:0.0}%). The wallet starts at block {progress.WalletStartHeight:N0}",
+			{ IsWaitingForNode: true } =>
+				$"Your Bitcoin full node is looking for peers to download the blockchain from. The wallet starts at block {progress.WalletStartHeight:N0}",
+			{ ChainTip: { } chainTip } =>
+				$"Downloading blocks from your Bitcoin full node — Latest block: {chainTip:N0}",
+			_ => "Connecting to your Bitcoin full node"
+		};
 	}
 }

@@ -46,10 +46,9 @@
 
           binaries = "BundledApps/Binaries/linux-x64";
           bundledApps = "./BlackHole/${binaries}";
-          bundledAppsIntegrationTest = "./BlackHole.IntegrationTests/${binaries}";
           preBuild = ''
             cp -r ${pkgs.tor}/bin/tor ${bundledApps}/Tor/tor
-            cp ${pkgs.bitcoind}/bin/bitcoind ${bundledAppsIntegrationTest}/bitcoind
+            cp ${pkgs.bitcoind}/bin/bitcoind ${bundledApps}/bitcoind
           '';
         };
 
@@ -184,12 +183,11 @@
             #DOTNET_ROLL_FORWARD = "latestPatch";
             LD_LIBRARY_PATH = "${skiaSharp};${pkgs.lib.makeLibraryPath libs}";
             BUNDLED_APPS_BINARIES_PATH = "BlackHole/BundledApps/Binaries/linux-x64";
-            BUNDLED_APPS_INTEGRATION_TEST_BINARIES_PATH = "BlackHole.IntegrationTests/BundledApps/Binaries/linux-x64";
 
             shellHook = ''
               export PATH="$PATH:$DOTNET_GLOBAL_TOOLS_PATH"
               cp $(which tor) "$BUNDLED_APPS_BINARIES_PATH/Tor/"
-              cp $(which bitcoind) "$BUNDLED_APPS_INTEGRATION_TEST_BINARIES_PATH/"
+              cp $(which bitcoind) "$BUNDLED_APPS_BINARIES_PATH/"
 
               export PS1='\n\[\033[1;34m\][Black Hole:\w]\$\[\033[0m\] '
             '';

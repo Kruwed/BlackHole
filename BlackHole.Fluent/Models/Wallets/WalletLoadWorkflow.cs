@@ -5,6 +5,7 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading.Tasks;
 using ReactiveUI;
+using BlackHole.BitcoinRpc;
 using BlackHole.Fluent.Extensions;
 using BlackHole.Logging;
 using BlackHole.Services;
@@ -30,7 +31,9 @@ public record SyncProgressCardModel(uint Initial, uint Current, uint? Target)
 
 /// <param name="ChainTip">Height of the best block of the Bitcoin full node, <c>null</c> if the node was not reached yet.</param>
 /// <param name="Blocks">Progress of the blocks processed by the wallet.</param>
-public record WalletLoadProgress(uint? ChainTip, SyncProgressCardModel Blocks);
+/// <param name="Node">Progress of the Bitcoin full node downloading the blockchain, <c>null</c> if the node was not reached yet.</param>
+/// <param name="IsWaitingForNode"><c>true</c> while the node has not reached the block the wallet starts at, so the wallet has nothing to process yet.</param>
+public record WalletLoadProgress(uint? ChainTip, SyncProgressCardModel Blocks, SyncProgressCardModel? Node, bool IsWaitingForNode, uint WalletStartHeight);
 
 public partial class WalletLoadWorkflow
 {
@@ -42,6 +45,9 @@ public partial class WalletLoadWorkflow
 
 	// The height the progress of syncing the wallet is measured from.
 	private readonly uint _walletStartHeight;
+
+	// What the Bitcoin full node reported the last time it was asked, null if it did not answer.
+	private ConnectedRpcStatus? _nodeStatus;
 
 	public WalletLoadWorkflow(IServices services, Wallet wallet)
 	{
@@ -68,6 +74,11 @@ public partial class WalletLoadWorkflow
 			.ObserveOn(RxApp.MainThreadScheduler)
 			.Take(1)
 			.SubscribeAsync(_ => LoadWalletAsync())
+			.DisposeWith(_disposables);
+
+		_services.EventBus.AsObservable<RpcStatusChanged>()
+			.ObserveOn(RxApp.MainThreadScheduler)
+			.Subscribe(x => _nodeStatus = x.Status.Match<ConnectedRpcStatus?>(status => status, _ => null))
 			.DisposeWith(_disposables);
 
 		Observable.Interval(TimeSpan.FromSeconds(1))
@@ -107,8 +118,20 @@ public partial class WalletLoadWorkflow
 		// Avoid showing a progress of 100% when the Bitcoin full node was not reached yet.
 		uint? chainTip = nodeTipHeight > 0 ? nodeTipHeight : null;
 
+		// The node downloads the blockchain from the first block, the wallet starts at a later one (a new wallet starts where Taproot was activated).
+		// Until the node gets there, its own progress is all there is to show.
+		var nodeBlocks = _nodeStatus is { } nodeStatus ? (uint)nodeStatus.Blocks : nodeTipHeight;
+		var isWaitingForNode = _nodeStatus is not null && nodeBlocks < _walletStartHeight;
+
+		SyncProgressCardModel? node = _nodeStatus is { } status
+			? new SyncProgressCardModel(0, (uint)status.Blocks, status.Headers > 0 ? (uint)Math.Max(status.Headers, status.Blocks) : null)
+			: null;
+
 		_progress.OnNext(new WalletLoadProgress(
 			ChainTip: chainTip,
-			Blocks: new SyncProgressCardModel(_walletStartHeight, _wallet.KeyManager.GetBestHeight(), chainTip)));
+			Blocks: new SyncProgressCardModel(_walletStartHeight, _wallet.KeyManager.GetBestHeight(), isWaitingForNode ? null : chainTip),
+			Node: node,
+			IsWaitingForNode: isWaitingForNode,
+			WalletStartHeight: _walletStartHeight));
 	}
 }

@@ -11,11 +11,24 @@ Black Hole is a Bitcoin wallet for Linux that does two things: WabiSabi coinjoin
 - **Manual coin selection.** You choose the coins for every send and every coinjoin.
 - **One wallet** per data folder.
 
+## Built-in Bitcoin Core node
+
+Black Hole ships with Bitcoin Core 32.1. On the first start, before the wallet is set up, choose "Create a Node" and the node starts to synchronize right away ("Connect to Node" asks for the RPC interface of a node that you already run). Later, turn on "Run the built-in Bitcoin Core node" in the Bitcoin tab of the settings (or start with `--runbitcoinnode=true`) and the wallet starts the node and synchronizes with it, with nothing else to configure. The node runs while Black Hole or its daemon runs. The node, the coinjoin coordinator and the coinjoin settings can be changed in the settings while the application runs. Only the network and the Tor settings need a restart.
+
+The node is not configurable on purpose:
+
+- **Tor only.** It connects to onion peers through Black Hole's Tor and accepts connections on its own onion service only. Tor must be enabled.
+- **Not pruned.** It keeps the whole blockchain. Plan for about 1 TB of disk space (Bitcoin Core estimates 897 GB before the indexes); the folder can be changed in the settings (`--bitcoinnodedatadir`).
+- **Fully indexed.** Compact block filters, the transaction index, the coin statistics index and the output spender index are built.
+- **Private broadcast.** Transactions are sent over short-lived Tor connections (`-privatebroadcast`, an experimental feature of Bitcoin Core).
+
+The first synchronization takes days, especially over Tor.
+
 ## Requirements
 
 - Linux
 - [.NET 11.0 SDK](https://dotnet.microsoft.com/download)
-- A Bitcoin full node with its RPC interface enabled
+- A Bitcoin full node with its RPC interface enabled, or the built-in one
 - A WabiSabi coordinator to coinjoin with (`BlackHole.Coordinator` in this repository is one)
 
 ## Build and run

@@ -23,6 +23,8 @@ public static class PersistentConfigManager
 		TorBridges : [],
 		BitcoinRpcCredentialString : string.Empty,
 		BitcoinRpcUri : Constants.DefaultMainNetBitcoinRpcUri,
+		RunBitcoinNode : false,
+		BitcoinNodeDataDir : "",
 		JsonRpcServerEnabled : false,
 		JsonRpcUser : GenerateRandomString(12),
 		JsonRpcPassword : GenerateRandomString(12),

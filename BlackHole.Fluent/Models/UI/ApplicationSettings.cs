@@ -5,6 +5,7 @@ using NBitcoin;
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
+using System.Threading.Tasks;
 using BlackHole.Client.Configuration;
 using BlackHole.Fluent.Extensions;
 using BlackHole.Fluent.Helpers;
@@ -35,6 +36,8 @@ public partial class ApplicationSettings : ReactiveObject
 	[AutoNotify] private Network _network;
 
 	[AutoNotify] private string _bitcoinRpcUri;
+	[AutoNotify] private bool _runBitcoinNode;
+	[AutoNotify] private string _bitcoinNodeDataDir;
 	[AutoNotify] private string _bitcoinRpcCredentialString;
 
 	// Coordinator
@@ -67,6 +70,8 @@ public partial class ApplicationSettings : ReactiveObject
 		// Bitcoin
 		_network = persistentConfig.Network;
 		_bitcoinRpcUri = persistentConfig.BitcoinRpcUri;
+		_runBitcoinNode = persistentConfig.RunBitcoinNode;
+		_bitcoinNodeDataDir = persistentConfig.BitcoinNodeDataDir;
 		_bitcoinRpcCredentialString = persistentConfig.BitcoinRpcCredentialString;
 
 		// Coordinator
@@ -95,7 +100,9 @@ public partial class ApplicationSettings : ReactiveObject
 					x => x.BitcoinRpcUri,
 					x => x.UseTor,
 					x => x.TerminateTorOnExit,
-					(_, _, _, _, _) => Unit.Default)
+					x => x.RunBitcoinNode,
+					x => x.BitcoinNodeDataDir,
+					(_, _, _, _, _, _, _) => Unit.Default)
 				.Skip(1);
 		var configSaveTrigger2 =
 			this.WhenAnyValue(
@@ -131,9 +138,27 @@ public partial class ApplicationSettings : ReactiveObject
 
 	public IObservable<bool> IsRestartNeeded => _isRestartNeeded;
 
+	/// <remarks>
+	/// Only the network and the Tor settings need a restart. Everything else is applied to the running application.
+	/// </remarks>
 	public bool CheckIfRestartIsNeeded(PersistentConfig config)
 	{
-		return _startupConfig != config;
+		return _startupConfig.Network != config.Network
+			|| _startupConfig.UseTor != config.UseTor
+			|| _startupConfig.TerminateTorOnExit != config.TerminateTorOnExit;
+	}
+
+	private async Task ApplyToRunningApplicationAsync(PersistentConfig config)
+	{
+		try
+		{
+			await Task.Run(() => _services.ApplyConfigAsync(config));
+		}
+		catch (Exception ex)
+		{
+			Logger.LogError(ex);
+			NotificationHelpers.ShowError("Settings", ex.Message);
+		}
 	}
 
 	private void Save()
@@ -149,6 +174,7 @@ public partial class ApplicationSettings : ReactiveObject
 					PersistentConfigManager.UpdateNetwork(_persistentConfigFilePath, newConfig.Network);
 
 					_isRestartNeeded.OnNext(CheckIfRestartIsNeeded(newConfig));
+					_ = ApplyToRunningApplicationAsync(newConfig);
 				}
 				catch (Exception ex)
 				{
@@ -172,6 +198,8 @@ public partial class ApplicationSettings : ReactiveObject
 		{
 			result = result with { BitcoinRpcUri = uri.ToString(), BitcoinRpcCredentialString = BitcoinRpcCredentialString };
 		}
+
+		result = result with { RunBitcoinNode = RunBitcoinNode, BitcoinNodeDataDir = BitcoinNodeDataDir.Trim() };
 
 		result = result with { CoordinatorUri = CoordinatorUri };
 
