@@ -12,9 +12,10 @@
              x:Class="BlackHole.Fluent.Views.StatusIcon.StatusIcon">
   <UserControl.Styles>
 
+    <!-- The same size as the icon of the settings, which stands next to it in the header -->
     <Style Selector="PathIcon">
-      <Setter Property="Width" Value="22" />
-      <Setter Property="Height" Value="22" />
+      <Setter Property="Width" Value="19" />
+      <Setter Property="Height" Value="19" />
     </Style>
 
     <Style Selector="PathIcon.rotate">
@@ -59,7 +60,7 @@
     </Interaction.Behaviors>
 
     <FlyoutBase.AttachedFlyout>
-      <Flyout Placement="TopEdgeAlignedRight" ShowMode="TransientWithDismissOnPointerMoveAway">
+      <Flyout Placement="BottomEdgeAlignedRight" ShowMode="TransientWithDismissOnPointerMoveAway">
 
         <StackPanel TextElement.FontSize="14"
                     MaxWidth="160"
@@ -108,20 +109,20 @@
     <PathIcon
       IsVisible="{Binding HealthMonitor.State, Converter={x:Static converters:HealthMonitorStateVisibilityConverter.Instance}, ConverterParameter={x:Static models:HealthMonitorState.Ready}}"
       Data="{StaticResource checkmark_circle}"
-      Foreground="{DynamicResource SystemAccentColor}" />
+      Foreground="{DynamicResource AcrylicTrimForeground}" />
 
     <!-- Loading -->
     <PathIcon
       IsVisible="{Binding HealthMonitor.State, Converter={x:Static converters:HealthMonitorStateVisibilityConverter.Instance}, ConverterParameter={x:Static models:HealthMonitorState.Loading}}"
       Data="{StaticResource arrow_sync_regular}"
-      Foreground="{DynamicResource SystemAccentColor}"
+      Foreground="{DynamicResource AcrylicTrimForeground}"
       Classes.rotate="{Binding $self.IsVisible}" />
 
     <!-- Bitcoin Core Synchronizing -->
     <PathIcon
       IsVisible="{Binding HealthMonitor.State, Converter={x:Static converters:HealthMonitorStateVisibilityConverter.Instance}, ConverterParameter={x:Static models:HealthMonitorState.BitcoinRpcSynchronizing}}"
       Data="{StaticResource arrow_sync_regular}"
-      Foreground="{DynamicResource SystemAccentColor}"
+      Foreground="{DynamicResource AcrylicTrimForeground}"
       Classes.rotate="{Binding $self.IsVisible}" />
 
     <!-- Bitcoin Core Connection issue -->

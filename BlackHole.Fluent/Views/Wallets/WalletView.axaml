@@ -29,13 +29,6 @@
       <TabControl Name="WalletTabs" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}" Padding="0"
                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
 
-        <!-- Transactions the wallet has been a part of -->
-        <TabItem Header="History">
-          <history:HistoryTable Name="HistoryTable"
-                                DataContext="{Binding History}"
-                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
-        </TabItem>
-
         <!-- Coins the wallet owns -->
         <TabItem Header="Coins">
           <DockPanel>
@@ -109,6 +102,13 @@
             </DockPanel>
             <coins:CoinListView DataContext="{Binding CoinList}" />
           </DockPanel>
+        </TabItem>
+
+        <!-- Transactions the wallet has been a part of -->
+        <TabItem Header="History">
+          <history:HistoryTable Name="HistoryTable"
+                                DataContext="{Binding History}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
         </TabItem>
       </TabControl>
     </DockPanel>
