@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using BlackHole.Exceptions;
 using BlackHole.Services;
 using BlackHole.WabiSabi.Client.Banning;
@@ -222,8 +223,8 @@ public class CoinJoinManager : BackgroundService
 			return;
 		}
 
-		// A retry of the same or of another selection may be waiting. This start replaces it.
-		var isRetry = TryRemoveTrackedRetry(walletToStart);
+		// A retry may be waiting and this start replaces it. It is the retry itself, unless it comes with other coins.
+		var isRetry = TryRemoveTrackedRetry(walletToStart, out var replacedRetry) && replacedRetry.SelectedCoins.SequenceEqual(selectedCoins);
 
 		IEnumerable<SmartCoin> SanityChecksAndGetCoinCandidatesFunc()
 		{
@@ -250,7 +251,7 @@ public class CoinJoinManager : BackgroundService
 
 		if (!isRetry)
 		{
-			NotifyWalletStartedCoinJoin(walletToStart);
+			NotifyWalletStartedCoinJoin(walletToStart, selectedCoins);
 		}
 
 		NotifyCoinJoinStarted(walletToStart, TimeSpan.MaxValue);
@@ -262,19 +263,19 @@ public class CoinJoinManager : BackgroundService
 	{
 		var walletToStop = stopCommand.Wallet;
 
-		var retryRemoved = TryRemoveTrackedRetry(walletToStop);
-
-		if (_state.TrackedCoinJoins.TryGetValue(walletToStop.WalletId, out var coinJoinTrackerToStop))
+		if (TryRemoveTrackedRetry(walletToStop))
+		{
+			// A retry is only scheduled once the last attempt is over, so nothing is running and nothing will be started.
+			// The finished attempt may not be cleaned up yet, but it will not tell that the coinjoin is stopped: it expects the retry to carry on.
+			NotifyWalletStoppedCoinJoin(walletToStop);
+		}
+		else if (_state.TrackedCoinJoins.TryGetValue(walletToStop.WalletId, out var coinJoinTrackerToStop))
 		{
 			coinJoinTrackerToStop.Stop();
 			if (coinJoinTrackerToStop.InCriticalCoinJoinState)
 			{
 				Logger.LogWarning(FormatLog("Coinjoin is in critical phase, it cannot be stopped - it won't restart later.", walletToStop));
 			}
-		}
-		else if (retryRemoved)
-		{
-			NotifyWalletStoppedCoinJoin(walletToStop);
 		}
 	}
 
@@ -319,9 +320,11 @@ public class CoinJoinManager : BackgroundService
 		throw new CoinJoinClientException(CoinjoinError.NoCoinsEligibleToMix, "None of the selected coins can be registered.");
 	}
 
-	private bool TryRemoveTrackedRetry(Wallet wallet)
+	private bool TryRemoveTrackedRetry(Wallet wallet) => TryRemoveTrackedRetry(wallet, out _);
+
+	private bool TryRemoveTrackedRetry(Wallet wallet, [NotNullWhen(true)] out TrackedRetry? trackedRetry)
 	{
-		if (_state.TrackedRetries.TryRemove(wallet.WalletId, out var trackedRetry))
+		if (_state.TrackedRetries.TryRemove(wallet.WalletId, out trackedRetry))
 		{
 			trackedRetry.CancellationTokenSource.Cancel();
 			trackedRetry.CancellationTokenSource.Dispose();
@@ -602,8 +605,8 @@ public class CoinJoinManager : BackgroundService
 		destinationProvider.TrySetScriptStates(KeyState.Used, outputs);
 	}
 
-	private void NotifyWalletStartedCoinJoin(Wallet openedWallet) =>
-		StatusChanged.SafeInvoke(this, new WalletStartedCoinJoinEventArgs(openedWallet));
+	private void NotifyWalletStartedCoinJoin(Wallet openedWallet, ImmutableArray<OutPoint> selectedCoins) =>
+		StatusChanged.SafeInvoke(this, new WalletStartedCoinJoinEventArgs(openedWallet, selectedCoins));
 
 	private void NotifyWalletStoppedCoinJoin(Wallet openedWallet) =>
 		StatusChanged.SafeInvoke(this, new WalletStoppedCoinJoinEventArgs(openedWallet));

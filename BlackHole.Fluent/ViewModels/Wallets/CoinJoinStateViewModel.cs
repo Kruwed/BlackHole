@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using NBitcoin;
 using System.Reactive.Linq;
 using Avalonia.Threading;
@@ -49,6 +50,13 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 
 	/// <summary><c>true</c> from the moment the user starts a coinjoin until its coinjoin transaction is made or the coinjoin is stopped.</summary>
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isStarted;
+
+	/// <summary>
+	/// The coins the user selected for the coinjoin that is started. They belong to that coinjoin until it is stopped or it is done,
+	/// also while they wait to be registered in a round. Empty when no coinjoin is started.
+	/// </summary>
+	[AutoNotify(SetterModifier = AccessModifier.Private)] private ImmutableHashSet<OutPoint> _reservedCoins = [];
+
 	[AutoNotify] private string _currentStatus = "";
 	[AutoNotify] private double _progressValue;
 	[AutoNotify] private string _leftText = "";
@@ -146,6 +154,7 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 				StopCountDown();
 				StopSpreading = false;
 				IsStarted = false;
+				ReservedCoins = [];
 				CurrentStatus = _stopReason ?? StoppedMessage;
 			});
 
@@ -191,8 +200,13 @@ public partial class CoinJoinStateViewModel : ViewModelBase
 	{
 		switch (e)
 		{
-			case WalletStartedCoinJoinEventArgs:
+			case WalletStartedCoinJoinEventArgs started:
 				_stateMachine.Fire(Trigger.WalletStartedCoinJoin);
+
+				if (IsStarted)
+				{
+					ReservedCoins = [.. started.SelectedCoins];
+				}
 				break;
 
 			case WalletStoppedCoinJoinEventArgs:

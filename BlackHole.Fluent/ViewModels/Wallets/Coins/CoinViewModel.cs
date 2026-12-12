@@ -6,8 +6,14 @@ using BlackHole.Fluent.Models.Wallets;
 
 namespace BlackHole.Fluent.ViewModels.Wallets.Coins;
 
-public class CoinViewModel : CoinListItem
+public partial class CoinViewModel : CoinListItem
 {
+	/// <summary>
+	/// The user selected the coin for the coinjoin that is started. The coin belongs to that coinjoin until it is stopped or it is done,
+	/// also while the coin waits to be registered in a round.
+	/// </summary>
+	[AutoNotify] private bool _isReservedForCoinjoin;
+
 	public CoinViewModel(UiContext uiContext, CoinModel coin, bool canSelectWhenCoinjoining) : base(uiContext)
 	{
 		Coin = coin;
@@ -35,7 +41,16 @@ public class CoinViewModel : CoinListItem
 
 		if (!canSelectWhenCoinjoining)
 		{
-			this.WhenAnyValue(x => x.Coin.IsCoinJoinInProgress, b => !b).BindTo(this, x => x.CanBeSelected).DisposeWith(_disposables);
+			// A coin that belongs to a coinjoin cannot be used for anything else: the coin is in a round, or it waits for one
+			// because the user selected it for the coinjoin that is started. The round reports from its own thread.
+			CanBeSelected = !coin.IsCoinJoinInProgress;
+			this.WhenAnyValue(
+					x => x.Coin.IsCoinJoinInProgress,
+					x => x.IsReservedForCoinjoin,
+					(isCoinJoinInProgress, isReservedForCoinjoin) => !isCoinJoinInProgress && !isReservedForCoinjoin)
+				.ObserveOn(RxApp.MainThreadScheduler)
+				.BindTo(this, x => x.CanBeSelected)
+				.DisposeWith(_disposables);
 		}
 	}
 
