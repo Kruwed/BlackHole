@@ -146,10 +146,18 @@ public class WalletReceiveTests
 		Assert.Equal(txid, coin.TransactionId);
 		Assert.False(coin.Confirmed);
 
-		// Once the transaction is mined, the coin gets confirmed.
+		// A transaction that arrives right after a check of the mempool is seen at the next check.
+		var secondReceiveAddress = keyManager.GetNextReceiveKey().GetAddress(env.Network);
+		var secondTxid = await env.FundAddressAsync(secondReceiveAddress, Money.Coins(0.3m), confirmations: 0);
+
+		await env.CheckMempoolAsync(TestContext.Current.CancellationToken);
+		await env.WaitForConditionAsync(() => wallet.Coins.Count() == 2, TimeSpan.FromSeconds(30));
+		Assert.Contains(wallet.Coins, c => c.TransactionId == secondTxid && !c.Confirmed);
+
+		// Once the transactions are mined, the coins get confirmed.
 		await env.RpcClient.GenerateAsync(1);
 		await env.WaitForConditionAsync(() => wallet.Coins.All(c => c.Confirmed), TimeSpan.FromSeconds(60));
-		Assert.Single(wallet.Coins);
+		Assert.Equal(2, wallet.Coins.Count());
 
 		await wallet.StopAsync(TestContext.Current.CancellationToken);
 	}
