@@ -67,8 +67,19 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		// A new address is generated right away: every address is handed out only once.
 		ReceiveCommand = ReactiveCommand.Create(() => Navigate().To().ReceiveAddress(WalletModel, WalletModel.Addresses.NextReceiveAddress(), isNewAddress: true));
 
-		// Coins that are being coinjoined cannot be selected.
-		CoinList = new CoinListViewModel(uiContext, WalletModel.Coins, new List<CoinModel>(), allowCoinjoiningCoinSelection: false, allowSelection: true);
+		CoinJoinStateViewModel = WalletModel.IsCoinJoinEnabled
+			? new CoinJoinStateViewModel(uiContext, WalletModel, Wallet, WalletModel.Coinjoin!)
+			: null;
+
+		// Coins that are being coinjoined cannot be selected. Neither can the coins the user selected for the coinjoin that is started,
+		// even before they are registered in a round: the coinjoin has to be stopped first.
+		CoinList = new CoinListViewModel(
+			uiContext,
+			WalletModel.Coins,
+			new List<CoinModel>(),
+			allowCoinjoiningCoinSelection: false,
+			allowSelection: true,
+			reservedCoins: CoinJoinStateViewModel?.WhenAnyValue(x => x.ReservedCoins));
 
 		// Coins are never selected automatically: the coins the user checked on the Coins tab are the ones that are spent.
 		// Sending and coinjoining need coins, so their buttons are greyed out until a coin is checked.
@@ -121,10 +132,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 		CoinCountSummary = coinCounts.Select(counts => $"{counts.Total} coin{TextHelpers.AddSIfPlural(counts.Total)}");
 		UnconfirmedCoinCountSummary = coinCounts.Select(counts => counts.Unconfirmed > 0 ? $" ({counts.Unconfirmed} unconfirmed)" : "");
-
-		CoinJoinStateViewModel = WalletModel.IsCoinJoinEnabled
-			? new CoinJoinStateViewModel(uiContext, WalletModel, Wallet, WalletModel.Coinjoin!)
-			: null;
 
 		// The timer of the coinjoin is shown from the moment the user starts a coinjoin. It goes away at once when the user stops the coinjoin.
 		// If the coinjoin ends by itself, it stays for a while to show how it ended.
