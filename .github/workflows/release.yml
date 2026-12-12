@@ -14,6 +14,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The packages contain the .NET runtime of the SDK that builds them. Install the newest SDK that global.json
+      # allows, so a release does not ship the older runtime of whichever SDK the runner image comes with.
+      - name: Install the .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
       - name: Run bash script
         run: sudo bash -x ./Contrib/release.sh debian
 
@@ -42,6 +49,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The packages contain the .NET runtime of the SDK that builds them. Install the newest SDK that global.json
+      # allows, so a release does not ship the older runtime of whichever SDK the runner image comes with.
+      - name: Install the .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
       - name: Build AppImage
         run: sudo bash -x ./Contrib/release.sh appimage
 
@@ -58,6 +72,9 @@ jobs:
       contents: write # to create GitHub release (softprops/action-gh-release)
     runs-on: ubuntu-24.04
     needs: [debian-package-and-zips, appimage-package]
+    env:
+      # Only tells whether the repository has a signing key. The key itself is given to the step that imports it.
+      HAS_SIGNING_KEY: ${{ secrets.SIGNING_PGP_KEY != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,14 +93,20 @@ jobs:
         with:
           name: packages-appimage
           path: ./packages
+      # Without a signing key the packages are released unsigned: no .asc files and no SHA256SUMS.
       - name: Import GPG key
+        if: env.HAS_SIGNING_KEY == 'true'
         uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
         with:
           gpg_private_key: ${{ secrets.SIGNING_PGP_KEY }}
           passphrase: ${{ secrets.SIGNING_PGP_PASSPHRASE }}
       - name: PGP signing
+        if: env.HAS_SIGNING_KEY == 'true'
         shell: bash
         run: bash -x ./Contrib/release.sh gpgsign
+      - name: Signing skipped
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: echo "::notice::The repository has no SIGNING_PGP_KEY secret. The packages are released without signatures."
       - name: List downloaded files
         run: ls -l ./packages
       - name: Release
