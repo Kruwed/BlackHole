@@ -2,9 +2,8 @@
 #
 # Downloads, verifies and installs the bitcoind binaries of a Bitcoin Core release.
 #
-# The binaries are installed in two places:
-#   - BlackHole/BundledApps/Binaries/<platform>/bitcoind                   (the node shipped with Black Hole)
-#   - BlackHole.IntegrationTests/BundledApps/Binaries/<platform>/bitcoind  (the node used by the integration tests)
+# The binaries are installed in BlackHole/BundledApps/Binaries/<platform>/bitcoind. It is the node shipped with Black Hole,
+# and the integration tests start the same one.
 #
 # Requirements: bash, curl, gpg, sha256sum, tar, git
 
@@ -55,7 +54,7 @@ for cmd in curl gpg sha256sum tar git; do
 done
 
 ROOT_DIR=$(realpath "$(dirname "$0")/../..")
-TARGET_DIRS=("$ROOT_DIR/BlackHole/BundledApps/Binaries" "$ROOT_DIR/BlackHole.IntegrationTests/BundledApps/Binaries")
+TARGET_DIR="$ROOT_DIR/BlackHole/BundledApps/Binaries"
 
 WORK_DIR="${TMPDIR:-/tmp}/blackhole-bitcoin-core-${VERSION}"
 mkdir -p "$WORK_DIR"
@@ -104,13 +103,11 @@ for platform in "${PLATFORMS[@]}"; do
     mkdir "extracted-$platform"
     tar -xzf "${FILES[$platform]}" -C "extracted-$platform" "bitcoin-${VERSION}/bin/bitcoind"
 
-    for target in "${TARGET_DIRS[@]}"; do
-        mkdir -p "$target/$platform"
-        cp "extracted-$platform/bitcoin-${VERSION}/bin/bitcoind" "$target/$platform/bitcoind"
-        chmod +x "$target/$platform/bitcoind"
-        git -C "$ROOT_DIR" update-index --chmod=+x "$target/$platform/bitcoind" 2>/dev/null || true
-        info "Installed $target/$platform/bitcoind"
-    done
+    mkdir -p "$TARGET_DIR/$platform"
+    cp "extracted-$platform/bitcoin-${VERSION}/bin/bitcoind" "$TARGET_DIR/$platform/bitcoind"
+    chmod +x "$TARGET_DIR/$platform/bitcoind"
+    git -C "$ROOT_DIR" update-index --chmod=+x "$TARGET_DIR/$platform/bitcoind" 2>/dev/null || true
+    info "Installed $TARGET_DIR/$platform/bitcoind"
 done
 
 echo ""
