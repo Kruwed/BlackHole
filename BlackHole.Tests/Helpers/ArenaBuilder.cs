@@ -17,6 +17,9 @@ public class ArenaBuilder
 {
 	public static ArenaBuilder Default => new();
 
+	/// <summary>The first step of an arena takes milliseconds. The limit is there for an arena that never finishes it.</summary>
+	private static readonly TimeSpan FirstStepTimeout = TimeSpan.FromMinutes(2);
+
 	public TimeSpan? Period { get; set; }
 	public WabiSabiConfig? Config { get; set; }
 	public IRPCClient? Rpc { get; set; }
@@ -46,6 +49,14 @@ public class ArenaBuilder
 	public Task<Arena> CreateAndStartAsync(params Round[] rounds)
 		=> CreateAndStartAsync(rounds, CancellationToken.None);
 
+	/// <summary>
+	/// Creates an arena, starts it and waits until it has taken its first step.
+	/// </summary>
+	/// <remarks>
+	/// A started arena takes its first step on its own, in the background. Without the wait that step can still be running when the test
+	/// goes on, in the middle of what the test does next: an Alice whose deadline the test has just set to the past is removed
+	/// before the test confirms her connection, for example. After the wait the arena only steps when the test triggers it.
+	/// </remarks>
 	public async Task<Arena> CreateAndStartAsync(Round[] rounds, CancellationToken cancellationToken = default)
 	{
 		Arena? toDispose = null;
@@ -54,7 +65,25 @@ public class ArenaBuilder
 		{
 			toDispose = Create(rounds);
 			Arena arena = toDispose;
-			await arena.StartAsync(cancellationToken).ConfigureAwait(false);
+
+			TaskCompletionSource firstStepTaken = new(TaskCreationOptions.RunContinuationsAsynchronously);
+			void OnTick(object? sender, TimeSpan duration) => firstStepTaken.TrySetResult();
+
+			arena.Tick += OnTick;
+			try
+			{
+				await arena.StartAsync(cancellationToken).ConfigureAwait(false);
+				await firstStepTaken.Task.WaitAsync(FirstStepTimeout, cancellationToken).ConfigureAwait(false);
+			}
+			catch (TimeoutException ex)
+			{
+				throw new TimeoutException($"The arena did not finish its first step in {FirstStepTimeout.TotalSeconds} seconds.", ex);
+			}
+			finally
+			{
+				arena.Tick -= OnTick;
+			}
+
 			toDispose = null;
 			return arena;
 		}

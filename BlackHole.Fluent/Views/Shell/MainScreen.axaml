@@ -5,41 +5,35 @@
              x:DataType="viewModels:MainViewModel"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:shell="clr-namespace:BlackHole.Fluent.Views.Shell"
-             xmlns:statusIcon="clr-namespace:BlackHole.Fluent.Views.StatusIcon"
              d:DesignWidth="1000" d:DesignHeight="1000"
              x:CompileBindings="True">
   <DockPanel IsEnabled="True">
     <shell:TitleBar DockPanel.Dock="Top" />
     <DockPanel>
       <Border x:Name="ContentPart" ClipToBounds="True" Background="{DynamicResource RegionColor}">
-        <Panel>
-          <DockPanel>
-            <DockPanel.Styles>
-              <Style Selector="ContentControl ContentArea /template/ Panel#PART_ButtonArea">
+        <DockPanel>
+          <DockPanel.Styles>
+            <Style Selector="ContentControl ContentArea /template/ Panel#PART_ButtonArea">
+              <Setter Property="IsVisible" Value="False" />
+            </Style>
+
+            <Style Selector="ContentArea /template/ StackPanel#PART_Header">
+              <Setter Property="Margin" Value="31 26 31 0" />
+            </Style>
+          </DockPanel.Styles>
+          <!-- Main content -->
+          <ContentControl ClipToBounds="False" Content="{Binding MainScreen.CurrentPage}">
+            <ContentControl.Styles>
+              <Style Selector="ContentArea /template/ Panel#PART_ButtonArea">
                 <Setter Property="IsVisible" Value="False" />
               </Style>
 
               <Style Selector="ContentArea /template/ StackPanel#PART_Header">
                 <Setter Property="Margin" Value="31 26 31 0" />
               </Style>
-            </DockPanel.Styles>
-            <!-- Main content -->
-            <ContentControl ClipToBounds="False" Content="{Binding MainScreen.CurrentPage}">
-              <ContentControl.Styles>
-                <Style Selector="ContentArea /template/ Panel#PART_ButtonArea">
-                  <Setter Property="IsVisible" Value="False" />
-                </Style>
-
-                <Style Selector="ContentArea /template/ StackPanel#PART_Header">
-                  <Setter Property="Margin" Value="31 26 31 0" />
-                </Style>
-              </ContentControl.Styles>
-            </ContentControl>
-          </DockPanel>
-
-          <!-- Status Icon -->
-          <statusIcon:StatusIcon Margin="10" Foreground="{DynamicResource AcrylicTrimForeground}" DataContext="{Binding StatusIcon}" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
-        </Panel>
+            </ContentControl.Styles>
+          </ContentControl>
+        </DockPanel>
       </Border>
     </DockPanel>
   </DockPanel>

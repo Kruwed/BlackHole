@@ -30,6 +30,12 @@ namespace BlackHole.Tests.UnitTests.WabiSabi.Client;
 
 public class CoinJoinClientTests
 {
+	/// <summary>
+	/// How long the client may take for what a test waits for. It is far more than the client needs, even on a busy machine:
+	/// it is only there so that a client that waits for something that never comes fails the test.
+	/// </summary>
+	private static readonly TimeSpan HangTimeout = TimeSpan.FromMinutes(1);
+
 	[Fact]
 	public async Task ClientRefusesToSignWhenActualInputCountBelowConfiguredMinimumAsync()
 	{
@@ -109,7 +115,7 @@ public class CoinJoinClientTests
 	/// <summary>
 	/// When a round ends during input registration, <see cref="EndRoundState.AbortedNotEnoughAlices"/> is expected.
 	/// </summary>
-	[Theory(Timeout = 30_000)]
+	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
 	public async Task RoundEndingDuring_InputRegistration_Reports_AbortedNotEnoughAlices_Async(bool coordinatorAnswers)
@@ -132,25 +138,29 @@ public class CoinJoinClientTests
 		var requestHandler = new InputRegistrationFailingRequestHandler(getStatusRoundState, inputRegistrationError);
 		using var roundStateUpdater = RoundStateUpdaterForTesting.CreateManual(requestHandler, TestContext.Current.CancellationToken);
 		var roundStateProvider = new RoundStateProvider(roundStateUpdater);
-		var (keyChain, coin, _) = WabiSabiFactory.CreateCoinKeyPairs();
+		var (keyChain, coin) = CreateUnlockedWalletWithCoin();
 		var coinJoinClient = CreateCoinJoinClient(keyChain, requestHandler, roundStateProvider);
 
 		RoundEnded? roundEnded = null;
 		coinJoinClient.CoinJoinClientProgress += (_, e) => roundEnded = e as RoundEnded ?? roundEnded;
 
+		// The time limit starts with the round: the wallet is ready by now.
+		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+		timeoutCts.CancelAfter(HangTimeout);
+
 		var roundTask = coinJoinClient.StartRoundAsync(
 			[coin],
 			CoinJoinClient.UnrestrictedRound.Instance,
 			roundState,
-			TestContext.Current.CancellationToken);
+			timeoutCts.Token);
 
 		// The client learns that the round ended only after the registration failed.
-		await requestHandler.RegistrationAttempted.WaitAsync(TestContext.Current.CancellationToken);
+		await requestHandler.RegistrationAttempted.WaitAsync(timeoutCts.Token);
 
 		while (!roundTask.IsCompleted)
 		{
 			roundStateUpdater.Update();
-			await Task.Delay(50, TestContext.Current.CancellationToken);
+			await Task.Delay(50, timeoutCts.Token);
 		}
 
 		var coinJoinResult = await roundTask;
@@ -160,7 +170,7 @@ public class CoinJoinClientTests
 		Assert.Equal(EndRoundState.AbortedNotEnoughAlices, roundEnded.LastRoundState.EndRoundState);
 	}
 
-	[Theory(Timeout = 10_000)]
+	[Theory]
 	[InlineData(1)]
 	[InlineData(2)]
 	[InlineData(3)]
@@ -180,14 +190,18 @@ public class CoinJoinClientTests
 
 		var requestHandler = new InputRegistrationFailingRequestHandler(getStatusRoundState, inputRegistrationError);
 
-		// Round states are never updated, so the client would time out if it waited for the round to end.
+		// Round states are never updated, so a client that waited for the round to end would wait until the time limit.
 		using var roundStateUpdater = RoundStateUpdaterForTesting.CreateManual(requestHandler, TestContext.Current.CancellationToken);
 		var roundStateProvider = new RoundStateProvider(roundStateUpdater);
-		var (keyChain, coin, _) = WabiSabiFactory.CreateCoinKeyPairs();
+		var (keyChain, coin) = CreateUnlockedWalletWithCoin();
 		var coinJoinClient = CreateCoinJoinClient(keyChain, requestHandler, roundStateProvider);
 
+		// The time limit starts with the round: the wallet is ready by now.
+		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+		timeoutCts.CancelAfter(HangTimeout);
+
 		var ex = await Assert.ThrowsAsync<CoinJoinClientException>(
-			() => coinJoinClient.StartRoundAsync([coin], CoinJoinClient.UnrestrictedRound.Instance, getStatusRoundState, TestContext.Current.CancellationToken));
+			() => coinJoinClient.StartRoundAsync([coin], CoinJoinClient.UnrestrictedRound.Instance, getStatusRoundState, timeoutCts.Token));
 
 		Assert.Equal(expectedError, ex.CoinjoinError);
 	}
@@ -281,6 +295,19 @@ public class CoinJoinClientTests
 
 		return (AliceClient)constructor.Invoke(
 			[Guid.NewGuid(), roundState, arenaClient, coin, emptyCredentials, emptyCredentials]);
+	}
+
+	/// <summary>
+	/// Creates a wallet that has a coin. The key of the wallet is decrypted here, as the application does it when the user logs in.
+	/// Creating a wallet and decrypting its key take seconds each on a busy machine, and neither is what a test of the client measures.
+	/// </summary>
+	private static (IKeyChain KeyChain, BlackHole.Blockchain.TransactionOutputs.SmartCoin Coin) CreateUnlockedWalletWithCoin()
+	{
+		var keyManager = ServiceFactory.CreateKeyManager("");
+		keyManager.GetMasterExtKey("");
+
+		var (keyChain, coin, _) = WabiSabiFactory.CreateCoinKeyPairs(keyManager);
+		return (keyChain, coin);
 	}
 
 	private static CoinJoinClient CreateCoinJoinClient(IKeyChain keyChain, IWabiSabiApiRequestHandler requestHandler, RoundStateProvider roundStateProvider) =>
