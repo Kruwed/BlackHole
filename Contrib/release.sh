@@ -173,6 +173,8 @@ DEBIAN_PACKAGE_DIR=$BUILD_DIR/$ZIP_PACKAGE/deb
 DEBIAN=$DEBIAN_PACKAGE_DIR/DEBIAN
 DEBIAN_USR=$DEBIAN_PACKAGE_DIR/usr
 DEBIAN_BIN=$DEBIAN_USR/local/bin
+# The application folder is not next to its launchers: the launcher of the wallet has the name of the folder.
+DEBIAN_APP=$DEBIAN_USR/local/lib/blackhole
 
 DEBIAN_ARCH_NAME=""
 DEBIAN_FULL_PLATFORM_NAME="linux-x64"
@@ -188,6 +190,7 @@ fi
 # Create necessary directories
 mkdir -p $DEBIAN
 mkdir -p $DEBIAN_BIN
+mkdir -p $(dirname $DEBIAN_APP)
 mkdir -p $DEBIAN_USR/share/{applications,icons/hicolor}
 
 # Copy icon files
@@ -219,8 +222,7 @@ Description: open-source, non-custodial, privacy focused Bitcoin wallet
 
 echo "${DEBIAN_CONTROL_FILE_CONTENT}" > $DEBIAN/control
 
-USR_LOCAL_BIN_DIR="/usr/local/bin"
-INSTALL_DIR="${USR_LOCAL_BIN_DIR}/blackhole"
+INSTALL_DIR="/usr/local/lib/blackhole"
 
 # Create the desktop file content
 DEBIAN_DESKTOP_CONTENT="[Desktop Entry]
@@ -241,7 +243,7 @@ echo "${DEBIAN_DESKTOP_CONTENT}" > $DEBIAN_DESKTOP
 chmod 0644 $DEBIAN_DESKTOP
 
 # Copy the build to into the debian package structure
-cp -a "${BUILD_DIR}/${DEBIAN_FULL_PLATFORM_NAME}" $DEBIAN_BIN/blackhole
+cp -a "${BUILD_DIR}/${DEBIAN_FULL_PLATFORM_NAME}" $DEBIAN_APP
 
 # Create wrapper scripts
 echo "#!/usr/bin/env sh
@@ -251,14 +253,14 @@ echo "#!/usr/bin/env sh
 \"${INSTALL_DIR}/${EXECUTABLE_NAME}d\" \"\$@\"" > ${DEBIAN_BIN}/${EXECUTABLE_NAME}d
 
 # Remove execution to everything except for executables and their wrapper scripts
-chmod 0755 ${DEBIAN_BIN}/blackhole
-find ${DEBIAN_BIN}/blackhole -type f -exec chmod 644 {} \;
-find ${DEBIAN_BIN}/blackhole -type d -not -path ${DEBIAN_BIN}/blackhole -exec chmod 755 {} \;
-chmod 0755 ${DEBIAN_BIN}/blackhole/${EXECUTABLE_NAME}{,d}
+chmod 0755 ${DEBIAN_APP}
+find ${DEBIAN_APP} -type f -exec chmod 644 {} \;
+find ${DEBIAN_APP} -type d -not -path ${DEBIAN_APP} -exec chmod 755 {} \;
+chmod 0755 ${DEBIAN_APP}/${EXECUTABLE_NAME}{,d}
 chmod 0755 ${DEBIAN_BIN}/${EXECUTABLE_NAME}{,d}
 
 # Make the bundled Tor binary executable
-DEBIAN_BUNDLED_BINARIES="${DEBIAN_BIN}/blackhole/BundledApps/Binaries/${DEBIAN_FULL_PLATFORM_NAME}"
+DEBIAN_BUNDLED_BINARIES="${DEBIAN_APP}/BundledApps/Binaries/${DEBIAN_FULL_PLATFORM_NAME}"
 chmod 0755 "${DEBIAN_BUNDLED_BINARIES}/Tor/tor"
 # Make the bundled Bitcoin Core node executable
 chmod 0755 "${DEBIAN_BUNDLED_BINARIES}/bitcoind"
@@ -269,7 +271,7 @@ if [[ "$PACKAGE_COORDINATOR" == "yes" ]]; then
   \"${INSTALL_DIR}/${COORDINATOR_EXECUTABLE_NAME}\" \"\$@\"" > ${DEBIAN_BIN}/${COORDINATOR_EXECUTABLE_NAME}
 
   # Remove execution to everything except for executables and their wrapper scripts
-  chmod 0755 ${DEBIAN_BIN}/blackhole/${COORDINATOR_EXECUTABLE_NAME}
+  chmod 0755 ${DEBIAN_APP}/${COORDINATOR_EXECUTABLE_NAME}
   chmod 0755 ${DEBIAN_BIN}/${COORDINATOR_EXECUTABLE_NAME}
 
 fi
