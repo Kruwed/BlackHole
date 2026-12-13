@@ -6,14 +6,27 @@ namespace BlackHole.BitcoinRpc;
 
 public class RpcClientBase : IRPCClient
 {
+	private volatile RPCClient _rpcClient;
+
 	public RpcClientBase(RPCClient rpcClient)
 	{
-		RpcClient = rpcClient;
+		_rpcClient = rpcClient;
 	}
 
 	public Network Network => RpcClient.Network;
 
-	protected internal RPCClient RpcClient { get; }
+	protected internal RPCClient RpcClient => _rpcClient;
+
+	/// <summary>The node this client talks to at the moment.</summary>
+	public RPCClient CurrentTarget => _rpcClient;
+
+	/// <summary>
+	/// Makes this client talk to another node from now on. Everything that holds this client follows.
+	/// </summary>
+	public void Retarget(RPCClient rpcClient)
+	{
+		_rpcClient = rpcClient;
+	}
 
 	public RPCCredentialString CredentialString => RpcClient.CredentialString;
 

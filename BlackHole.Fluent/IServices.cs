@@ -35,6 +35,17 @@ public interface IServices
 	Task StartWalletAsync(Wallet wallet);
 	void AddWallet(KeyManager keyManager);
 
+	/// <summary>Makes the running application follow the settings, without a restart.</summary>
+	/// <exception cref="InvalidOperationException">A setting could not be applied.</exception>
+	Task ApplyConfigAsync(PersistentConfig config);
+
+	/// <summary>Starts the built-in Bitcoin Core node.</summary>
+	/// <exception cref="InvalidOperationException">The node cannot be started.</exception>
+	Task StartBitcoinNodeAsync(string bitcoinNodeDataDir);
+
+	/// <exception cref="InvalidOperationException">The node cannot be used.</exception>
+	void ConnectToBitcoinNode(string bitcoinRpcUri, string credentialString);
+
 	string GetTorLogFilePath();
 	TorMode GetUseTor();
 

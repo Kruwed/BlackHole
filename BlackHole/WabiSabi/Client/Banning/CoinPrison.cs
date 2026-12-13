@@ -43,7 +43,11 @@ public class CoinPrison(string filePath, Dictionary<OutPoint, PrisonedCoinRecord
 		string prisonFilePath = Path.Combine(containingDirectory, "PrisonedCoins.json");
 		try
 		{
-			IoHelpers.EnsureFileExists(prisonFilePath);
+			// The file is created when there is something to write, so a coordinator that is only looked at leaves nothing behind.
+			if (!File.Exists(prisonFilePath))
+			{
+				return new(prisonFilePath, []);
+			}
 
 			string data = File.ReadAllText(prisonFilePath);
 			if (string.IsNullOrWhiteSpace(data))
@@ -105,6 +109,11 @@ public class CoinPrison(string filePath, Dictionary<OutPoint, PrisonedCoinRecord
 
 	private void ToFileNoLock()
 	{
+		if (bannedCoins.Count == 0 && !File.Exists(filePath))
+		{
+			return;
+		}
+
 		IoHelpers.EnsureFileExists(filePath);
 		var json = JsonEncoder.ToReadableString(bannedCoins.Values, Encode.ClientPrison);
 		File.WriteAllText(filePath, json);

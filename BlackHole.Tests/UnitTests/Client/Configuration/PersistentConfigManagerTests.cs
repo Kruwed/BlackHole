@@ -53,6 +53,8 @@ public class PersistentConfigManagerTests
 			  "TorBridges": [],
 			  "BitcoinRpcCredentialString": "",
 			  "BitcoinRpcEndPoint": "",
+			  "RunBitcoinNode": false,
+			  "BitcoinNodeDataDir": "",
 			  "JsonRpcServerEnabled": false,
 			  "JsonRpcUser": "{{jsonRpcUser}}",
 			  "JsonRpcPassword": "{{jsonRpcPassword}}",

@@ -38,19 +38,15 @@ public class CoinJoinManager : BackgroundService
 
 	public CoinJoinManager(
 		WalletProvider getWallets,
-		RoundStateProvider roundStatusProvider,
-		Func<string, IWabiSabiApiRequestHandler> arenaRequestHandlerFactory,
+		CoordinatorConnection? coordinator,
 		CoinJoinConfiguration coinJoinConfiguration,
-		CoinPrison coinPrison,
 		InputVerifier inputVerifier,
 		EventBus eventBus)
 	{
 		_state = new();
 		_getWalletsAsync = getWallets;
-		ArenaRequestHandlerFactory = arenaRequestHandlerFactory;
-		_roundStatusProvider = roundStatusProvider;
+		_coordinator = coordinator;
 		_coinJoinConfiguration = coinJoinConfiguration;
-		_coinPrison = coinPrison;
 		_inputVerifier = inputVerifier;
 		_serverTipHeightChangeSubscription = eventBus.Subscribe<NetworkTipHeightChanged>(h => _serverTipHeight = h.Height);
 		_mailboxProcessor = new MailboxProcessor<CoinJoinCommand>(nameof(CoinJoinManager), HandleCoinJoinCommandsAsync, cancellationToken: _stopCts.Token);
@@ -62,11 +58,29 @@ public class CoinJoinManager : BackgroundService
 	private readonly SignedCoinTracker _signedCoins = new(SignedCoinsReleaseTimeout);
 	public ImmutableDictionary<WalletId, ImmutableList<SmartCoin>> CoinsInCriticalPhase => _state.CoinsInCriticalPhase;
 	private readonly WalletProvider _getWalletsAsync;
-	private Func<string, IWabiSabiApiRequestHandler> ArenaRequestHandlerFactory { get; }
-	private readonly RoundStateProvider _roundStatusProvider;
-	private readonly CoinPrison _coinPrison;
+	private volatile CoordinatorConnection? _coordinator;
 	private readonly InputVerifier _inputVerifier;
-	private readonly CoinJoinConfiguration _coinJoinConfiguration;
+	private volatile CoinJoinConfiguration _coinJoinConfiguration;
+
+	/// <summary>
+	/// The coordinator the next coinjoin is made with. <c>null</c> if no coordinator is configured.
+	/// </summary>
+	/// <remarks>It can be replaced at any time. A coinjoin that is in progress finishes with the coordinator it was started with.</remarks>
+	public CoordinatorConnection? Coordinator
+	{
+		get => _coordinator;
+		set => _coordinator = value;
+	}
+
+	/// <summary>
+	/// The settings the next coinjoin is made with.
+	/// </summary>
+	/// <remarks>They can be replaced at any time. A coinjoin that is in progress keeps the settings it was started with.</remarks>
+	public CoinJoinConfiguration Configuration
+	{
+		get => _coinJoinConfiguration;
+		set => _coinJoinConfiguration = value;
+	}
 	private uint _serverTipHeight;
 	private readonly MailboxProcessor<CoinJoinCommand> _mailboxProcessor;
 	private readonly CancellationTokenSource _stopCts = new();
@@ -123,8 +137,11 @@ public class CoinJoinManager : BackgroundService
 	private bool IsSelectable(SmartCoin coin) =>
 		coin.Confirmed
 		&& coin.ScriptType == ScriptType.Taproot
-		&& !_coinPrison.IsBanned(coin.Outpoint)
+		&& !IsBanned(coin.Outpoint)
 		&& !(_serverTipHeight > 0 && coin.Transaction.IsImmature(_serverTipHeight));
+
+	private bool IsBanned(OutPoint outpoint) =>
+		_coordinator?.CoinPrison.IsBanned(outpoint) ?? false;
 
 	public override Task StartAsync(CancellationToken cancellationToken)
 	{
@@ -147,8 +164,6 @@ public class CoinJoinManager : BackgroundService
 
 	private async Task HandleCoinJoinCommandsAsync(Mailbox<CoinJoinCommand> mailbox, CancellationToken cancellationToken)
 	{
-		var coinJoinTrackerFactory = new CoinJoinTrackerFactory(ArenaRequestHandlerFactory, _roundStatusProvider, _coinJoinConfiguration, _inputVerifier, cancellationToken);
-
 		while (!cancellationToken.IsCancellationRequested)
 		{
 			try
@@ -158,7 +173,7 @@ public class CoinJoinManager : BackgroundService
 				switch (command)
 				{
 					case StartCoinJoinCommand startCommand:
-						HandleStartCoinJoinCommand(startCommand, coinJoinTrackerFactory);
+						HandleStartCoinJoinCommand(startCommand, cancellationToken);
 						break;
 
 					case StopCoinJoinCommand stopCommand:
@@ -185,10 +200,22 @@ public class CoinJoinManager : BackgroundService
 		await WaitAndHandleResultOfTasksAsync(nameof(_state.TrackedRetries), _state.TrackedRetries.Values.Select(x => x.Task).ToArray()).ConfigureAwait(false);
 	}
 
-	private void HandleStartCoinJoinCommand(StartCoinJoinCommand startCommand, CoinJoinTrackerFactory coinJoinTrackerFactory)
+	private void HandleStartCoinJoinCommand(StartCoinJoinCommand startCommand, CancellationToken cancellationToken)
 	{
 		var walletToStart = startCommand.Wallet;
 		var selectedCoins = startCommand.SelectedCoins;
+
+		// The coordinator and the settings of this very moment are used. They may be changed while the application runs.
+		if (_coordinator is not { } coordinator)
+		{
+			Logger.LogInfo(FormatLog("Cannot start coinjoin, because no coordinator is configured.", walletToStart));
+			TryRemoveTrackedRetry(walletToStart);
+			NotifyCoinJoinStartError(walletToStart, CoinjoinError.NoCoordinatorConfigured);
+			NotifyWalletStoppedCoinJoin(walletToStart);
+			return;
+		}
+
+		var coinJoinTrackerFactory = new CoinJoinTrackerFactory(coordinator, _coinJoinConfiguration, _inputVerifier, cancellationToken);
 
 		if (_state.TrackedCoinJoins.ContainsKey(walletToStart.WalletId))
 		{
@@ -280,7 +307,7 @@ public class CoinJoinManager : BackgroundService
 			throw new CoinJoinClientException(CoinjoinError.NoConfirmedCoinsEligibleToMix, "The selected coins are not confirmed.");
 		}
 
-		if (selectedSmartCoins.Any(x => _coinPrison.IsBanned(x.Outpoint)))
+		if (selectedSmartCoins.Any(x => IsBanned(x.Outpoint)))
 		{
 			throw new CoinJoinClientException(CoinjoinError.CoinsRejected, "The selected coins are banned by the coordinator.");
 		}
@@ -517,7 +544,7 @@ public class CoinJoinManager : BackgroundService
 		{
 			foreach (var info in finishedCoinJoin.BannedCoins)
 			{
-				_coinPrison.Ban(info.Coin, info.BanUntilUtc);
+				finishedCoinJoin.Coordinator.CoinPrison.Ban(info.Coin, info.BanUntilUtc);
 			}
 		}
 

@@ -23,7 +23,8 @@ public enum CoinjoinError
 	OnlyImmatureCoinsAvailable,
 	MiningFeeRateTooHigh,
 	MinInputCountTooLow,
-	CoordinatorLiedAboutInputs
+	CoordinatorLiedAboutInputs,
+	NoCoordinatorConfigured
 }
 
 public class StatusChangedEventArgs : EventArgs

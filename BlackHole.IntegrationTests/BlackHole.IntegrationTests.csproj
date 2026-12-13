@@ -25,14 +25,9 @@
 		<ProjectReference Include="..\BlackHole\BlackHole.csproj" />
 	</ItemGroup>
 
+	<!-- The tests start the bitcoind that Black Hole itself bundles: it comes to the output folder with the reference to the BlackHole project. -->
 	<ItemGroup>
 		<Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
-		<None Update="BundledApps\Binaries\linux-arm64\bitcoind">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
-		<None Update="BundledApps\Binaries\linux-x64\bitcoind">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</None>
 	</ItemGroup>
 
 	<ItemGroup>

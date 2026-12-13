@@ -1,283 +1,114 @@
 #!/usr/bin/env bash
-#!nix-shell -i bash -p _7zz
 #
-# Downloads, extracts and upgrades bitcoind from Bitcoin Core archives for Black Hole
+# Downloads, verifies and installs the bitcoind binaries of a Bitcoin Core release.
 #
-# Requirements:
-#   - bash on linux or git bash on Windows
-#   - curl
-#   - 7zz (version 25.1+; 7-Zip command line; apt install 7zip-standalone / brew install sevenzip / winget install --id 7zip.7zip)
-#   - git (only for chmod +x marking via git update-index)
+# The binaries are installed in BlackHole/BundledApps/Binaries/<platform>/bitcoind. It is the node shipped with Black Hole,
+# and the integration tests start the same one.
+#
+# Requirements: bash, curl, gpg, sha256sum, tar, git
 
 set -euo pipefail
-shopt -s extglob nullglob
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Show help and exit
-# ──────────────────────────────────────────────────────────────────────────────
 show_help() {
     cat << 'EOF'
-Downloads, extracts and upgrades bitcoind binaries from Bitcoin Core for Black Hole
+Downloads, verifies and installs the bitcoind binaries of a Bitcoin Core release.
 
 Usage:
-    ./upgrade-bitcoin-core.sh <version> [OPTIONS]
+    ./upgrade-bitcoin.sh <version> [--force-download]
 
-Arguments:
-    <version>          Bitcoin Core version (required)  e.g. 30.2
+Example:
+    ./upgrade-bitcoin.sh 32.1
 
-Options:
-    -h, --help         Show this help message and exit
-    --force-download   Force download even if files already exist
-    --skip-extract     Skip extracting the archives
-    --skip-replace     Skip replacing the binaries in the target directory/repository
-
-Examples:
-    ./upgrade-bitcoin-core.sh 30.2
-    ./upgrade-bitcoin-core.sh 30.2 --force-download
-    ./upgrade-bitcoin-core.sh 30.2 --skip-extract
+The release is accepted only if SHA256SUMS carries a good signature of one of the
+release signing keys below and the archives match SHA256SUMS.
 
 See also:
     https://bitcoincore.org/en/download
-    https://github.com/bitcoin/bitcoin/releases
 EOF
     exit 0
 }
 
-# Handle help flags early
 case "${1:-}" in
-    -h|--help)
-        show_help
-        ;;
+    -h|--help|"") show_help ;;
 esac
 
-VERSION="${1:-}"
-if [[ -z "$VERSION" ]]; then
-    echo "ERROR: Bitcoin Core version is required." >&2
-    echo "Use -h or --help for usage information." >&2
-    echo "Usage: $0 <version> [--force-download] [--skip-extract] [--skip-replace]" >&2
-    exit 1
-fi
-
-# Parse flags
+VERSION="$1"
 FORCE_DOWNLOAD=false
-SKIP_EXTRACT=false
-SKIP_REPLACE=false
-
-for arg in "$@"; do
-    case "$arg" in
-        --force-download) FORCE_DOWNLOAD=true ;;
-        --skip-extract)   SKIP_EXTRACT=true ;;
-        --skip-replace)   SKIP_REPLACE=true ;;
-    esac
-done
-
-# ──────────────────────────────────────────────────────────────────────────────
-#  Settings
-# ──────────────────────────────────────────────────────────────────────────────
+[[ "${2:-}" == "--force-download" ]] && FORCE_DOWNLOAD=true
 
 DIST_URI="https://bitcoincore.org/bin/bitcoin-core-${VERSION}"
 
 declare -A FILES
 FILES[linux-arm64]="bitcoin-${VERSION}-aarch64-linux-gnu.tar.gz"
 FILES[linux-x64]="bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz"
-FILES[osx64]="bitcoin-${VERSION}-x86_64-apple-darwin.tar.gz"
-FILES[win-x64]="bitcoin-${VERSION}-win64.zip"
+PLATFORMS=("linux-arm64" "linux-x64")
 
-SUPPORTED_PLATFORMS=("linux-arm64" "linux-x64" "osx64" "win-x64")
+# Bitcoin Core release signing keys (Ava Chow and fanquake).
+SIGNING_KEYS=("152812300785C96444D3334D17565732E08E5E41" "E777299FC265DD04793070EB944D35F9AC3DB76A")
 
-SEVEN_ZIP="7zz"
+info() { echo "[INFO]  $*"; }
+error() { echo "[ERROR] $*" >&2; exit 1; }
 
-# ──────────────────────────────────────────────────────────────────────────────
-#  Helpers
-# ──────────────────────────────────────────────────────────────────────────────
+for cmd in curl gpg sha256sum tar git; do
+    command -v "$cmd" >/dev/null 2>&1 || error "Required command not found: $cmd"
+done
 
-info() {
-    echo "[INFO]  $*"
-}
+ROOT_DIR=$(realpath "$(dirname "$0")/../..")
+TARGET_DIR="$ROOT_DIR/BlackHole/BundledApps/Binaries"
 
-error() {
-    echo ""
-    echo "[ERROR] $*" >&2
-    echo ""
-    exit 1
-}
-
-section() {
-    echo ""
-    echo "# $1"
-    echo ""
-}
-
-require_command() {
-    command -v "$1" >/dev/null 2>&1 || error "Required command not found: $1"
-}
-
-# ──────────────────────────────────────────────────────────────────────────────
-#  Functions
-# ──────────────────────────────────────────────────────────────────────────────
-
-download_checksums_file_and_pgp() {
-    info "Downloading and verifying SHA256SUMS and signatures..."
-
-    # Download checksum files
-    curl -fL -o SHA256SUMS "${DIST_URI}/SHA256SUMS" || error "Failed to download SHA256SUMS"
-    curl -fL -o SHA256SUMS.asc "${DIST_URI}/SHA256SUMS.asc" || error "Failed to download SHA256SUMS.asc"
-
-    # Import signing keys (Ava Chow + fanquake)
-    curl -fL -o achow101.gpg https://keys.openpgp.org/vks/v1/by-fingerprint/152812300785C96444D3334D17565732E08E5E41 || error "Failed to download achow101's key"
-    curl -fL -o fanquake.gpg https://keys.openpgp.org/vks/v1/by-fingerprint/E777299FC265DD04793070EB944D35F9AC3DB76A || error "Failed to download fanquake's key"
-
-    gpg --import achow101.gpg 2>/dev/null || true
-    gpg --import fanquake.gpg 2>/dev/null || true
-}
-
-verify_checksums() {
-    gpg --verify SHA256SUMS.asc SHA256SUMS >gpg_result.log 2>&1 || true
-
-    if grep --fixed-strings -q "gpg: Good signature" gpg_result.log; then
-        info "GPG verification PASSED: at least one good signature found on SHA256SUMS"
-    else
-        error "GPG verification FAILED.\n\nOutput from gpg: $(gpg --verify SHA256SUMS.asc SHA256SUMS 2>&1)"
-    fi
-
-    if sha256sum -c --ignore-missing SHA256SUMS | grep -v "OK$"; then
-        error "Checksum verification FAILED — see output above"
-    fi
-    info "All checksums OK"
-}
-
-# ──────────────────────────────────────────────────────────────────────────────
-#  Checks
-# ──────────────────────────────────────────────────────────────────────────────
-
-require_command curl
-
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" ]]; then
-    SEVEN_ZIP="/c/Program Files/7-Zip/7z.exe"
-    if [[ ! -f "$SEVEN_ZIP" ]]; then
-        error "Cannot find 7z.exe in /c/Program Files/7-Zip/\nInstall 7-Zip and verify the path."
-    fi
-    info "Git Bash detected — using full path to 7-Zip: $SEVEN_ZIP"
-fi
-
-require_command "$SEVEN_ZIP"
-require_command gpg
-require_command sha256sum
-
-# ──────────────────────────────────────────────────────────────────────────────
-#  Main logic
-# ──────────────────────────────────────────────────────────────────────────────
-
-basedir=$(dirname "$0")
-BINARIES_DIR=$(realpath "${basedir}/../../BlackHole.IntegrationTests/BundledApps/Binaries")
-cd $BINARIES_DIR || { echo "Error: Failed to change directory to '$BINARIES_DIR'" >&2; exit 1; }
-
-info "Change directory to '$BINARIES_DIR'"
-
-if [[ ! -d "linux-x64" || ! -d "osx64" || ! -d "win-x64" ]]; then
-    error "Expected linux-x64, osx64, win-x64, etc. to be present in the folder 'BlackHole.IntegrationTests/BundledApps/Binaries'"
-fi
-
-TEMP_DIR="temp/bitcoin-${VERSION}"
-mkdir -p "$TEMP_DIR" || error "Cannot create temp directory"
-
-pushd "$TEMP_DIR" >/dev/null || exit 1
-info "Change directory to $TEMP_DIR"
+WORK_DIR="${TMPDIR:-/tmp}/blackhole-bitcoin-core-${VERSION}"
+mkdir -p "$WORK_DIR"
+cd "$WORK_DIR"
+info "Working in $WORK_DIR"
 
 # ─── Download ────────────────────────────────────────────────────────────────
-section "Downloading Bitcoin Core packages"
+curl -fsSL -o SHA256SUMS "${DIST_URI}/SHA256SUMS" || error "Failed to download SHA256SUMS"
+curl -fsSL -o SHA256SUMS.asc "${DIST_URI}/SHA256SUMS.asc" || error "Failed to download SHA256SUMS.asc"
 
-downloadChecksumsFile=true
-
-# Download platform binaries only if missing or forced
-for platform in "${SUPPORTED_PLATFORMS[@]}"; do
+for platform in "${PLATFORMS[@]}"; do
     fname="${FILES[$platform]}"
-    url="${DIST_URI}/${fname}"
-
-    if [[ "$FORCE_DOWNLOAD" == true ]] || [[ ! -f "$fname" ]]; then
-        info "Downloading $fname from '$url' ..."
-
-        # Call the function only when we are actually downloading a file
-        if [[ "$downloadChecksumsFile" == true ]]; then
-            download_checksums_file_and_pgp
-            downloadChecksumsFile=false
-        fi
-
-        curl -fL --progress-bar -o "$fname" "$url" || error "Download of '$fname' failed: $url"
+    if [[ "$FORCE_DOWNLOAD" == true || ! -f "$fname" ]]; then
+        info "Downloading $fname ..."
+        curl -fL --progress-bar -o "$fname" "${DIST_URI}/${fname}" || error "Download failed: $fname"
     else
-        info "File already exists: $fname (skipping download)"
+        info "Already downloaded: $fname"
     fi
 done
 
-# Verify all checksums (whether we downloaded some files or not)
-verify_checksums
+# ─── Verify ──────────────────────────────────────────────────────────────────
+# A dedicated keyring is used, so only the release signing keys can produce a good signature.
+export GNUPGHOME="$WORK_DIR/gnupg"
+rm -rf "$GNUPGHOME"
+mkdir -m 700 "$GNUPGHOME"
 
-# ─── Extract Bitcoin Core archives ────────────────────────────────────────────────
-if [[ "$SKIP_EXTRACT" != true ]]; then
-    section "Extracting Bitcoin binaries"
+for key in "${SIGNING_KEYS[@]}"; do
+    curl -fsSL -o "$key.gpg" "https://keys.openpgp.org/vks/v1/by-fingerprint/$key" || error "Failed to download the key $key"
+    gpg --quiet --import "$key.gpg" 2>/dev/null || error "Failed to import the key $key"
+done
 
-    # Remove BlackHole.IntegrationTests/BundledApps/Binaries/temp/$VERSION/BitcoinCore
-    rm -rf BitcoinCore
-
-    # Linux arm64
-    info "Extracting Linux arm64 tar.xz (bitcoin-${VERSION}-aarch64-linux-gnu.tar.gz)"
-    mkdir -p BitcoinCore/linux-arm64
-    "$SEVEN_ZIP" x -y "bitcoin-${VERSION}-aarch64-linux-gnu.tar.gz" >/dev/null
-    "$SEVEN_ZIP" x -y -oBitcoinCore/linux-arm64 "bitcoin-${VERSION}-aarch64-linux-gnu.tar" >/dev/null
-
-    # Linux x64
-    info "Extracting Linux x86_64 tar.xz (bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz)"
-    mkdir -p BitcoinCore/linux-x64
-    "$SEVEN_ZIP" x -y "bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz" >/dev/null
-    "$SEVEN_ZIP" x -y -oBitcoinCore/linux-x64 "bitcoin-${VERSION}-x86_64-linux-gnu.tar" >/dev/null
-
-    # macOS (x86-64)
-    info "Extracting macOS archive (bitcoin-${VERSION}-x86_64-apple-darwin.tar.gz)"
-    mkdir -p BitcoinCore/osx64
-    "$SEVEN_ZIP" x -y "bitcoin-${VERSION}-x86_64-apple-darwin.tar.gz" >/dev/null
-    "$SEVEN_ZIP" x -y -oBitcoinCore/osx64 "bitcoin-${VERSION}-x86_64-apple-darwin.tar" >/dev/null
-
-    # Windows (win-x64)
-    info "Extracting Windows archive (bitcoin-${VERSION}-win64.zip)"
-    mkdir -p BitcoinCore/win-x64
-    "$SEVEN_ZIP" x -y -oBitcoinCore/win-x64 "bitcoin-${VERSION}-win64.zip" >/dev/null
-else
-    section "Skipping Bitcoin Core archive extraction"
+good_signatures=$(gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS 2>/dev/null | grep -c "^\[GNUPG:\] VALIDSIG" || true)
+if [[ "$good_signatures" -lt 1 ]]; then
+    error "SHA256SUMS is not signed by any of the release signing keys."
 fi
+info "SHA256SUMS carries $good_signatures good signature(s) of the release signing keys"
 
-popd >/dev/null # Working directory is 'BlackHole.IntegrationTests/BundledApps/Binaries' again.
+for platform in "${PLATFORMS[@]}"; do
+    grep " ${FILES[$platform]}\$" SHA256SUMS | sha256sum -c --quiet - || error "Checksum mismatch: ${FILES[$platform]}"
+done
+info "All checksums OK"
 
-# ─── Replace binaries in repository ─────────────────────────────────────────
-if [[ "$SKIP_REPLACE" != true ]]; then
-    section "Replacing Bitcoin Core binaries in platform folders"
+# ─── Install ─────────────────────────────────────────────────────────────────
+for platform in "${PLATFORMS[@]}"; do
+    rm -rf "extracted-$platform"
+    mkdir "extracted-$platform"
+    tar -xzf "${FILES[$platform]}" -C "extracted-$platform" "bitcoin-${VERSION}/bin/bitcoind"
 
-    for platform in "${SUPPORTED_PLATFORMS[@]}"; do
-        target_dir="${platform}"
-        mkdir -p "${target_dir}"
-        rm -rf "${target_dir:?}"/*
-
-        bin_dir="${TEMP_DIR}/BitcoinCore/${platform}/bitcoin-${VERSION}/bin"
-
-        if [[ "$platform" == win-* ]]; then
-            cp -a "${bin_dir}/bitcoind.exe" "${target_dir}/"
-        else
-            cp -a "${bin_dir}/bitcoind" "${target_dir}/"
-        fi
-
-        info "Updated ${target_dir}"
-    done
-else
-    section "Skipping Bitcoin Core binary replacement"
-fi
-
-# ─── Make executables +x (git friendly) ──────────────────────────────────────
-section "Marking Bitcoin Core binaries executable in the git repository"
-
-chmod +x ./{linux-arm64,linux-x64,osx64,win-x64}/bitcoind{,.exe} 2>/dev/null || true
-
-git update-index --chmod=+x ./{linux-arm64,linux-x64,osx64}/bitcoind 2>/dev/null || true
-git update-index --chmod=+x ./win-x64/bitcoind.exe 2>/dev/null || true
+    mkdir -p "$TARGET_DIR/$platform"
+    cp "extracted-$platform/bitcoin-${VERSION}/bin/bitcoind" "$TARGET_DIR/$platform/bitcoind"
+    chmod +x "$TARGET_DIR/$platform/bitcoind"
+    git -C "$ROOT_DIR" update-index --chmod=+x "$TARGET_DIR/$platform/bitcoind" 2>/dev/null || true
+    info "Installed $TARGET_DIR/$platform/bitcoind"
+done
 
 echo ""
-echo "Done."
-echo ""
+echo "Done. Bitcoin Core ${VERSION} is installed."

@@ -22,6 +22,19 @@
     </DockPanel>
 
     <DockPanel
+      ToolTip.Tip="Runs the Bitcoin Core node that is shipped with Black Hole and synchronizes the wallet with it. The node downloads and keeps the whole blockchain (about 1 TB), builds every index, connects through Tor only and broadcasts transactions privately. Tor must be enabled. The first synchronization takes days.">
+      <TextBlock Text="Run the built-in Bitcoin Core node" />
+      <ToggleSwitch IsChecked="{Binding Settings.RunBitcoinNode}" />
+    </DockPanel>
+
+    <DockPanel IsVisible="{Binding Settings.RunBitcoinNode}"
+               ToolTip.Tip="Folder where the built-in node keeps the blockchain. Leave it empty to use the BitcoinNode folder inside the data folder of Black Hole.">
+      <TextBlock Text="Blockchain folder" />
+      <!-- The node is restarted with the new folder, so the change is taken when the field is left. -->
+      <TextBox Text="{Binding Settings.BitcoinNodeDataDir, UpdateSourceTrigger=LostFocus}" Watermark="(default)" />
+    </DockPanel>
+
+    <DockPanel IsVisible="{Binding !Settings.RunBitcoinNode}"
       ToolTip.Tip="The wallet synchronizes with this full node only: blocks, unconfirmed transactions and broadcasting all go through it. The wallet cannot work without it.">
       <TextBlock Text="Bitcoin RPC Endpoint" />
         <TextBox Text="{Binding BitcoinRpcUri}">
@@ -32,13 +45,13 @@
           </Interaction.Behaviors>
         </TextBox>
     </DockPanel>
-    <DockPanel>
+    <DockPanel IsVisible="{Binding !Settings.RunBitcoinNode}">
       <TextBlock Text="Bitcoin RPC Credential String" />
       <TextBox Text="{Binding BitcoinRpcCredentialString}"
                Watermark="(rpcuser:rpcpassword or cookie file)"/>
     </DockPanel>
 
-    <DockPanel>
+    <DockPanel IsVisible="{Binding !Settings.RunBitcoinNode}">
       <TextBlock Text="{Binding ConnectionStatusMessage}"
                  IsVisible="{Binding ConnectionStatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
                  Foreground="{Binding ConnectionStatusIsSuccess, Converter={StaticResource BoolToConnectionStatusBrush}}"

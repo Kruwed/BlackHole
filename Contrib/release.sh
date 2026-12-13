@@ -262,6 +262,8 @@ chmod 0755 ${DEBIAN_BIN}/${EXECUTABLE_NAME}{,d}
 # Make the bundled Tor binary executable
 DEBIAN_BUNDLED_BINARIES="${DEBIAN_APP}/BundledApps/Binaries/${DEBIAN_FULL_PLATFORM_NAME}"
 chmod 0755 "${DEBIAN_BUNDLED_BINARIES}/Tor/tor"
+# Make the bundled Bitcoin Core node executable
+chmod 0755 "${DEBIAN_BUNDLED_BINARIES}/bitcoind"
 
 if [[ "$PACKAGE_COORDINATOR" == "yes" ]]; then
   # Create wrapper scripts
@@ -404,7 +406,7 @@ find "$APPDIR_BIN" -type f -name "*.so.*" -exec chmod 0755 {} \;
 if [ -d "$APPDIR_BIN/BundledApps/Binaries/${APPIMAGE_FULL_PLATFORM_NAME}" ]; then
   find "$APPDIR_BIN/BundledApps/Binaries/${APPIMAGE_FULL_PLATFORM_NAME}" -type f -executable -exec chmod 0755 {} \;
   # tor binary
-  for BINARY in tor; do
+  for BINARY in tor bitcoind; do
     if [ -f "$APPDIR_BIN/BundledApps/Binaries/${APPIMAGE_FULL_PLATFORM_NAME}/$BINARY" ]; then
       chmod 0755 "$APPDIR_BIN/BundledApps/Binaries/${APPIMAGE_FULL_PLATFORM_NAME}/$BINARY"
     fi
