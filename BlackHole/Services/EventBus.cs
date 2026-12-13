@@ -122,4 +122,6 @@ public record NewTransactionInMempool(SmartTransaction Transaction);
 public record ChainReorganized(ChainHeight InvalidBlockHeight, uint256 InvalidBlockHash);
 public record WalletRelevantTransactionProcessed(string WalletName, ProcessedResult Result);
 public record PaymentBatchChanged(IReadOnlyList<Payment> Payments);
+public record OfferBookChanged(System.Collections.Immutable.ImmutableArray<JoinMarket.MakerOffer> Offers);
+public record MakerStatusChanged(JoinMarket.MakerStatus Status);
 public record CoinjoinCostsAdded(string WalletName, uint256 TransactionId, CoinjoinCosts Costs);

@@ -87,6 +87,13 @@ public static partial class Encode
 			("Points", Decimal(points.Value))
 		]);
 
+	public static JsonNode MakerSettings(JoinMarket.MakerSettings settings) =>
+		Object([
+			("Enabled", Bool(settings.Enabled)),
+			("BuyRate", MoneySatoshis(settings.BuyRate)),
+			("SellRate", MoneySatoshis(settings.SellRate))
+		]);
+
 	public static JsonNode ClientPrison(IEnumerable<PrisonedCoinRecord> p) =>
 		Array(p.Select(PrisonedCoinRecord));
 }
@@ -153,5 +160,12 @@ public static partial class Decode
 		Object(get => KeyValuePair.Create(
 			get.Required("TransactionId", UInt256),
 			get.Required("Points", Decimal)
+		));
+
+	public static Decoder<JoinMarket.MakerSettings> MakerSettings =>
+		Object(get => new JoinMarket.MakerSettings(
+			get.Required("Enabled", Bool),
+			get.Required("BuyRate", MoneySatoshis),
+			get.Required("SellRate", MoneySatoshis)
 		));
 }

@@ -6,6 +6,7 @@
              xmlns:history="using:BlackHole.Fluent.Views.Wallets.Home.History"
              xmlns:shell="clr-namespace:BlackHole.Fluent.Views.Shell"
              xmlns:coins="clr-namespace:BlackHole.Fluent.Views.Wallets.Coins"
+             xmlns:market="clr-namespace:BlackHole.Fluent.Views.Wallets.Market"
              xmlns:walletViews="clr-namespace:BlackHole.Fluent.Views.Wallets"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="850"
              x:DataType="wallets:WalletViewModel"
@@ -111,9 +112,9 @@
                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
         </TabItem>
 
-        <!-- Placeholder: the maker/taker coinjoin market comes here -->
+        <!-- The offers of the makers and the offer of this wallet -->
         <TabItem Header="Market">
-          <Panel />
+          <market:MarketView DataContext="{Binding Market}" />
         </TabItem>
       </TabControl>
     </DockPanel>

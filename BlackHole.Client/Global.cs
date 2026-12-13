@@ -21,6 +21,7 @@ using BlackHole.Discoverability;
 using BlackHole.Extensions;
 using BlackHole.FeeRateEstimation;
 using BlackHole.Helpers;
+using BlackHole.JoinMarket;
 using BlackHole.Logging;
 using BlackHole.Models;
 using BlackHole.Rpc;
@@ -290,6 +291,8 @@ public class Global
 					}
 				}
 
+				RegisterMarketComponents();
+
 				await HostedServices.StartAllAsync(linkedCtsToken).ConfigureAwait(false);
 
 				await StartRpcServerAsync(terminateService, linkedCtsToken).ConfigureAwait(false);
@@ -409,6 +412,62 @@ public class Global
 		Func<string, WabiSabiHttpApiClient> wabiSabiHttpClientFactory = (identity) => new WabiSabiHttpApiClient(identity, coordinatorHttpClientFactory);
 		var coinJoinConfiguration = new CoinJoinConfiguration(Config.CoordinatorIdentifier, Config.MaxCoinjoinMiningFeeRate, Config.AbsoluteMinInputCount, AllowSoloCoinjoining: false, DustForfeitLimit: Money.Coins(Config.DustForfeitLimit));
 		HostedServices.Register<CoinJoinManager>(() => new CoinJoinManager(WalletManager.GetWalletsAsync, new RoundStateProvider(roundUpdater), wabiSabiHttpClientFactory, coinJoinConfiguration, _coinPrison, CreateInputVerifier(), EventBus), "CoinJoin Manager");
+	}
+
+	/// <summary>The onion service of a maker listens on this port.</summary>
+	private const int MakerOnionPort = 5222;
+
+	/// <summary>The market of makers and takers: the order book that is read from the Nostr relays, and the offer of this wallet.</summary>
+	private void RegisterMarketComponents()
+	{
+		var relays = Config.MarketRelayUris
+			.Where(x => !string.IsNullOrWhiteSpace(x))
+			.Select(x => new Uri(x))
+			.ToArray();
+		var useTor = Config.UseTor != TorMode.Disabled;
+
+		// The relays must not learn who lists or reads offers, so they are reached through Tor.
+		// Without Tor there is a market only for the test network on this computer.
+		if (relays.Length == 0 || (!useTor && Network != Network.RegTest))
+		{
+			Logger.LogInfo("The market of makers and takers is turned off.");
+			return;
+		}
+
+		IOfferBoard board = new NostrOfferBoard(relays, useTor ? TorSettings.SocksEndpoint : null);
+		HostedServices.Register<OfferBook>(() => new OfferBook(board, Network, EventBus), "Offer Book");
+		HostedServices.Register<MakerService>(
+			() => new MakerService(board, Network, () => WalletManager.GetWallet() is { Loaded: true } wallet ? (wallet.KeyManager.GetMakerSettings(), wallet.Coins) : null, PublishMakerEndpointAsync, EventBus),
+			"Maker");
+
+		// The order book is read again when the offer of this wallet changes, so that the owner sees it there.
+		EventBus
+			.Subscribe<MakerStatusChanged>(_ => HostedServices.GetOrDefault<OfferBook>()?.TriggerRound())
+			.DisposeUsing(_disposables);
+
+		// The offer of a wallet is listed when the wallet is open.
+		EventBus
+			.Subscribe<WalletLoaded>(_ => HostedServices.GetOrDefault<MakerService>()?.TriggerRound())
+			.DisposeUsing(_disposables);
+	}
+
+	/// <summary>Makes the server of the maker reachable for takers: as an onion service, or directly on the test network without Tor.</summary>
+	private async Task<string?> PublishMakerEndpointAsync(int localPort, CancellationToken cancellationToken)
+	{
+		if (_torManager is null)
+		{
+			return Network == Network.RegTest ? $"127.0.0.1:{localPort}" : null;
+		}
+
+		var (_, torControlClient) = await _torManager.WaitForNextAttemptAsync(cancellationToken).ConfigureAwait(false);
+		if (torControlClient is null)
+		{
+			return null;
+		}
+
+		var onionServiceId = await torControlClient.CreateEphemeralOnionServiceAsync(MakerOnionPort, localPort, cancellationToken).ConfigureAwait(false);
+		Logger.LogInfo("The maker is reachable as an onion service.");
+		return $"{onionServiceId}.onion:{MakerOnionPort}";
 	}
 
 	private List<IBroadcaster> CreateBroadcasters()

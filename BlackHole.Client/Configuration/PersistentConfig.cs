@@ -21,6 +21,7 @@ public record PersistentConfig(
 	decimal DustForfeitLimit,
 	int AbsoluteMinInputCount,
 	int MaxDaysInMempool,
+	ValueList<string> MarketRelayUris,
 	int ConfigVersion
 	)
 {

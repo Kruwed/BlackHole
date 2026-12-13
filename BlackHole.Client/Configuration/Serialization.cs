@@ -33,6 +33,7 @@ public static class PersistentConfigEncode
 			("DustForfeitLimit", Decimal(cfg.DustForfeitLimit)),
 			("AbsoluteMinInputCount", Int(cfg.AbsoluteMinInputCount)),
 			("MaxDaysInMempool", Int(cfg.MaxDaysInMempool)),
+			("MarketRelayUris", Array(cfg.MarketRelayUris.Select(String))),
 			("ConfigVersion", Int(PersistentConfigManager.CurrentConfigVersion))
 		]);
 }
@@ -66,6 +67,7 @@ public static class PersistentConfigDecode
 			DustForfeitLimit: get.Optional("DustForfeitLimit", Decode.Decimal, Constants.DefaultDustForfeitLimit),
 			AbsoluteMinInputCount: get.Required("AbsoluteMinInputCount", Decode.Int),
 			MaxDaysInMempool: get.Optional("MaxDaysInMempool", Decode.Int, Constants.DefaultMaxDaysInMempool),
+			MarketRelayUris: get.Optional("MarketRelayUris", ValueList(Decode.String)) ?? new (Constants.DefaultMarketRelayUris),
 			ConfigVersion: get.Required("ConfigVersion", Decode.Int)
 		));
 }

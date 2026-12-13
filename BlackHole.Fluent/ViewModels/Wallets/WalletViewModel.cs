@@ -15,6 +15,7 @@ using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.Navigation;
 using BlackHole.Fluent.ViewModels.Wallets.Coins;
 using BlackHole.Fluent.ViewModels.Wallets.Home.History;
+using BlackHole.Fluent.ViewModels.Wallets.Market;
 using BlackHole.Wallets;
 
 namespace BlackHole.Fluent.ViewModels.Wallets;
@@ -49,6 +50,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		Wallet = wallet;
 
 		History = new HistoryViewModel(UiContext, WalletModel);
+		Market = new MarketViewModel(UiContext, wallet);
 
 		walletModel.HasBalance
 			.Select(x => !x)
@@ -173,6 +175,9 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	public CoinJoinStateViewModel? CoinJoinStateViewModel { get; private set; }
 
 	public HistoryViewModel History { get; }
+
+	/// <summary>The offers of the makers and the offer of this wallet, shown on the Market tab.</summary>
+	public MarketViewModel Market { get; }
 
 	/// <summary>The coins the wallet owns, shown on the Coins tab.</summary>
 	public CoinListViewModel CoinList { get; }

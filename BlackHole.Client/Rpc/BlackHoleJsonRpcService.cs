@@ -11,6 +11,7 @@ using BlackHole.Blockchain.TransactionOutputs;
 using BlackHole.Blockchain.Transactions;
 using BlackHole.Extensions;
 using BlackHole.Helpers;
+using BlackHole.JoinMarket;
 using BlackHole.Models;
 using BlackHole.Rpc;
 using BlackHole.WabiSabi.Client.Batching;
@@ -49,7 +50,8 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 				["confirmed"] = x.Confirmed,
 				["confirmations"] = x.Transaction.GetConfirmations(serverTipHeight),
 				["keyPath"] = x.HdPubKey.FullKeyPath.ToString(),
-				["address"] = x.HdPubKey.GetAddress(Global.Network).ToString()
+				["address"] = x.HdPubKey.GetAddress(Global.Network).ToString(),
+				["anonymityPoints"] = x.AnonymityPoints
 			}).ToImmutableArray();
 	}
 
@@ -485,6 +487,102 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 
 		coinJoinManager.RequestCoinJoinStop(activeWallet);
 	}
+
+	/// <summary>The offers of the makers as they were last read from the relays.</summary>
+	[JsonRpcMethod("listoffers", initializable: false)]
+	public JsonRpcResultList ListOffers()
+	{
+		var offerBook = Global.HostedServices.GetOrDefault<OfferBook>()
+			?? throw new InvalidOperationException("The market is turned off.");
+		var ownId = Global.HostedServices.GetOrDefault<MakerService>()?.MakerId;
+
+		return offerBook.Offers.Select(OfferToJson).Select(x =>
+		{
+			x["own"] = Equals(x["makerId"], ownId);
+			return x;
+		}).ToImmutableArray();
+	}
+
+	/// <summary>Reads the offers from the relays now instead of waiting for the next turn.</summary>
+	[JsonRpcMethod("refreshoffers", initializable: false)]
+	public async Task<JsonRpcResultList> RefreshOffersAsync()
+	{
+		var offerBook = Global.HostedServices.GetOrDefault<OfferBook>()
+			?? throw new InvalidOperationException("The market is turned off.");
+		await offerBook.TriggerAndWaitRoundAsync(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
+		return ListOffers();
+	}
+
+	/// <summary>What the wallet offers as a maker, and whether the offer is listed.</summary>
+	[JsonRpcMethod("getmakerstatus")]
+	public JsonRpcResult GetMakerStatus()
+	{
+		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
+		AssertWalletIsLoaded();
+
+		var makerService = GetMakerService();
+		var settings = activeWallet.KeyManager.GetMakerSettings();
+		var status = makerService.Status;
+
+		return new JsonRpcResult
+		{
+			["enabled"] = settings.Enabled,
+			["buyRate"] = settings.BuyRate.Satoshi,
+			["sellRate"] = settings.SellRate.Satoshi,
+			["state"] = status.State.ToString(),
+			["error"] = status.Error,
+			["makerId"] = makerService.MakerId,
+			["offer"] = status.Offer is { } offer ? OfferToJson(offer) : null,
+			["coins"] = MakerLiquidity.SelectCoins(activeWallet.Coins).Select(x => new JsonRpcResult
+			{
+				["txid"] = x.TransactionId.ToString(),
+				["index"] = x.Index,
+				["amount"] = x.Amount.Satoshi,
+				["anonymityPoints"] = x.AnonymityPoints
+			}).ToImmutableArray()
+		};
+	}
+
+	/// <summary>Turns the offer of the wallet on or off and sets its two prices, in sats for one anonymity point.</summary>
+	[JsonRpcMethod("setmakersettings")]
+	public async Task<JsonRpcResult> SetMakerSettingsAsync(bool enabled, long buyRate, long sellRate)
+	{
+		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
+		AssertWalletIsLoaded();
+
+		if (buyRate < 0 || sellRate < 0)
+		{
+			throw new ArgumentException("A rate cannot be negative.");
+		}
+
+		var makerService = GetMakerService();
+		activeWallet.KeyManager.SetMakerSettings(new MakerSettings(enabled, Money.Satoshis(buyRate), Money.Satoshis(sellRate)));
+		try
+		{
+			await makerService.TriggerAndWaitRoundAsync(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException)
+		{
+			// The relays did not answer in time. The status tells what happened so far.
+		}
+
+		return GetMakerStatus();
+	}
+
+	private MakerService GetMakerService() =>
+		Global.HostedServices.GetOrDefault<MakerService>()
+			?? throw new InvalidOperationException("The market is turned off.");
+
+	private static JsonRpcResult OfferToJson(MakerOffer offer) =>
+		new()
+		{
+			["makerId"] = offer.MakerId,
+			["endpoint"] = offer.Endpoint,
+			["buyRate"] = offer.BuyRate.Satoshi,
+			["sellRate"] = offer.SellRate.Satoshi,
+			["maxAmount"] = offer.MaxAmount.Satoshi,
+			["createdAt"] = offer.CreatedAt.ToUnixTimeSeconds()
+		};
 
 	[JsonRpcMethod("getfeerates", initializable: false)]
 	public object GetFeeRate()

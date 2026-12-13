@@ -65,6 +65,9 @@ public class PersistentConfigManagerTests
 			  "DustForfeitLimit": 0.00005000,
 			  "AbsoluteMinInputCount": 21,
 			  "MaxDaysInMempool": 30,
+			  "MarketRelayUris": [
+			    "wss://relay.primal.net"
+			  ],
 			  "ConfigVersion": 4
 			}
 			""";
