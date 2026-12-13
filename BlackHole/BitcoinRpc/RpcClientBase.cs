@@ -212,6 +212,25 @@ public class RpcClientBase : IRPCClient
 		return acquiredTransactions;
 	}
 
+	public virtual async Task<Transaction> GetRawTransactionAsync(uint256 txid, uint256 blockHash, CancellationToken cancellationToken = default)
+	{
+		var request = new RPCRequest(RPCOperations.getrawtransaction, [txid.ToString(), 0, blockHash.ToString()]);
+		var response = await RpcClient.SendCommandAsync(request, cancellationToken).ConfigureAwait(false);
+		return Transaction.Parse(response.Result.Value<string>(), Network);
+	}
+
+	public virtual async Task<int[]> GetPrevoutHeightsAsync(uint256 txid, uint256 blockHash, CancellationToken cancellationToken = default)
+	{
+		// Verbosity 2 adds what every input spends, read from the undo data of the block.
+		var request = new RPCRequest(RPCOperations.getrawtransaction, [txid.ToString(), 2, blockHash.ToString()]);
+		var response = await RpcClient.SendCommandAsync(request, cancellationToken).ConfigureAwait(false);
+
+		return response.Result["vin"]!
+			.Select(input => input["prevout"]?["height"]?.Value<int>()
+				?? throw new InvalidOperationException($"The Bitcoin full node did not tell what transaction {txid} spends."))
+			.ToArray();
+	}
+
 	public virtual async Task<int> GetBlockCountAsync(CancellationToken cancellationToken = default)
 	{
 		return await RpcClient.GetBlockCountAsync(cancellationToken).ConfigureAwait(false);

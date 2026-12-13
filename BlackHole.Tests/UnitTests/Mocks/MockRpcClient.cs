@@ -100,6 +100,19 @@ public class MockRpcClient : IRPCClient
 		return OnGetRawTransactionAsync?.Invoke(txid, throwIfNotFound) ?? NotImplementedTask<Transaction>(nameof(GetRawTransactionAsync));
 	}
 
+	public Func<uint256, uint256, Task<Transaction>>? OnGetRawTransactionFromBlockAsync { get; set; }
+	public Func<uint256, uint256, Task<int[]>>? OnGetPrevoutHeightsAsync { get; set; }
+
+	public Task<Transaction> GetRawTransactionAsync(uint256 txid, uint256 blockHash, CancellationToken cancellationToken = default)
+	{
+		return OnGetRawTransactionFromBlockAsync?.Invoke(txid, blockHash) ?? NotImplementedTask<Transaction>(nameof(GetRawTransactionAsync));
+	}
+
+	public Task<int[]> GetPrevoutHeightsAsync(uint256 txid, uint256 blockHash, CancellationToken cancellationToken = default)
+	{
+		return OnGetPrevoutHeightsAsync?.Invoke(txid, blockHash) ?? NotImplementedTask<int[]>(nameof(GetPrevoutHeightsAsync));
+	}
+
 	public Task<IEnumerable<Transaction>> GetRawTransactionsAsync(IEnumerable<uint256> txids, CancellationToken cancellationToken = default)
 	{
 		throw new NotImplementedException();

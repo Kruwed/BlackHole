@@ -97,6 +97,9 @@ public class KeyManager
 
 	private Dictionary<uint256, CoinjoinCosts> CoinjoinCosts { get; init; } = new();
 
+	/// <summary>The anonymity point values of the transactions that created the coins of the wallet. They never change, so they are asked from the node once.</summary>
+	private Dictionary<uint256, decimal> TransactionPoints { get; init; } = new();
+
 	public string? FilePath { get; private set; }
 
 	[MemberNotNullWhen(returnValue: false, nameof(EncryptedSecret))]
@@ -508,6 +511,23 @@ public class KeyManager
 		}
 	}
 
+	public decimal? GetTransactionPoints(uint256 transactionId)
+	{
+		lock (_criticalStateLock)
+		{
+			return TransactionPoints.TryGetValue(transactionId, out var points) ? points : null;
+		}
+	}
+
+	public void AddTransactionPoints(uint256 transactionId, decimal points)
+	{
+		lock (_criticalStateLock)
+		{
+			TransactionPoints[transactionId] = points;
+			ToFileNoLock();
+		}
+	}
+
 	private static JsonNode EncodeKeyManagerNoLock(KeyManager keyManager) =>
 		Encode.Object([
 			("EncryptedSecret", Encode.Optional(keyManager.EncryptedSecret, Encode.BitcoinEncryptedSecretNoEC)),
@@ -519,6 +539,7 @@ public class KeyManager
 			("BlockchainState", Encode.BlockchainState(keyManager._blockchainState)),
 			("RecoverySkipPending", Encode.Bool(keyManager.IsRecoverySkipPending)),
 			("CoinjoinCosts", Encode.Array(keyManager.CoinjoinCosts.Select(Encode.CoinjoinCosts))),
+			("TransactionPoints", Encode.Array(keyManager.TransactionPoints.Select(Encode.TransactionPoints))),
 			("HdPubKeys", Encode.Array(keyManager._hdPubKeyCache.HdPubKeys.Select(Encode.HdPubKey)))
 		]);
 
@@ -542,7 +563,8 @@ public class KeyManager
 			)
 			{
 				IsRecoverySkipPending = get.Optional("RecoverySkipPending", Decode.Bool, false),
-				CoinjoinCosts = get.Optional("CoinjoinCosts", Decode.Array(Decode.CoinjoinCosts))?.ToDictionary() ?? []
+				CoinjoinCosts = get.Optional("CoinjoinCosts", Decode.Array(Decode.CoinjoinCosts))?.ToDictionary() ?? [],
+				TransactionPoints = get.Optional("TransactionPoints", Decode.Array(Decode.TransactionPoints))?.ToDictionary() ?? []
 			};
 			km._hdPubKeyCache.AddRangeKeys(get.Required("HdPubKeys", Decode.Array(Decode.HdPubKey)));
 			return km;
