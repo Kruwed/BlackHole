@@ -545,10 +545,16 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 
 	/// <summary>Turns the offer of the wallet on or off and sets its two prices, in sats for one anonymity point.</summary>
 	[JsonRpcMethod("setmakersettings")]
-	public async Task<JsonRpcResult> SetMakerSettingsAsync(bool enabled, long buyRate, long sellRate)
+	public async Task<JsonRpcResult> SetMakerSettingsAsync(bool enabled, long buyRate, long sellRate, string password = "")
 	{
 		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
 		AssertWalletIsLoaded();
+
+		// A maker signs the coinjoins of takers, so its wallet must be unlocked.
+		if (enabled)
+		{
+			AssertWalletIsLoggedIn(activeWallet, password);
+		}
 
 		if (buyRate < 0 || sellRate < 0)
 		{
@@ -567,6 +573,54 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		}
 
 		return GetMakerStatus();
+	}
+
+	/// <summary>
+	/// Makes a coinjoin as a taker with makers of the order book and broadcasts it.
+	/// </summary>
+	/// <param name="coins">The coins of the wallet that go into the coinjoin.</param>
+	/// <param name="makerIds">The makers to ask. Empty: all the makers of the order book.</param>
+	/// <param name="feeRate">Sats for a virtual byte. 0: what the node estimates for a confirmation within about an hour.</param>
+	[JsonRpcMethod("takeoffers")]
+	public async Task<JsonRpcResult> TakeOffersAsync(OutPoint[] coins, string[] makerIds, decimal feeRate = 0, string password = "")
+	{
+		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
+		AssertWalletIsLoaded();
+		AssertWalletIsLoggedIn(activeWallet, password);
+
+		var takerService = Global.HostedServices.GetOrDefault<TakerService>()
+			?? throw new InvalidOperationException("The market is turned off.");
+		var offerBook = Global.HostedServices.GetOrDefault<OfferBook>()
+			?? throw new InvalidOperationException("The market is turned off.");
+		var ownId = Global.HostedServices.GetOrDefault<MakerService>()?.MakerId;
+
+		var selectedCoins = activeWallet.Coins.Where(x => coins.Contains(x.Outpoint)).ToArray();
+		if (selectedCoins.Length != coins.Length)
+		{
+			throw new ArgumentException("A coin is not an unspent coin of the wallet.");
+		}
+
+		var offers = offerBook.Offers
+			.Where(x => x.MakerId != ownId && (makerIds.Length == 0 || makerIds.Contains(x.MakerId)))
+			.ToArray();
+		var effectiveFeeRate = feeRate > 0
+			? new FeeRate(feeRate)
+			: activeWallet.FeeRateEstimations?.GetFeeRate(TakerService.DefaultConfirmationTarget)
+				?? throw new InvalidOperationException("The fee rate is not known yet.");
+
+		var result = await takerService.TakeAsync(activeWallet, selectedCoins, offers, effectiveFeeRate, CancellationToken.None).ConfigureAwait(false);
+		var taker = result.Plan.Participants.Single(x => x.Participant.IsTaker);
+
+		return new JsonRpcResult
+		{
+			["txid"] = result.Transaction.GetHash().ToString(),
+			["anonymityPoints"] = result.Plan.Points,
+			["makers"] = result.Plan.Participants.Count - 1,
+			["miningFee"] = result.Plan.MiningFee.Satoshi,
+			["balance"] = result.Plan.TakerBalance.Satoshi,
+			["outputs"] = taker.Outputs.Select(x => x.Satoshi).ToArray(),
+			["failedMakers"] = result.FailedMakers
+		};
 	}
 
 	private MakerService GetMakerService() =>

@@ -437,8 +437,21 @@ public class Global
 		IOfferBoard board = new NostrOfferBoard(relays, useTor ? TorSettings.SocksEndpoint : null);
 		HostedServices.Register<OfferBook>(() => new OfferBook(board, Network, EventBus), "Offer Book");
 		HostedServices.Register<MakerService>(
-			() => new MakerService(board, Network, () => WalletManager.GetWallet() is { Loaded: true } wallet ? (wallet.KeyManager.GetMakerSettings(), wallet.Coins) : null, PublishMakerEndpointAsync, EventBus),
+			() => new MakerService(board, Network, () => WalletManager.GetWallet() is { Loaded: true } wallet ? new MarketWallet(wallet) : null, PublishMakerEndpointAsync, EventBus),
 			"Maker");
+
+		// A taker needs the Bitcoin full node: it checks the coins of the makers there.
+		if (_bitcoinRpcClient is { } rpcClient)
+		{
+			var makerHttpClientFactory = BuildHttpClientFactory();
+			HostedServices.Register<TakerService>(
+				() => new TakerService(
+					new HttpMakerTransport(() => makerHttpClientFactory.CreateClient("maker")),
+					new RpcMakerInputVerifier(rpcClient, TransactionStore),
+					TransactionBroadcaster,
+					Network),
+				"Taker");
+		}
 
 		// The order book is read again when the offer of this wallet changes, so that the owner sees it there.
 		EventBus

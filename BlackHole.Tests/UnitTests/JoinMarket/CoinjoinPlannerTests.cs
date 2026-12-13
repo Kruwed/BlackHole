@@ -93,6 +93,26 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 	}
 
 	[Fact]
+	public void MakersWithAlmostEqualAmountsGetTheSameAmount()
+	{
+		// Two makers bring the same amount at different prices, so what they are owed differs by a few sats.
+		var taker = new CoinjoinParticipant("taker", true, [Input(0.2m, 1, 2)], Money.Zero, Money.Zero, Money.Zero);
+		var maker1 = Maker("maker1", buy: 40, sell: 90, Input(0.05m, 1, 6));
+		var maker2 = Maker("maker2", buy: 70, sell: 100, Input(0.05m, 1, 1));
+		var maker3 = Maker("maker3", buy: 10, sell: 20, Input(0.05m, 1, 1));
+		CoinjoinParticipant[] participants = [taker, maker1, maker2, maker3];
+
+		var plan = CoinjoinPlanner.Plan(participants, FeeRate);
+		Assert.NotNull(plan);
+		Print(plan);
+		AssertConsistent(plan, participants);
+
+		// Every maker ends with one output of the same amount, and none of them is short.
+		var makerOutputs = plan.Participants.Where(x => !x.Participant.IsTaker).Select(x => Assert.Single(x.Outputs)).ToArray();
+		Assert.Single(makerOutputs.Distinct());
+	}
+
+	[Fact]
 	public void NoPlanWithoutAMakerOrWithoutMoney()
 	{
 		var taker = new CoinjoinParticipant("taker", true, [Input(0.08m, 0, 0)], Money.Zero, Money.Zero, Money.Zero);
@@ -111,9 +131,9 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 		Assert.Equal(totalIn, amounts.Sum(x => x.Satoshi) + plan.MiningFee.Satoshi);
 		Assert.All(amounts, x => Assert.True(x >= Settlement.MinOutput));
 
-		// The mining fee covers the size of the transaction. More than that is only the dust that could not be paid out.
+		// The mining fee covers the size of the transaction. More than that is only dust of the taker that could not be paid out.
 		var feeForSize = Settlement.TransactionFee(participants.Sum(x => x.Inputs.Count), amounts.Length, FeeRate);
-		Assert.InRange((plan.MiningFee - feeForSize).Satoshi, 0, Settlement.MinOutput.Satoshi * participants.Count);
+		Assert.InRange((plan.MiningFee - feeForSize).Satoshi, 0, Settlement.MinOutput.Satoshi - 1);
 
 		// The point value as the transaction will have it.
 		var scores = AnonymityPoints.OutputScores(amounts);
@@ -128,7 +148,8 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 			var entitlement = Settlement.MakerEntitlement(maker.Inputs, maker.ValueTarget, maker.BuyRate, maker.SellRate, points, unmatchedOutputs, FeeRate);
 
 			Assert.Equal(entitlement, participantPlan.Entitlement);
-			Assert.InRange(entitlement.Satoshi - participantPlan.Outputs.Sum(x => x.Satoshi), 0, Settlement.MinOutput.Satoshi - 1);
+			// A maker is never short. It gets a little more where the taker evened out amounts that were too close.
+			Assert.InRange(participantPlan.Outputs.Sum(x => x.Satoshi) - entitlement.Satoshi, 0, Settlement.MinOutput.Satoshi * participants.Count);
 			Assert.Contains(participantPlan.Outputs, x => scoreByAmount[x] > 0);
 		}
 	}

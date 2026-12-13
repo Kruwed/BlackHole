@@ -19,8 +19,8 @@ public class MakerServer : BackgroundService
 {
 	public const int ProtocolVersion = 1;
 
-	/// <summary>A request carries at most a transaction of the largest standard size and what describes it.</summary>
-	private const int MaxRequestSize = 1_000_000;
+	/// <summary>A request carries the coinjoin and the transactions that created its inputs, which can be large coinjoins themselves.</summary>
+	private const int MaxRequestSize = 16_000_000;
 
 	private const int MaxHeaderSize = 8_192;
 	private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);

@@ -21,8 +21,7 @@ public static class Settlement
 	public const decimal OverheadVBytes = 10.5m;
 
 	/// <summary>
-	/// A smaller Taproot output is not relayed. What is left of a participant below this cannot be paid out
-	/// and goes to the miners.
+	/// A smaller Taproot output is not relayed, so less than this cannot be paid out.
 	/// </summary>
 	public static readonly Money MinOutput = Money.Satoshis(330);
 

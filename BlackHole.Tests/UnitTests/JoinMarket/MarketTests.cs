@@ -125,7 +125,7 @@ public class MarketTests
 		using var maker = new MakerService(
 			board,
 			Network.RegTest,
-			() => (settings, coins),
+			() => new FakeWallet(settings, coins),
 			(port, _) =>
 			{
 				serverPort = port;
@@ -215,6 +215,15 @@ public class MarketTests
 
 		var stx = new SmartTransaction(tx, height is { } h ? new Height.ChainHeight(h) : Height.Mempool);
 		return own.Select(index => new SmartCoin(stx, (uint)index, null!)).ToArray();
+	}
+
+	private class FakeWallet(MakerSettings settings, SmartCoin[] coins) : IMarketWallet
+	{
+		public MakerSettings MakerSettings => settings;
+		public IEnumerable<SmartCoin> Coins => coins;
+		public bool CanSign => false;
+		public Script[] GetOutputScripts(int count) => throw new NotSupportedException();
+		public IReadOnlyDictionary<int, WitScript> Sign(Transaction transaction, IReadOnlyList<TxOut> spentOutputs) => throw new NotSupportedException();
 	}
 
 	/// <summary>A board in memory that does what a relay does with replaceable events and deletions.</summary>
