@@ -62,13 +62,14 @@ public static class AnonymityPoints
 	}
 
 	/// <summary>
-	/// What one output carries: the whole point value of its transaction when it is matched,
-	/// half of it when it is matched only as a pair, and nothing when it is not matched.
+	/// What one output carries: the whole point value of its transaction when it is matched, also when it is matched
+	/// only as a pair, and nothing when it is not matched. A pair counts half in the sums of the transaction,
+	/// so it lowers the value of the transaction once. It is not halved a second time here.
 	/// </summary>
 	public static decimal CoinPoints(decimal transactionPoints, decimal outputScore) =>
-		transactionPoints * outputScore;
+		outputScore > 0 ? transactionPoints : 0;
 
-	/// <summary>Points are shown without trailing zeros: 3, 1.5, 0.75.</summary>
+	/// <summary>Points are shown without trailing zeros: 3, 1.5.</summary>
 	public static string ToDisplayString(decimal points) =>
 		points.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }

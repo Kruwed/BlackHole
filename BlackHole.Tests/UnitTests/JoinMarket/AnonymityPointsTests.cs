@@ -62,9 +62,10 @@ public class AnonymityPointsTests
 		var points = AnonymityPoints.TransactionPoints(coinjoin, origins);
 		Assert.Equal(1.5m, points);
 
-		// A matched output carries the whole value, an output matched as a pair half of it, the change nothing.
+		// A matched output carries the whole value, also an output matched as a pair: the pair already counted
+		// half in the sums of the transaction. The change carries nothing.
 		Assert.Equal(1.5m, AnonymityPoints.CoinPoints(points, outputScores[0]));
-		Assert.Equal(0.75m, AnonymityPoints.CoinPoints(points, outputScores[3]));
+		Assert.Equal(1.5m, AnonymityPoints.CoinPoints(points, outputScores[3]));
 		Assert.Equal(0m, AnonymityPoints.CoinPoints(points, outputScores[5]));
 	}
 
@@ -88,7 +89,6 @@ public class AnonymityPointsTests
 		Assert.Equal("0", AnonymityPoints.ToDisplayString(0m));
 		Assert.Equal("3", AnonymityPoints.ToDisplayString(3.0m));
 		Assert.Equal("1.5", AnonymityPoints.ToDisplayString(1.5m));
-		Assert.Equal("0.75", AnonymityPoints.ToDisplayString(0.75m));
 	}
 
 	[Fact]
