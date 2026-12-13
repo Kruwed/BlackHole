@@ -47,26 +47,45 @@ public class AnonymityPointsTests
 			new(coinjoinOfTwo, 1),
 			new(withChange, 3)
 		];
-		var inputScores = inputs.Select(x => AnonymityPoints.OutputScore(origins[x.Hash], x.N)).ToArray();
-		Assert.Equal([0m, 1m, 0.5m, 0m], inputScores);
+
+		// On the input side a coin that had any match counts a full point, also the one that comes from a pair.
+		var inputScores = inputs.Select(x => AnonymityPoints.InputScore(origins[x.Hash], x.N)).ToArray();
+		Assert.Equal([0m, 1m, 1m, 0m], inputScores);
 
 		// Three times 0.05, twice 0.021 and the change of the taker. The mining fee is 1,500 sats.
 		var coinjoin = TxSats(inputs, 5_000_000, 5_000_000, 5_000_000, 2_100_000, 2_100_000, 2_998_500);
 		Assert.Equal(Money.Satoshis(1_500), inputs.Sum(x => origins[x.Hash].Outputs[x.N].Value) - coinjoin.TotalOut);
 
+		// On the output side of the coinjoin that creates it, an output of a pair adds half a point.
 		var outputScores = AnonymityPoints.OutputScores(coinjoin);
 		Assert.Equal([1m, 1m, 1m, 0.5m, 0.5m, 0m], outputScores);
-		Assert.Equal(1.5m, inputScores.Sum());
+		Assert.Equal(2m, inputScores.Sum());
 		Assert.Equal(4m, outputScores.Sum());
 
 		var points = AnonymityPoints.TransactionPoints(coinjoin, origins);
-		Assert.Equal(1.5m, points);
+		Assert.Equal(2m, points);
 
-		// A matched output carries the whole value, also an output matched as a pair: the pair already counted
-		// half in the sums of the transaction. The change carries nothing.
-		Assert.Equal(1.5m, AnonymityPoints.CoinPoints(points, outputScores[0]));
-		Assert.Equal(1.5m, AnonymityPoints.CoinPoints(points, outputScores[3]));
+		// A matched output carries the whole value, also an output of a pair. The change carries nothing.
+		Assert.Equal(2m, AnonymityPoints.CoinPoints(points, outputScores[0]));
+		Assert.Equal(2m, AnonymityPoints.CoinPoints(points, outputScores[3]));
 		Assert.Equal(0m, AnonymityPoints.CoinPoints(points, outputScores[5]));
+	}
+
+	[Fact]
+	public void PairCountsHalfOnlyWhereItIsCreated()
+	{
+		// Two coins that were never matched make a pair: the inputs bring nothing, so the pair is worth nothing yet.
+		var payment = Tx([], 1, 2);
+		var origins = new Dictionary<uint256, Transaction> { [payment.GetHash()] = payment };
+		var pair = Tx([new(payment, 0), new(payment, 1)], 1.4m, 1.4m);
+		Assert.Equal([0.5m, 0.5m], AnonymityPoints.OutputScores(pair));
+		Assert.Equal(0m, AnonymityPoints.TransactionPoints(pair, origins));
+
+		// Remixed, each coin of the pair is a full point on the input side.
+		origins[pair.GetHash()] = pair;
+		var remix = Tx([new(pair, 0), new(pair, 1)], 0.9m, 0.9m, 0.9m);
+		Assert.Equal(1m, AnonymityPoints.InputScore(pair, 0));
+		Assert.Equal(2m, AnonymityPoints.TransactionPoints(remix, origins));
 	}
 
 	[Fact]
@@ -120,7 +139,7 @@ public class AnonymityPointsTests
 		var resolver = new TransactionPointsResolver(rpc, store);
 
 		var confirmed = new SmartTransaction(coinjoin, new Height.ChainHeight(101), blockHash);
-		Assert.Equal(1.5m, await resolver.TryGetTransactionPointsAsync(confirmed, CancellationToken.None));
+		Assert.Equal(2m, await resolver.TryGetTransactionPointsAsync(confirmed, CancellationToken.None));
 
 		// A transaction without matched outputs is worth nothing, and the node is not asked.
 		var plain = new SmartTransaction(Tx([new(foreign, 0)], 0.4m, 0.5m), Height.Mempool);
@@ -137,7 +156,7 @@ public class AnonymityPointsTests
 
 		// From the mempool the origin is found by its id alone.
 		var mempoolRpc = new MockRpcClient { OnGetRawTransactionAsync = (_, _) => Task.FromResult(foreign) };
-		Assert.Equal(1.5m, await new TransactionPointsResolver(mempoolRpc, store).TryGetTransactionPointsAsync(unconfirmed, CancellationToken.None));
+		Assert.Equal(2m, await new TransactionPointsResolver(mempoolRpc, store).TryGetTransactionPointsAsync(unconfirmed, CancellationToken.None));
 	}
 
 	private static Transaction Tx(OutPoint[] inputs, params decimal[] outputsBtc) =>

@@ -7,6 +7,12 @@ namespace BlackHole.JoinMarket;
 /// </summary>
 public static class AnonymityPoints
 {
+	/// <summary>
+	/// Counts up when the rules of scoring change. Point values that a wallet file keeps from older rules are thrown away
+	/// and asked from the node again.
+	/// </summary>
+	public const int RulesVersion = 2;
+
 	/// <summary>An output is matched when at least this many outputs of its transaction have exactly its value.</summary>
 	public const int FullMatchCount = 3;
 
@@ -43,7 +49,15 @@ public static class AnonymityPoints
 		OutputScores(transaction)[index];
 
 	/// <summary>
-	/// The point value of a transaction: the sum of the scores its inputs had as outputs of their origin transactions
+	/// What an output counts when it is spent as an input of a later transaction: a full point if it had any match
+	/// in its origin transaction, also as one of a pair, and 0 if it had none. The half point of a pair applies
+	/// only on the output side of the transaction that creates the pair.
+	/// </summary>
+	public static decimal InputScore(Transaction originTransaction, uint index) =>
+		OutputScore(originTransaction, index) > 0 ? 1m : 0m;
+
+	/// <summary>
+	/// The point value of a transaction: the sum of what its inputs count, by their origin transactions,
 	/// or the sum of the scores of its own outputs, whichever is lower.
 	/// </summary>
 	public static decimal TransactionPoints(IEnumerable<decimal> inputScores, IEnumerable<decimal> outputScores) =>
@@ -56,7 +70,7 @@ public static class AnonymityPoints
 		// Newly mined coins have no origin transaction, so they bring no points.
 		var inputScores = transaction.IsCoinBase
 			? []
-			: transaction.Inputs.Select(input => OutputScore(originTransactions[input.PrevOut.Hash], input.PrevOut.N));
+			: transaction.Inputs.Select(input => InputScore(originTransactions[input.PrevOut.Hash], input.PrevOut.N));
 
 		return TransactionPoints(inputScores, OutputScores(transaction));
 	}

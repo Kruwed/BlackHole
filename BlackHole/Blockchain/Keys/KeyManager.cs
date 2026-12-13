@@ -558,6 +558,7 @@ public class KeyManager
 			("BlockchainState", Encode.BlockchainState(keyManager._blockchainState)),
 			("RecoverySkipPending", Encode.Bool(keyManager.IsRecoverySkipPending)),
 			("CoinjoinCosts", Encode.Array(keyManager.CoinjoinCosts.Select(Encode.CoinjoinCosts))),
+			("TransactionPointsRules", Encode.Int(JoinMarket.AnonymityPoints.RulesVersion)),
 			("TransactionPoints", Encode.Array(keyManager.TransactionPoints.Select(Encode.TransactionPoints))),
 			("MakerSettings", Encode.MakerSettings(keyManager._makerSettings)),
 			("HdPubKeys", Encode.Array(keyManager._hdPubKeyCache.HdPubKeys.Select(Encode.HdPubKey)))
@@ -584,7 +585,9 @@ public class KeyManager
 			{
 				IsRecoverySkipPending = get.Optional("RecoverySkipPending", Decode.Bool, false),
 				CoinjoinCosts = get.Optional("CoinjoinCosts", Decode.Array(Decode.CoinjoinCosts))?.ToDictionary() ?? [],
-				TransactionPoints = get.Optional("TransactionPoints", Decode.Array(Decode.TransactionPoints))?.ToDictionary() ?? [],
+				TransactionPoints = get.Optional("TransactionPointsRules", Decode.Int, 0) == JoinMarket.AnonymityPoints.RulesVersion
+					? get.Optional("TransactionPoints", Decode.Array(Decode.TransactionPoints))?.ToDictionary() ?? []
+					: [],
 				_makerSettings = get.Optional("MakerSettings", Decode.MakerSettings) ?? JoinMarket.MakerSettings.Default
 			};
 			km._hdPubKeyCache.AddRangeKeys(get.Required("HdPubKeys", Decode.Array(Decode.HdPubKey)));
