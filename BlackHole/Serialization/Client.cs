@@ -81,6 +81,20 @@ public static partial class Encode
 			("PaymentsTotal", MoneySatoshis(costs.Value.PaymentsTotal))
 		]);
 
+	public static JsonNode TransactionPoints(KeyValuePair<uint256, decimal> points) =>
+		Object([
+			("TransactionId", UInt256(points.Key)),
+			("Points", Decimal(points.Value))
+		]);
+
+	public static JsonNode MakerSettings(JoinMarket.MakerSettings settings) =>
+		Object([
+			("Enabled", Bool(settings.Enabled)),
+			("BuyRate", MoneySatoshis(settings.BuyRate)),
+			("SellRate", MoneySatoshis(settings.SellRate)),
+			("MinFeeRate", Decimal(settings.MinFeeRate))
+		]);
+
 	public static JsonNode ClientPrison(IEnumerable<PrisonedCoinRecord> p) =>
 		Array(p.Select(PrisonedCoinRecord));
 }
@@ -141,5 +155,19 @@ public static partial class Decode
 				get.Required("MiningFee", MoneySatoshis),
 				get.Required("WastedDust", MoneySatoshis),
 				get.Required("PaymentsTotal", MoneySatoshis))
+		));
+
+	public static Decoder<KeyValuePair<uint256, decimal>> TransactionPoints =>
+		Object(get => KeyValuePair.Create(
+			get.Required("TransactionId", UInt256),
+			get.Required("Points", Decimal)
+		));
+
+	public static Decoder<JoinMarket.MakerSettings> MakerSettings =>
+		Object(get => new JoinMarket.MakerSettings(
+			get.Required("Enabled", Bool),
+			get.Required("BuyRate", MoneySatoshis),
+			get.Required("SellRate", MoneySatoshis),
+			get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.DefaultMinFeeRate)
 		));
 }

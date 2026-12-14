@@ -21,6 +21,7 @@ public partial class CoinModel : ReactiveObject
 	[AutoNotify] private string? _confirmedToolTip;
 	[AutoNotify] private uint _confirmations;
 	[AutoNotify] private bool _isConfirmed;
+	[AutoNotify] private decimal? _anonymityPoints;
 
 	public CoinModel(SmartCoin coin, Network network, IServices services)
 	{
@@ -32,6 +33,7 @@ public partial class CoinModel : ReactiveObject
 		Key = coin.Outpoint.GetHashCode();
 
 		IsConfirmed = coin.Confirmed;
+		AnonymityPoints = coin.AnonymityPoints;
 		IsCoinJoinInProgress = coin.CoinJoinInProgress;
 		IsBanned = coin.IsBanned;
 		BannedUntilUtcToolTip = GetBannedToolTip(coin.BannedUntilUtc);
@@ -63,6 +65,7 @@ public partial class CoinModel : ReactiveObject
 		disposable.Add(Disposable.Create(() => _subscribedToCoinChanges = false));
 
 		this.WhenAnyValue(c => c.Coin.Confirmed).BindTo(this, x => x.IsConfirmed).DisposeWith(disposable);
+		this.WhenAnyValue(c => c.Coin.AnonymityPoints).BindTo(this, x => x.AnonymityPoints).DisposeWith(disposable);
 		this.WhenAnyValue(c => c.Coin.CoinJoinInProgress).BindTo(this, x => x.IsCoinJoinInProgress).DisposeWith(disposable);
 		this.WhenAnyValue(c => c.Coin.BannedUntilUtc).Subscribe(x => BannedUntilUtcToolTip = GetBannedToolTip(x)).DisposeWith(disposable);
 

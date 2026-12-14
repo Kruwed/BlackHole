@@ -36,6 +36,9 @@ public static class Constants
 	// There are a maximum of 2,099,999,997,690,000 Bitcoin elements (called satoshis), which are currently most commonly measured in units of 100,000,000 known as BTC. Stated another way, no more than 21 million BTC can ever be created.
 	public const long MaximumNumberOfSatoshis = 2099999997690000;
 
+	/// <summary>The Nostr relays that hold the offers of the makers unless the user names others.</summary>
+	public static readonly string[] DefaultMarketRelayUris = ["wss://relay.primal.net"];
+
 	public const decimal MaximumNumberOfBitcoins = 20999999.9769m;
 
 

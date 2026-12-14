@@ -15,6 +15,7 @@ public static class CoinListDataGridSource
 		// Selection		SelectionCellView		-			Auto		false
 		// Amount			AmountCellView			Amount		Auto		true
 		// Indicators		IndicatorsCellView		-			Auto		true
+		// Points			PointsCellView			-			Auto		true
 		// Address			AddressCellView			Address		*			true
 		var result = new HierarchicalTreeDataGridSource<CoinListItem>(source);
 
@@ -25,6 +26,7 @@ public static class CoinListDataGridSource
 
 		result.Columns.Add(AmountColumn());
 		result.Columns.Add(IndicatorsColumn());
+		result.Columns.Add(PointsColumn());
 		result.Columns.Add(AddressColumn());
 
 		return result;
@@ -70,6 +72,20 @@ public static class CoinListDataGridSource
 			{
 				CompareAscending = Sort<CoinListItem>.Ascending(x => x.Amount.Btc),
 				CompareDescending = Sort<CoinListItem>.Descending(x => x.Amount.Btc)
+			});
+	}
+
+	private static IColumn<CoinListItem> PointsColumn()
+	{
+		return new TemplateColumn<CoinListItem>(
+			null,
+			new FuncDataTemplate<CoinListItem>((_, _) => new PointsCellView(), true),
+			null,
+			GridLength.Auto,
+			new TemplateColumnOptions<CoinListItem>
+			{
+				CompareAscending = Sort<CoinListItem>.Ascending(x => x.Points ?? -1),
+				CompareDescending = Sort<CoinListItem>.Descending(x => x.Points ?? -1)
 			});
 	}
 

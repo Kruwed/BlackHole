@@ -51,6 +51,12 @@ public interface IRPCClient
 
 	Task<IEnumerable<Transaction>> GetRawTransactionsAsync(IEnumerable<uint256> txids, CancellationToken cancellationToken);
 
+	/// <summary>Gets a confirmed transaction from its block. Unlike the lookup by id alone, this needs no transaction index.</summary>
+	Task<Transaction> GetRawTransactionAsync(uint256 txid, uint256 blockHash, CancellationToken cancellationToken = default);
+
+	/// <summary>Gets the heights of the blocks in which the outputs spent by a confirmed transaction were created, one per input.</summary>
+	Task<int[]> GetPrevoutHeightsAsync(uint256 txid, uint256 blockHash, CancellationToken cancellationToken = default);
+
 	Task<int> GetBlockCountAsync(CancellationToken cancellationToken = default);
 
 	Task<BitcoinAddress> GetNewAddressAsync(CancellationToken cancellationToken = default);

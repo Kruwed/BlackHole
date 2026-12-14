@@ -3,6 +3,7 @@ using System.Reactive.Linq;
 using ReactiveUI;
 using BlackHole.Fluent.Helpers;
 using BlackHole.Fluent.Models.Wallets;
+using BlackHole.JoinMarket;
 
 namespace BlackHole.Fluent.ViewModels.Wallets.Coins;
 
@@ -34,6 +35,12 @@ public partial class CoinViewModel : CoinListItem
 			.Subscribe(_ => UpdateStatus())
 			.DisposeWith(_disposables);
 
+		// The points of a matched coin arrive later: the Bitcoin full node is asked where the inputs of its transaction come from.
+		this.WhenAnyValue(x => x.Coin.AnonymityPoints)
+			.ObserveOn(RxApp.MainThreadScheduler)
+			.Subscribe(UpdatePoints)
+			.DisposeWith(_disposables);
+
 		this.WhenAnyValue(x => x.CanBeSelected)
 			.Where(b => !b)
 			.Do(_ => IsSelected = false)
@@ -57,6 +64,18 @@ public partial class CoinViewModel : CoinListItem
 	public CoinModel Coin { get; }
 
 	public override string Key => Coin.Key.ToString();
+
+	private void UpdatePoints(decimal? points)
+	{
+		Points = points;
+		PointsText = points is { } known ? $"{AnonymityPoints.ToDisplayString(known)} AP" : "? AP";
+		PointsToolTip = points switch
+		{
+			null => "The anonymity points of this coin are not known yet",
+			0 => "This coin carries no anonymity points",
+			_ => $"This coin carries {AnonymityPoints.ToDisplayString(points.Value)} anonymity point{(points.Value == 1 ? "" : "s")}"
+		};
+	}
 
 	/// <summary>
 	/// A coin has one symbol. What is happening to the coin comes first: a coin in a round or a banned coin does not show that it is confirmed.

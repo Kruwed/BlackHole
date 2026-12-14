@@ -56,6 +56,7 @@
         </TabStrip.Styles>
         <TabStripItem Content="Coins" />
         <TabStripItem Content="History" />
+        <TabStripItem Content="Market" />
       </TabStrip>
     </DockPanel>
   </Border>
