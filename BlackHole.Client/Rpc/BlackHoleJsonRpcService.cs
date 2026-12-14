@@ -600,6 +600,16 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			throw new ArgumentException("A coin is not an unspent coin of the wallet.");
 		}
 
+		// Makers come and go: the offers are read again right before they are taken.
+		try
+		{
+			await offerBook.TriggerAndWaitRoundAsync(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException)
+		{
+			// The relays did not answer in time. The offers that are known are tried.
+		}
+
 		var offers = offerBook.Offers
 			.Where(x => x.MakerId != ownId && (makerIds.Length == 0 || makerIds.Contains(x.MakerId)))
 			.ToArray();

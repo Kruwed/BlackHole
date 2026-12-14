@@ -50,7 +50,6 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 		Wallet = wallet;
 
 		History = new HistoryViewModel(UiContext, WalletModel);
-		Market = new MarketViewModel(UiContext, wallet);
 
 		walletModel.HasBalance
 			.Select(x => !x)
@@ -82,6 +81,9 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			allowCoinjoiningCoinSelection: false,
 			allowSelection: true,
 			reservedCoins: CoinJoinStateViewModel?.WhenAnyValue(x => x.ReservedCoins));
+
+		// A coinjoin with makers uses the coins that are checked on the Coins tab, like the other actions.
+		Market = new MarketViewModel(UiContext, wallet, () => CoinList.Selection.GetSmartCoins().ToList());
 
 		// Coins are never selected automatically: the coins the user checked on the Coins tab are the ones that are spent.
 		// Sending and coinjoining need coins, so their buttons are greyed out until a coin is checked.

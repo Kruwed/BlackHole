@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
@@ -6,6 +7,9 @@ using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 using NBitcoin;
 using ReactiveUI;
+using System.Threading;
+using System.Threading.Tasks;
+using BlackHole.Blockchain.TransactionOutputs;
 using BlackHole.Fluent.Extensions;
 using BlackHole.Fluent.Helpers;
 using BlackHole.JoinMarket;
@@ -38,9 +42,25 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private string _bookStatus = "";
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _hasOffers;
 
-	public MarketViewModel(UiContext uiContext, Wallet wallet) : base(uiContext)
+	/// <summary>What became of the coinjoin the owner started as a taker.</summary>
+	[AutoNotify(SetterModifier = AccessModifier.Private)] private string _takerStatus = "";
+
+	/// <summary>A coinjoin with makers is being made.</summary>
+	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isTaking;
+
+	/// <summary>There are offers of other makers to take.</summary>
+	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _canTake;
+
+	private readonly TakerService? _takerService;
+	private readonly Func<IReadOnlyList<SmartCoin>> _getSelectedCoins;
+
+	/// <param name="getSelectedCoins">The coins that are checked on the Coins tab.</param>
+	public MarketViewModel(UiContext uiContext, Wallet wallet, Func<IReadOnlyList<SmartCoin>> getSelectedCoins) : base(uiContext)
 	{
 		_wallet = wallet;
+		_getSelectedCoins = getSelectedCoins;
+		_takerService = uiContext.Services.GetHostedService<TakerService>();
+		TakeCommand = ReactiveCommand.CreateFromTask(TakeAsync, this.WhenAnyValue(x => x.CanTake, x => x.IsTaking, (canTake, isTaking) => canTake && !isTaking));
 		_offerBook = uiContext.Services.GetHostedService<OfferBook>();
 		_makerService = uiContext.Services.GetHostedService<MakerService>();
 		IsMarketAvailable = _offerBook is not null && _makerService is not null;
@@ -93,6 +113,57 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 	public bool IsMarketAvailable { get; }
 
 	public ObservableCollection<OfferViewModel> Offers { get; } = [];
+
+	/// <summary>Starts a coinjoin with all the listed makers, as the taker, with the coins checked on the Coins tab.</summary>
+	public System.Windows.Input.ICommand TakeCommand { get; }
+
+	private async Task TakeAsync()
+	{
+		var coins = _getSelectedCoins();
+		if (coins.Count == 0)
+		{
+			TakerStatus = "Check the coins for the coinjoin on the Coins tab first.";
+			return;
+		}
+
+		if (_wallet.FeeRateEstimations?.GetFeeRate(TakerService.DefaultConfirmationTarget) is not { } feeRate)
+		{
+			TakerStatus = "The mining fee rate is not known yet.";
+			return;
+		}
+
+		IsTaking = true;
+		try
+		{
+			// Makers come and go: the offers are read again right before they are taken.
+			TakerStatus = "Reading the offers…";
+			try
+			{
+				await _offerBook!.TriggerAndWaitRoundAsync(TimeSpan.FromSeconds(90));
+			}
+			catch (OperationCanceledException)
+			{
+				// The relays did not answer in time. The offers that are known are tried.
+			}
+
+			var offers = _offerBook!.Offers.Where(x => x.MakerId != _makerService!.MakerId).ToArray();
+			TakerStatus = $"Asking {offers.Length} maker{TextHelpers.AddSIfPlural(offers.Length)}…";
+			var result = await Task.Run(() => _takerService!.TakeAsync(_wallet, coins, offers, feeRate, CancellationToken.None));
+			var makers = result.Plan.Participants.Count - 1;
+			var balance = result.Plan.TakerBalance;
+			TakerStatus =
+				$"Coinjoin broadcast with {makers} maker{TextHelpers.AddSIfPlural(makers)}: worth {AnonymityPoints.ToDisplayString(result.Plan.Points)} AP, " +
+				(balance >= Money.Zero ? $"earned {balance.Satoshi:N0} sats." : $"cost {(-balance).Satoshi:N0} sats.");
+		}
+		catch (Exception ex)
+		{
+			TakerStatus = $"No coinjoin: {ex.Message}";
+		}
+		finally
+		{
+			IsTaking = false;
+		}
+	}
 
 	/// <summary>The owner changed something that is not saved yet.</summary>
 	private bool _isEdited;
@@ -149,6 +220,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 		{
 			MakerState.Listed => "Your offer is listed.",
 			MakerState.NoMatchedCoins => "Nothing to offer: the wallet has no matched coin that is confirmed.",
+			MakerState.Locked => "The offer is not listed while the wallet is locked.",
 			MakerState.NotReachable => "The offer cannot be listed: takers reach a maker through Tor.",
 			MakerState.Failed => $"The offer could not be listed: {status.Error}",
 			_ => _wallet.KeyManager.GetMakerSettings().Enabled ? "Listing the offer…" : ""
@@ -167,6 +239,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 		}
 
 		HasOffers = Offers.Count > 0;
+		CanTake = _takerService is not null && Offers.Any(x => !x.IsOwn);
 		BookStatus = (_offerBook.LastUpdate, HasOffers) switch
 		{
 			(null, _) => "Reading the offers from the relays…",

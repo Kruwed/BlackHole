@@ -265,6 +265,7 @@ public class Wallet : BackgroundService
 	/// <summary>Gives every unspent coin the anonymity points it carries, as far as the node can tell the origins of its transaction.</summary>
 	private async Task UpdateAnonymityPointsAsync(TransactionPointsResolver resolver, CancellationToken cancellationToken)
 	{
+		var isAnyUpdated = false;
 		foreach (var coin in Coins.Where(x => x.AnonymityPoints is null).ToArray())
 		{
 			try
@@ -282,11 +283,17 @@ public class Wallet : BackgroundService
 				}
 
 				coin.AnonymityPoints = AnonymityPoints.CoinPoints(points.Value, AnonymityPoints.OutputScore(coin.Transaction.Transaction, coin.Index));
+				isAnyUpdated = true;
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
 				Logger.LogWarning(FormatLog(ex.ToString(), this));
 			}
+		}
+
+		if (isAnyUpdated)
+		{
+			_eventBus.Publish(new AnonymityPointsUpdated(WalletName));
 		}
 	}
 

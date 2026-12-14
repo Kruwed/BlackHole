@@ -13,6 +13,9 @@ public enum MakerState
 	/// <summary>The owner of the wallet makes no offers, or no wallet is open.</summary>
 	Off,
 
+	/// <summary>The wallet is locked. A maker signs the coinjoins of takers, so it lists nothing until it can.</summary>
+	Locked,
+
 	/// <summary>The wallet has no matched coin to offer.</summary>
 	NoMatchedCoins,
 
@@ -92,10 +95,21 @@ public class MakerService : PeriodicRunner
 
 	private async Task<MakerStatus> UpdateListingAsync(CancellationToken cancellationToken)
 	{
-		if (_getWallet() is not { MakerSettings: { Enabled: true } settings, Coins: var coins })
+		lock (_sessionLock)
+		{
+			ReleaseExpiredSession();
+		}
+
+		if (_getWallet() is not { MakerSettings: { Enabled: true } settings, Coins: var coins, CanSign: var canSign })
 		{
 			await RemoveListingAsync(cancellationToken).ConfigureAwait(false);
 			return new MakerStatus(MakerState.Off);
+		}
+
+		if (!canSign)
+		{
+			await RemoveListingAsync(cancellationToken).ConfigureAwait(false);
+			return new MakerStatus(MakerState.Locked);
 		}
 
 		var maxAmount = MakerLiquidity.MaxAmount(coins);
@@ -118,6 +132,15 @@ public class MakerService : PeriodicRunner
 			{
 				return new MakerStatus(MakerState.NotReachable);
 			}
+		}
+
+		// An offer that says the same as the listed one stays until it is time to list it again.
+		if (Status is { State: MakerState.Listed, Offer: { } listed }
+			&& _listedEvent is not null
+			&& listed.Endpoint == _endpoint && listed.BuyRate == settings.BuyRate && listed.SellRate == settings.SellRate && listed.MaxAmount == maxAmount
+			&& DateTimeOffset.UtcNow - listed.CreatedAt < DefaultPeriod)
+		{
+			return Status;
 		}
 
 		var offer = new MakerOffer(MakerId, _network, _endpoint, settings.BuyRate, settings.SellRate, maxAmount, Truncate(DateTimeOffset.UtcNow));
@@ -340,10 +363,9 @@ public class MakerService : PeriodicRunner
 		try
 		{
 			await Task.Delay(session.Expiry - DateTimeOffset.UtcNow + TimeSpan.FromSeconds(1)).ConfigureAwait(false);
-			lock (_sessionLock)
-			{
-				ReleaseExpiredSession();
-			}
+
+			// The coins are offered again.
+			TriggerRound();
 		}
 		catch (Exception ex)
 		{
@@ -363,7 +385,6 @@ public class MakerService : PeriodicRunner
 			}
 
 			_session = null;
-			TriggerRound();
 		}
 	}
 

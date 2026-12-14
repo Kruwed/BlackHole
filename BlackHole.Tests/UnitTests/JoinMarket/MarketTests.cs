@@ -214,14 +214,14 @@ public class MarketTests
 		}
 
 		var stx = new SmartTransaction(tx, height is { } h ? new Height.ChainHeight(h) : Height.Mempool);
-		return own.Select(index => new SmartCoin(stx, (uint)index, null!)).ToArray();
+		return own.Select(index => new SmartCoin(stx, (uint)index, null!) { AnonymityPoints = 0 }).ToArray();
 	}
 
 	private class FakeWallet(MakerSettings settings, SmartCoin[] coins) : IMarketWallet
 	{
 		public MakerSettings MakerSettings => settings;
 		public IEnumerable<SmartCoin> Coins => coins;
-		public bool CanSign => false;
+		public bool CanSign => true;
 		public Script[] GetOutputScripts(int count) => throw new NotSupportedException();
 		public IReadOnlyDictionary<int, WitScript> Sign(Transaction transaction, IReadOnlyList<TxOut> spentOutputs) => throw new NotSupportedException();
 	}

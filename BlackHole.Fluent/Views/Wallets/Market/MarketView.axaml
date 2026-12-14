@@ -48,6 +48,13 @@
       </StackPanel>
     </Border>
 
+    <!-- The taker: a coinjoin with the listed makers, with the coins checked on the Coins tab -->
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="16" Margin="2 0 2 12" IsVisible="{Binding IsMarketAvailable}">
+      <Button Classes="action" Content="Coinjoin with makers" Command="{Binding TakeCommand}" Padding="14 6"
+              ToolTip.Tip="Make a coinjoin as the taker with all the listed makers, using the coins checked on the Coins tab" />
+      <TextBlock Text="{Binding TakerStatus}" VerticalAlignment="Center" FontSize="12" Opacity="0.8" TextWrapping="Wrap" MaxWidth="700" />
+    </StackPanel>
+
     <!-- The order book -->
     <Grid DockPanel.Dock="Top" ColumnDefinitions="160,190,170,170,*" Margin="22 0 22 4" IsVisible="{Binding HasOffers}">
       <TextBlock Grid.Column="0" Classes="columnHeader" Text="Maker" />

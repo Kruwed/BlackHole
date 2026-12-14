@@ -454,14 +454,25 @@ public class Global
 		}
 
 		// The order book is read again when the offer of this wallet changes, so that the owner sees it there.
+		MakerOffer? listedOffer = null;
 		EventBus
-			.Subscribe<MakerStatusChanged>(_ => HostedServices.GetOrDefault<OfferBook>()?.TriggerRound())
+			.Subscribe<MakerStatusChanged>(e =>
+			{
+				if (e.Status.Offer != listedOffer)
+				{
+					listedOffer = e.Status.Offer;
+					HostedServices.GetOrDefault<OfferBook>()?.TriggerRound();
+				}
+			})
 			.DisposeUsing(_disposables);
 
-		// The offer of a wallet is listed when the wallet is open.
-		EventBus
-			.Subscribe<WalletLoaded>(_ => HostedServices.GetOrDefault<MakerService>()?.TriggerRound())
-			.DisposeUsing(_disposables);
+		// The offer of a wallet is listed when the wallet is open, and it follows the coins of the wallet:
+		// a coin is spent, a coin is confirmed, the points of a coin become known.
+		void UpdateOffer() => HostedServices.GetOrDefault<MakerService>()?.TriggerRound();
+		EventBus.Subscribe<WalletLoaded>(_ => UpdateOffer()).DisposeUsing(_disposables);
+		EventBus.Subscribe<WalletRelevantTransactionProcessed>(_ => UpdateOffer()).DisposeUsing(_disposables);
+		EventBus.Subscribe<BlockProcessed>(_ => UpdateOffer()).DisposeUsing(_disposables);
+		EventBus.Subscribe<AnonymityPointsUpdated>(_ => UpdateOffer()).DisposeUsing(_disposables);
 	}
 
 	/// <summary>Makes the server of the maker reachable for takers: as an onion service, or directly on the test network without Tor.</summary>
