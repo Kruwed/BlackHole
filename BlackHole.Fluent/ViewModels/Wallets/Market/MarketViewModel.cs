@@ -37,6 +37,9 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 	/// <summary>Sats the wallet asks for a point it loses, as typed.</summary>
 	[AutoNotify] private string _sellRate;
 
+	/// <summary>The lowest mining fee rate of a coinjoin the wallet joins, in sats for a virtual byte, as typed.</summary>
+	[AutoNotify] private string _minFeeRate;
+
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private string _makerStatus = "";
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private string _liquidity = "";
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private string _bookStatus = "";
@@ -69,6 +72,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 		_isMakerEnabled = settings.Enabled;
 		_buyRate = settings.BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture);
 		_sellRate = settings.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture);
+		_minFeeRate = settings.MinFeeRate.ToString(CultureInfo.InvariantCulture);
 
 		if (!IsMarketAvailable)
 		{
@@ -76,8 +80,8 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			return;
 		}
 
-		// What the owner decides is saved and listed as soon as it is a complete answer: both rates are numbers.
-		this.WhenAnyValue(x => x.IsMakerEnabled, x => x.BuyRate, x => x.SellRate)
+		// What the owner decides is saved and listed as soon as it is a complete answer: all the fields are numbers.
+		this.WhenAnyValue(x => x.IsMakerEnabled, x => x.BuyRate, x => x.SellRate, x => x.MinFeeRate)
 			.Skip(1)
 			.Do(_ => _isEdited = true)
 			.Throttle(TimeSpan.FromMilliseconds(700))
@@ -178,7 +182,14 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			return;
 		}
 
-		var settings = new MakerSettings(IsMakerEnabled, buyRate, sellRate);
+		if (!decimal.TryParse(MinFeeRate.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var minFeeRate)
+			|| !MakerSettings.IsValidMinFeeRate(minFeeRate))
+		{
+			MakerStatus = $"The lowest fee rate is a number from {MakerSettings.DefaultMinFeeRate:0} to {MakerSettings.MaxFeeRate:N0} sat/vB.";
+			return;
+		}
+
+		var settings = new MakerSettings(IsMakerEnabled, buyRate, sellRate, minFeeRate);
 		if (settings != _wallet.KeyManager.GetMakerSettings())
 		{
 			_wallet.KeyManager.SetMakerSettings(settings);
@@ -208,6 +219,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			IsMakerEnabled = settings.Enabled;
 			BuyRate = settings.BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture);
 			SellRate = settings.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture);
+			MinFeeRate = settings.MinFeeRate.ToString(CultureInfo.InvariantCulture);
 			_isEdited = false;
 		}
 

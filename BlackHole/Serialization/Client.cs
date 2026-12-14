@@ -91,7 +91,8 @@ public static partial class Encode
 		Object([
 			("Enabled", Bool(settings.Enabled)),
 			("BuyRate", MoneySatoshis(settings.BuyRate)),
-			("SellRate", MoneySatoshis(settings.SellRate))
+			("SellRate", MoneySatoshis(settings.SellRate)),
+			("MinFeeRate", Decimal(settings.MinFeeRate))
 		]);
 
 	public static JsonNode ClientPrison(IEnumerable<PrisonedCoinRecord> p) =>
@@ -166,6 +167,7 @@ public static partial class Decode
 		Object(get => new JoinMarket.MakerSettings(
 			get.Required("Enabled", Bool),
 			get.Required("BuyRate", MoneySatoshis),
-			get.Required("SellRate", MoneySatoshis)
+			get.Required("SellRate", MoneySatoshis),
+			get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.DefaultMinFeeRate)
 		));
 }

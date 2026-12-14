@@ -15,6 +15,7 @@ public class OfferViewModel
 		MaxAmount = new Amount(offer.MaxAmount);
 		BuyRate = $"{offer.BuyRate.Satoshi:N0} sats";
 		SellRate = $"{offer.SellRate.Satoshi:N0} sats";
+		MinFeeRate = $"{offer.MinFeeRate.ToString(System.Globalization.CultureInfo.InvariantCulture)} sat/vB";
 
 		var age = now - offer.CreatedAt;
 		Age = age < TimeSpan.FromMinutes(1) ? "just now" : $"{TextHelpers.TimeSpanToFriendlyString(TimeSpan.FromMinutes(Math.Floor(age.TotalMinutes)))} ago";
@@ -35,6 +36,9 @@ public class OfferViewModel
 
 	/// <summary>What the maker asks for a point it loses.</summary>
 	public string SellRate { get; }
+
+	/// <summary>The lowest mining fee rate of a coinjoin the maker joins.</summary>
+	public string MinFeeRate { get; }
 
 	public string Age { get; }
 }

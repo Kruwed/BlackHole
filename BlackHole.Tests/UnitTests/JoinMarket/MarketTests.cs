@@ -52,6 +52,16 @@ public class MarketTests
 		Assert.True(await IsAcceptedAsync(NewOffer(key, Network.RegTest) with { Endpoint = "127.0.0.1:5222" }, key));
 		Assert.True(await IsAcceptedAsync(NewOffer(key, Network.Main) with { FidelityBond = "reserved" }, key));
 
+		// The lowest mining fee rate of the maker is part of the offer.
+		var withFeeRate = NewOffer(key, Network.Main) with { MinFeeRate = 2.5m };
+		Assert.True(MakerOffer.TryFromNostrEvent(await withFeeRate.ToNostrEvent().ComputeIdAndSignAsync(key), Network.Main, out var readFeeRate));
+		Assert.Equal(2.5m, readFeeRate.MinFeeRate);
+		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { MinFeeRate = 0.5m }, key));
+		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { MinFeeRate = 10_001m }, key));
+		var withoutFeeRate = NewOffer(key, Network.Main).ToNostrEvent();
+		withoutFeeRate.Tags.RemoveAll(x => x.TagIdentifier == "minfeerate");
+		Assert.False(MakerOffer.TryFromNostrEvent(await withoutFeeRate.ComputeIdAndSignAsync(key), Network.Main, out _));
+
 		// Another kind of event with the same tags is not an offer.
 		var note = NewOffer(key, Network.Main).ToNostrEvent();
 		note.Kind = 1;

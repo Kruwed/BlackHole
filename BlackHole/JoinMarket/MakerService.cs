@@ -138,12 +138,16 @@ public class MakerService : PeriodicRunner
 		if (Status is { State: MakerState.Listed, Offer: { } listed }
 			&& _listedEvent is not null
 			&& listed.Endpoint == _endpoint && listed.BuyRate == settings.BuyRate && listed.SellRate == settings.SellRate && listed.MaxAmount == maxAmount
+			&& listed.MinFeeRate == settings.MinFeeRate
 			&& DateTimeOffset.UtcNow - listed.CreatedAt < DefaultPeriod)
 		{
 			return Status;
 		}
 
-		var offer = new MakerOffer(MakerId, _network, _endpoint, settings.BuyRate, settings.SellRate, maxAmount, Truncate(DateTimeOffset.UtcNow));
+		var offer = new MakerOffer(MakerId, _network, _endpoint, settings.BuyRate, settings.SellRate, maxAmount, Truncate(DateTimeOffset.UtcNow))
+		{
+			MinFeeRate = settings.MinFeeRate
+		};
 		var signedEvent = await offer.ToNostrEvent().ComputeIdAndSignAsync(_key).ConfigureAwait(false);
 		await _board.PublishAsync(signedEvent, cancellationToken).ConfigureAwait(false);
 		_listedEvent = signedEvent;
@@ -244,6 +248,12 @@ public class MakerService : PeriodicRunner
 		if (amount < Settlement.MinOutput || outputCount is < 1 or > CoinjoinMessages.MaxOutputsPerParticipant)
 		{
 			throw new InvalidOperationException("The request is out of range.");
+		}
+
+		// The coins of the maker wait with the coinjoin until it confirms: it joins none that pays the miners too little.
+		if (feeRate.SatoshiPerByte < settings.MinFeeRate)
+		{
+			throw new InvalidOperationException($"The maker joins no coinjoin below {settings.MinFeeRate.ToString(System.Globalization.CultureInfo.InvariantCulture)} sat/vB.");
 		}
 
 		lock (_sessionLock)

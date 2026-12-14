@@ -529,6 +529,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			["enabled"] = settings.Enabled,
 			["buyRate"] = settings.BuyRate.Satoshi,
 			["sellRate"] = settings.SellRate.Satoshi,
+			["minFeeRate"] = settings.MinFeeRate,
 			["state"] = status.State.ToString(),
 			["error"] = status.Error,
 			["makerId"] = makerService.MakerId,
@@ -543,9 +544,12 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		};
 	}
 
-	/// <summary>Turns the offer of the wallet on or off and sets its two prices, in sats for one anonymity point.</summary>
+	/// <summary>
+	/// Turns the offer of the wallet on or off and sets its two prices, in sats for one anonymity point,
+	/// and the lowest mining fee rate of a coinjoin it joins, in sats for a virtual byte.
+	/// </summary>
 	[JsonRpcMethod("setmakersettings")]
-	public async Task<JsonRpcResult> SetMakerSettingsAsync(bool enabled, long buyRate, long sellRate, string password = "")
+	public async Task<JsonRpcResult> SetMakerSettingsAsync(bool enabled, long buyRate, long sellRate, decimal minFeeRate = MakerSettings.DefaultMinFeeRate, string password = "")
 	{
 		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
 		AssertWalletIsLoaded();
@@ -561,8 +565,13 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			throw new ArgumentException("A rate cannot be negative.");
 		}
 
+		if (!MakerSettings.IsValidMinFeeRate(minFeeRate))
+		{
+			throw new ArgumentException($"The lowest mining fee rate is between {MakerSettings.DefaultMinFeeRate} and {MakerSettings.MaxFeeRate} sat/vB.");
+		}
+
 		var makerService = GetMakerService();
-		activeWallet.KeyManager.SetMakerSettings(new MakerSettings(enabled, Money.Satoshis(buyRate), Money.Satoshis(sellRate)));
+		activeWallet.KeyManager.SetMakerSettings(new MakerSettings(enabled, Money.Satoshis(buyRate), Money.Satoshis(sellRate), minFeeRate));
 		try
 		{
 			await makerService.TriggerAndWaitRoundAsync(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
@@ -645,6 +654,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			["buyRate"] = offer.BuyRate.Satoshi,
 			["sellRate"] = offer.SellRate.Satoshi,
 			["maxAmount"] = offer.MaxAmount.Satoshi,
+			["minFeeRate"] = offer.MinFeeRate,
 			["createdAt"] = offer.CreatedAt.ToUnixTimeSeconds()
 		};
 

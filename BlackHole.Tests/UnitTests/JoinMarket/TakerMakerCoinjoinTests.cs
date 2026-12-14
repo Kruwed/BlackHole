@@ -89,6 +89,73 @@ public class TakerMakerCoinjoinTests
 		}
 	}
 
+	/// <summary>The taker asks a maker for as much as it brings itself, not for all the maker offers.</summary>
+	[Fact]
+	public async Task TakerAsksOnlyForWhatItNeedsAsync()
+	{
+		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+		var board = new MemoryBoard();
+		var eventBus = new EventBus();
+
+		// The maker offers three coins, 0.15 BTC in all. The smallest alone covers what the taker brings.
+		var makerWallet = new KeyWallet(new MakerSettings(true, Money.Satoshis(40), Money.Satoshis(90)));
+		var small = makerWallet.AddCoin(0.031m, matches: 2, points: 1);
+		makerWallet.AddCoin(0.04m, matches: 2, points: 2);
+		makerWallet.AddCoin(0.079m, matches: 2, points: 6);
+
+		// A maker that joins no coinjoin below 5 sat/vB. The fee rate of this one is 2.
+		var pickyWallet = new KeyWallet(new MakerSettings(true, Money.Satoshis(40), Money.Satoshis(90), MinFeeRate: 5m));
+		pickyWallet.AddCoin(0.05m, matches: 2, points: 1);
+
+		var takerWallet = new KeyWallet(MakerSettings.Default);
+		var takerCoin = takerWallet.AddCoin(0.03m, matches: 2, points: 0);
+
+		using var maker = NewMaker(board, makerWallet, eventBus);
+		using var picky = NewMaker(board, pickyWallet, eventBus);
+		using var book = new OfferBook(board, Network.RegTest, eventBus, TimeSpan.FromHours(1));
+		await maker.StartAsync(cts.Token);
+		await picky.StartAsync(cts.Token);
+		await book.StartAsync(cts.Token);
+
+		try
+		{
+			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await picky.TriggerAndWaitRoundAsync(cts.Token);
+			await book.TriggerAndWaitRoundAsync(cts.Token);
+			Assert.Equal(Money.Coins(0.15m), book.Offers.Single(x => x.MakerId == maker.MakerId).MaxAmount);
+			var pickyOffer = book.Offers.Single(x => x.MakerId == picky.MakerId);
+			Assert.Equal(5m, pickyOffer.MinFeeRate);
+
+			var verifier = new KnownCoinsVerifier(makerWallet.Coins.Concat(pickyWallet.Coins));
+			var transport = new HttpMakerTransport(() => new HttpClient());
+			var taker = new TakerClient(transport, verifier, Network.RegTest, RandomnessProviders.Secure);
+
+			var result = await taker.CreateCoinjoinAsync(takerWallet, [takerCoin], book.Offers, FeeRate, cts.Token);
+
+			// One coin of the maker and the coin of the taker. The maker's points are those of that one coin.
+			Assert.Equal(2, result.Transaction.Inputs.Count);
+			Assert.Contains(result.Transaction.Inputs, x => x.PrevOut == small.Outpoint);
+			var makerPlan = result.Plan.Participants.Single(x => !x.Participant.IsTaker);
+			Assert.Equal(Money.Coins(0.03m), makerPlan.Participant.ValueTarget);
+			Assert.Equal(1m, makerPlan.OriginPoints);
+
+			// The maker that wants a higher fee rate was not asked: its coins are free.
+			Assert.Contains("5 sat/vB", result.FailedMakers[picky.MakerId]);
+			Assert.All(pickyWallet.Coins, x => Assert.False(x.CoinJoinInProgress));
+
+			// A taker that asks it anyway is turned away by the maker itself.
+			var ignoring = await Assert.ThrowsAsync<InvalidOperationException>(
+				() => taker.CreateCoinjoinAsync(takerWallet, [takerCoin], [pickyOffer with { MinFeeRate = 1m }], FeeRate, cts.Token));
+			Assert.Contains("5 sat/vB", ignoring.Message);
+		}
+		finally
+		{
+			await book.StopAsync(CancellationToken.None);
+			await maker.StopAsync(CancellationToken.None);
+			await picky.StopAsync(CancellationToken.None);
+		}
+	}
+
 	[Fact]
 	public void MakerRefusesATransactionThatPaysItTooLittle()
 	{

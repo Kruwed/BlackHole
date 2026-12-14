@@ -22,7 +22,7 @@
 
   <DockPanel>
 
-    <!-- The offer of this wallet: one line with the switch and the two prices, and what became of the offer below it -->
+    <!-- The offer of this wallet: the switch and what it can bring, the two prices and the lowest fee rate, and what became of the offer -->
     <Border DockPanel.Dock="Top" CornerRadius="15" Background="{DynamicResource Layer1BackgroundBrush}" Padding="20 12" Margin="2 0 2 12"
             IsVisible="{Binding IsMarketAvailable}">
       <StackPanel Spacing="8">
@@ -30,21 +30,26 @@
           <ToggleSwitch IsChecked="{Binding IsMakerEnabled}" OnContent="" OffContent="" VerticalAlignment="Center"
                         ToolTip.Tip="List an offer of this wallet's matched coins for the coinjoins of takers" />
           <TextBlock Text="Offer my coins" VerticalAlignment="Center" FontWeight="Bold" />
-
-          <TextBlock Text="Pay for a point gained" VerticalAlignment="Center" Margin="24 0 0 0" Opacity="0.8" />
-          <TextBox Text="{Binding BuyRate}" Width="90" VerticalAlignment="Center" TextAlignment="Right"
+          <TextBlock Text="{Binding Liquidity}" VerticalAlignment="Center" FontSize="12" Opacity="0.8" Margin="12 0 0 0" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="Pay for a point gained" VerticalAlignment="Center" Opacity="0.8" />
+          <TextBox Text="{Binding BuyRate}" Width="70" VerticalAlignment="Center" TextAlignment="Right"
                    ToolTip.Tip="Sats this wallet pays for every anonymity point its coins gain in a taker's coinjoin" />
           <TextBlock Text="sats" VerticalAlignment="Center" Opacity="0.6" />
 
           <TextBlock Text="Ask for a point lost" VerticalAlignment="Center" Margin="24 0 0 0" Opacity="0.8" />
-          <TextBox Text="{Binding SellRate}" Width="90" VerticalAlignment="Center" TextAlignment="Right"
+          <TextBox Text="{Binding SellRate}" Width="70" VerticalAlignment="Center" TextAlignment="Right"
                    ToolTip.Tip="Sats this wallet asks for every anonymity point its coins lose in a taker's coinjoin" />
           <TextBlock Text="sats" VerticalAlignment="Center" Opacity="0.6" />
+
+          <TextBlock Text="Lowest fee rate" VerticalAlignment="Center" Margin="24 0 0 0" Opacity="0.8" />
+          <TextBox Text="{Binding MinFeeRate}" Width="60" VerticalAlignment="Center" TextAlignment="Right"
+                   ToolTip.Tip="This wallet joins no coinjoin that pays the miners less than this for a virtual byte" />
+          <TextBlock Text="sat/vB" VerticalAlignment="Center" Opacity="0.6" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="24">
-          <TextBlock Text="{Binding Liquidity}" FontSize="12" Opacity="0.8" />
-          <TextBlock Text="{Binding MakerStatus}" FontSize="12" Opacity="0.6" />
-        </StackPanel>
+        <TextBlock Text="{Binding MakerStatus}" FontSize="12" Opacity="0.6"
+                   IsVisible="{Binding MakerStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </StackPanel>
     </Border>
 
@@ -56,12 +61,13 @@
     </StackPanel>
 
     <!-- The order book -->
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="160,190,170,170,*" Margin="22 0 22 4" IsVisible="{Binding HasOffers}">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="130,170,165,155,120,*" Margin="22 0 22 4" IsVisible="{Binding HasOffers}">
       <TextBlock Grid.Column="0" Classes="columnHeader" Text="Maker" />
       <TextBlock Grid.Column="1" Classes="columnHeader" Text="Brings up to" />
       <TextBlock Grid.Column="2" Classes="columnHeader" Text="Pays for a point gained" />
       <TextBlock Grid.Column="3" Classes="columnHeader" Text="Asks for a point lost" />
-      <TextBlock Grid.Column="4" Classes="columnHeader" Text="Listed" />
+      <TextBlock Grid.Column="4" Classes="columnHeader" Text="Lowest fee rate" />
+      <TextBlock Grid.Column="5" Classes="columnHeader" Text="Listed" />
     </Grid>
 
     <TextBlock DockPanel.Dock="Top" Text="{Binding BookStatus}" Opacity="0.6" Margin="22 8"
@@ -72,12 +78,13 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="market:OfferViewModel">
             <Border CornerRadius="15" Background="{DynamicResource Layer1BackgroundBrush}" Margin="2" Height="37" Padding="20 0">
-              <Grid ColumnDefinitions="160,190,170,170,*">
+              <Grid ColumnDefinitions="130,170,165,155,120,*">
                 <TextBlock Grid.Column="0" Classes="cell" Text="{Binding Maker}" ToolTip.Tip="{Binding Offer.MakerId}" />
                 <AmountControl Grid.Column="1" Amount="{Binding MaxAmount}" VerticalAlignment="Center" HorizontalAlignment="Left" />
                 <TextBlock Grid.Column="2" Classes="cell" Text="{Binding BuyRate}" />
                 <TextBlock Grid.Column="3" Classes="cell" Text="{Binding SellRate}" />
-                <TextBlock Grid.Column="4" Classes="cell" Text="{Binding Age}" Opacity="0.6" />
+                <TextBlock Grid.Column="4" Classes="cell" Text="{Binding MinFeeRate}" />
+                <TextBlock Grid.Column="5" Classes="cell" Text="{Binding Age}" Opacity="0.6" />
               </Grid>
             </Border>
           </DataTemplate>

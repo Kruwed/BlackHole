@@ -24,6 +24,9 @@ public record MakerOffer(
 	DateTimeOffset CreatedAt,
 	string? FidelityBond = null)
 {
+	/// <summary>The lowest mining fee rate of a coinjoin the maker joins, in sats for a virtual byte.</summary>
+	public decimal MinFeeRate { get; init; } = MakerSettings.DefaultMinFeeRate;
+
 	/// <summary>A replaceable event: a relay keeps only the newest offer of a maker.</summary>
 	public const int NostrKind = 15751;
 
@@ -45,6 +48,7 @@ public record MakerOffer(
 			Tag("buyrate", BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture)),
 			Tag("sellrate", SellRate.Satoshi.ToString(CultureInfo.InvariantCulture)),
 			Tag("maxamount", MaxAmount.Satoshi.ToString(CultureInfo.InvariantCulture)),
+			Tag("minfeerate", MinFeeRate.ToString(CultureInfo.InvariantCulture)),
 			Tag("expiration", (CreatedAt + Lifetime).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture))
 		};
 
@@ -79,12 +83,17 @@ public record MakerOffer(
 				|| !TryGetAmount(nostrEvent, "buyrate", out var buyRate)
 				|| !TryGetAmount(nostrEvent, "sellrate", out var sellRate)
 				|| !TryGetAmount(nostrEvent, "maxamount", out var maxAmount)
-				|| maxAmount == Money.Zero)
+				|| maxAmount == Money.Zero
+				|| !decimal.TryParse(GetTag(nostrEvent, "minfeerate"), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var minFeeRate)
+				|| !MakerSettings.IsValidMinFeeRate(minFeeRate))
 			{
 				return false;
 			}
 
-			offer = new MakerOffer(nostrEvent.PublicKey, network, endpoint, buyRate, sellRate, maxAmount, createdAt, GetTag(nostrEvent, "bond"));
+			offer = new MakerOffer(nostrEvent.PublicKey, network, endpoint, buyRate, sellRate, maxAmount, createdAt, GetTag(nostrEvent, "bond"))
+			{
+				MinFeeRate = minFeeRate
+			};
 			return true;
 		}
 		catch (Exception)
