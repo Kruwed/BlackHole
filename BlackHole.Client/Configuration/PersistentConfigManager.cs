@@ -32,6 +32,7 @@ public static class PersistentConfigManager
 		DustForfeitLimit : Constants.DefaultDustForfeitLimit,
 		AbsoluteMinInputCount : Constants.DefaultAbsoluteMinInputCount,
 		MaxDaysInMempool : Constants.DefaultMaxDaysInMempool,
+		MarketRelayUris : new (Constants.DefaultMarketRelayUris),
 		ConfigVersion : CurrentConfigVersion);
 
 	public static readonly PersistentConfig DefaultRegTestConfig = DefaultMainNetConfig with
@@ -42,6 +43,7 @@ public static class PersistentConfigManager
 		BitcoinRpcUri = Constants.DefaultRegTestBitcoinRpcUri,
 		JsonRpcServerEnabled = true,
 		AbsoluteMinInputCount = Constants.AbsoluteMinInputCount,
+		MarketRelayUris = [], // The offers of a test network are not sent to public relays.
 	};
 
 	public static readonly PersistentConfig DefaultSignetConfig = DefaultRegTestConfig with

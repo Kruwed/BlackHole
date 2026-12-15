@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:coins="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Coins"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:Class="BlackHole.Fluent.Views.CoinControl.Core.Cells.PointsCellView"
+             x:DataType="coins:CoinListItem"
+             x:CompileBindings="True">
+
+  <!-- The anonymity points the coin carries. -->
+  <TextBlock Text="{Binding PointsText}"
+             ToolTip.Tip="{Binding PointsToolTip}"
+             FontFamily="{StaticResource MonospacedFont}"
+             FontSize="12"
+             TextAlignment="Right"
+             MinWidth="60"
+             Margin="6 0 20 0"
+             VerticalAlignment="Center" />
+</UserControl>

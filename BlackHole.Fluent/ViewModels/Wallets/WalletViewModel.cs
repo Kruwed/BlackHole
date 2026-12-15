@@ -15,6 +15,7 @@ using BlackHole.Fluent.Models.Wallets;
 using BlackHole.Fluent.ViewModels.Navigation;
 using BlackHole.Fluent.ViewModels.Wallets.Coins;
 using BlackHole.Fluent.ViewModels.Wallets.Home.History;
+using BlackHole.Fluent.ViewModels.Wallets.Market;
 using BlackHole.Wallets;
 
 namespace BlackHole.Fluent.ViewModels.Wallets;
@@ -32,7 +33,7 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private bool _isWalletBalanceZero;
 
-	/// <summary>The tab that is shown: Coins (0) or History (1). A wallet opens with the first one.</summary>
+	/// <summary>The tab that is shown: Coins (0), History (1) or Market (2). A wallet opens with the first one.</summary>
 	[AutoNotify] private int _selectedTab;
 
 	public const int CoinsTab = 0;
@@ -80,6 +81,9 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 			allowCoinjoiningCoinSelection: false,
 			allowSelection: true,
 			reservedCoins: CoinJoinStateViewModel?.WhenAnyValue(x => x.ReservedCoins));
+
+		// A coinjoin with makers uses the coins that are checked on the Coins tab, like the other actions.
+		Market = new MarketViewModel(UiContext, wallet, () => CoinList.Selection.GetSmartCoins().ToList());
 
 		// Coins are never selected automatically: the coins the user checked on the Coins tab are the ones that are spent.
 		// Sending and coinjoining need coins, so their buttons are greyed out until a coin is checked.
@@ -173,6 +177,9 @@ public partial class WalletViewModel : RoutableViewModel, IWalletViewModel
 	public CoinJoinStateViewModel? CoinJoinStateViewModel { get; private set; }
 
 	public HistoryViewModel History { get; }
+
+	/// <summary>The offers of the makers and the offer of this wallet, shown on the Market tab.</summary>
+	public MarketViewModel Market { get; }
 
 	/// <summary>The coins the wallet owns, shown on the Coins tab.</summary>
 	public CoinListViewModel CoinList { get; }

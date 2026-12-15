@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:market="clr-namespace:BlackHole.Fluent.ViewModels.Wallets.Market"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:Class="BlackHole.Fluent.Views.Wallets.Market.MarketView"
+             x:DataType="market:MarketViewModel"
+             x:CompileBindings="True">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.columnHeader">
+      <Setter Property="Opacity" Value="0.6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.cell">
+      <Setter Property="FontFamily" Value="{StaticResource MonospacedFont}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+
+    <!-- The offers of this wallet: the switch with what is listed or why nothing is, the two prices and the fee rate,
+         the kinds of offers the wallet lists by itself and the payment of an Exit offer -->
+    <Border DockPanel.Dock="Top" CornerRadius="15" Background="{DynamicResource Layer1BackgroundBrush}" Padding="20 12" Margin="2 0 2 12"
+            IsVisible="{Binding IsMarketAvailable}">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ToggleSwitch IsChecked="{Binding IsMakerEnabled}" OnContent="" OffContent="" VerticalAlignment="Center"
+                        ToolTip.Tip="List offers of this wallet's coins for the coinjoins of takers" />
+          <TextBlock Text="Offer my coins" VerticalAlignment="Center" FontWeight="Bold" />
+          <TextBlock Text="{Binding MakerStatus}" VerticalAlignment="Center" FontSize="12" Opacity="0.8" Margin="12 0 0 0"
+                     MaxWidth="690" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MakerStatus}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="Pay for the first point" VerticalAlignment="Center" Opacity="0.8" />
+          <TextBox Text="{Binding BuyRate}" Width="78" VerticalAlignment="Center" TextAlignment="Right"
+                   ToolTip.Tip="What this wallet pays for the first anonymity point a coin gains in a taker's coinjoin, in virtual bytes of mining fee at its fee rate: 7 vB at 2 sat/vB are 14 sats. Each further point of the coin costs less: the second half of that, the third a third. 10 points cost 2.9 times this and all 696 cost 7.1 times this. It is also what points on its own coins are worth to this wallet when it chooses offers as a taker." />
+          <TextBlock Text="vB" VerticalAlignment="Center" Opacity="0.6" />
+
+          <TextBlock Text="Ask for the first point" VerticalAlignment="Center" Margin="20 0 0 0" Opacity="0.8" />
+          <TextBox Text="{Binding SellRate}" Width="78" VerticalAlignment="Center" TextAlignment="Right"
+                   ToolTip.Tip="What this wallet asks when a coin loses anonymity points in a taker's coinjoin, in its Exit, Merge, Split and Clone offers: the price of the first point of a coin, in virtual bytes of mining fee at its fee rate. The points a coin loses count like the points a coin gains: each further point less. It is also what losing points on its own coins costs this wallet when it chooses offers as a taker." />
+          <TextBlock Text="vB" VerticalAlignment="Center" Opacity="0.6" />
+
+          <TextBlock Text="Fee rate" VerticalAlignment="Center" Margin="20 0 0 0" Opacity="0.8" />
+          <TextBox Text="{Binding MakerFeeRate}" Width="78" VerticalAlignment="Center" TextAlignment="Right"
+                   ToolTip.Tip="The mining fee rate this wallet posts with every offer. It joins no coinjoin that pays the miners less for a virtual byte. In a coinjoin that pays more it still pays this rate for its own part of the mining fee (Entry and Exit offers), and the taker pays the difference. It is also the rate of the penalty that a taker pays this wallet for a change output of a Split offer, 57.5 vB at this rate, and the rate at which the two prices for points are counted." />
+          <TextBlock Text="sat/vB" VerticalAlignment="Center" Opacity="0.6" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="22">
+          <CheckBox IsChecked="{Binding OfferEntry}" Content="Entry" VerticalAlignment="Center"
+                    ToolTip.Tip="Offer the largest coin that has no match yet. This wallet pays the mining fee of its input (57.5 vB) at its fee rate and for the points the coin gains." />
+          <CheckBox IsChecked="{Binding OfferSplit}" Content="Split" VerticalAlignment="Center"
+                    ToolTip.Tip="Offer the largest matched coin. It comes back as one or two outputs. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost. If one of two outputs has no match, the taker pays this wallet 57.5 vB at its fee rate." />
+          <CheckBox IsChecked="{Binding OfferMerge}" Content="Merge" VerticalAlignment="Center"
+                    ToolTip.Tip="Offer the two smallest matched coins. They come back as one output. The offer is listed for the larger of the two. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost." />
+          <CheckBox IsChecked="{Binding OfferClone}" Content="Clone" VerticalAlignment="Center"
+                    ToolTip.Tip="Offer a matched coin to be mixed again as it is: of the matched coins that no other offer of this wallet takes, the one with the fewest points. It comes back as one output and no coin more. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost. It signs only if the output has a match." />
+
+          <!-- Exit: a payment that a matched coin makes inside the coinjoin of a taker -->
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !HasPayment}">
+            <TextBlock Text="Exit: pay" VerticalAlignment="Center" Opacity="0.8" />
+            <TextBox Text="{Binding PaymentAddress}" Width="250" VerticalAlignment="Center" Watermark="Taproot address"
+                     ToolTip.Tip="Offer a matched coin that pays this address inside a taker's coinjoin. This wallet signs only if the payment and the change both have a match. It pays the mining fee of the two (86 vB) at its fee rate. It pays for points gained and is paid for points lost." />
+            <TextBox Text="{Binding PaymentAmount}" Width="96" VerticalAlignment="Center" TextAlignment="Right" Watermark="BTC" />
+            <Button Content="Offer" Command="{Binding OfferPaymentCommand}" Padding="10 5" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasPayment}">
+            <TextBlock Text="Exit:" VerticalAlignment="Center" Opacity="0.8" />
+            <TextBlock Text="{Binding PaymentStatus}" VerticalAlignment="Center" FontSize="12"
+                       ToolTip.Tip="The payment is offered until a coinjoin makes it. Once this wallet signed a coinjoin for it, it is offered with the coin of that coinjoin only, so that it cannot be made twice." />
+            <Button Content="Take back" Command="{Binding RemovePaymentCommand}" Padding="10 5" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- The taker: a coinjoin with offers of makers, with the coins checked on the Coins tab, at the fee rate the owner chooses -->
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="16" Margin="2 0 2 12" IsVisible="{Binding IsMarketAvailable}">
+      <Button Classes="action" Content="Coinjoin with makers" Command="{Binding TakeCommand}" Padding="14 6"
+              ToolTip.Tip="Make a coinjoin as the taker with the coins checked on the Coins tab. With offers checked below: with exactly those. With none checked: with whichever of the listed offers are worth it to this wallet." />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="at" VerticalAlignment="Center" Opacity="0.8" />
+        <TextBox Text="{Binding TakerFeeRate}" Watermark="{Binding EstimatedFeeRate}" Width="100" VerticalAlignment="Center" TextAlignment="Right"
+                 ToolTip.Tip="The mining fee rate of the coinjoin you make as the taker. Empty: what your node estimates for a confirmation within about an hour, shown in grey. An offer that names a higher fee rate is left out. A maker that named a lower one pays its own rate for its part of the mining fee, and you pay the difference." />
+        <TextBlock Text="sat/vB" VerticalAlignment="Center" Opacity="0.6" />
+      </StackPanel>
+      <TextBlock Text="{Binding TakerStatus}" VerticalAlignment="Center" FontSize="12" Opacity="0.8" TextWrapping="Wrap" MaxWidth="525"
+                 ToolTip.Tip="{Binding TakerDetails}" />
+    </StackPanel>
+
+    <!-- The order book -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="34,62,92,150,150,150,125,*" Margin="22 0 22 4" IsVisible="{Binding HasOffers}">
+      <CheckBox Grid.Column="0" IsChecked="{Binding AreAllChecked}" VerticalAlignment="Center"
+                ToolTip.Tip="Check all the offers of other makers: the coinjoin is made with all of them, whatever they cost" />
+      <TextBlock Grid.Column="1" Classes="columnHeader" Text="Kind" />
+      <TextBlock Grid.Column="2" Classes="columnHeader" Text="Maker" />
+      <TextBlock Grid.Column="3" Classes="columnHeader" Text="Value" />
+      <TextBlock Grid.Column="4" Classes="columnHeader" Text="Pays for the first point"
+                 ToolTip.Tip="What the maker pays for the first anonymity point a coin gains, in virtual bytes of mining fee at the fee rate of the offer: 7 vB in an offer of 2 sat/vB are 14 sats. Each further point of the coin costs less: the second half of that, the third a third. All 696 cost 7.1 times this." />
+      <TextBlock Grid.Column="5" Classes="columnHeader" Text="Asks for the first point"
+                 ToolTip.Tip="What the maker asks when a coin loses anonymity points: the price of the first point of a coin, in virtual bytes of mining fee at the fee rate of the offer. Each further point counts less. Every kind of offer but Entry asks for it." />
+      <TextBlock Grid.Column="6" Classes="columnHeader" Text="Fee rate"
+                 ToolTip.Tip="The mining fee rate of the offer. Its maker joins no coinjoin that pays the miners less. In a coinjoin that pays more, an Entry or Exit maker still pays this rate for its own part of the mining fee. A Split maker that is left with a change output is paid 57.5 vB at this rate. The two prices for points are counted at this rate too." />
+      <TextBlock Grid.Column="7" Classes="columnHeader" Text="Listed" />
+    </Grid>
+
+    <TextBlock DockPanel.Dock="Top" Text="{Binding BookStatus}" Opacity="0.6" Margin="22 8"
+               IsVisible="{Binding BookStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Offers}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="market:OfferViewModel">
+            <Border CornerRadius="15" Background="{DynamicResource Layer1BackgroundBrush}" Margin="2" Height="37" Padding="20 0">
+              <Grid ColumnDefinitions="34,62,92,150,150,150,125,*">
+                <CheckBox Grid.Column="0" IsChecked="{Binding IsChecked}" IsVisible="{Binding CanBeTaken}" VerticalAlignment="Center"
+                          ToolTip.Tip="Take this offer in the coinjoin" />
+                <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Kind}" ToolTip.Tip="{Binding KindToolTip}" />
+                <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Maker}" ToolTip.Tip="{Binding Offer.Key}" />
+                <AmountControl Grid.Column="3" Amount="{Binding Value}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                <TextBlock Grid.Column="4" Classes="cell" Text="{Binding BuyRate}" />
+                <TextBlock Grid.Column="5" Classes="cell" Text="{Binding SellRate}" />
+                <TextBlock Grid.Column="6" Classes="cell" Text="{Binding FeeRate}" />
+                <TextBlock Grid.Column="7" Classes="cell" Text="{Binding Age}" Opacity="0.6" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

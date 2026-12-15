@@ -20,6 +20,9 @@ public abstract partial class CoinListItem : ViewModelBase, ITreeDataGridExpande
 	[AutoNotify] private bool _canBeSelected;
 	[AutoNotify] private CoinStatus _status;
 	[AutoNotify] private string? _statusToolTip;
+	[AutoNotify] private decimal? _points;
+	[AutoNotify] private string _pointsText = "";
+	[AutoNotify] private string? _pointsToolTip;
 
 	protected CoinListItem(UiContext uiContext) : base(uiContext)
 	{

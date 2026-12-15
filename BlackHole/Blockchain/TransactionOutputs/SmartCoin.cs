@@ -25,6 +25,12 @@ public class SmartCoin : NotifyPropertyChangedBase, IEquatable<SmartCoin>, IDest
 
 		HdPubKey = pubKey;
 
+		// A coin that is not matched carries no points whatever its transaction is worth. Nothing has to be looked up for it.
+		if (JoinMarket.AnonymityPoints.OutputScore(Transaction.Transaction, outputIndex) == 0)
+		{
+			AnonymityPoints = 0;
+		}
+
 		Transaction.TryAddWalletOutput(this);
 	}
 
@@ -63,6 +69,16 @@ public class SmartCoin : NotifyPropertyChangedBase, IEquatable<SmartCoin>, IDest
 	}
 
 	public DateTimeOffset? BannedUntilUtc
+	{
+		get;
+		set => RaiseAndSetIfChanged(ref field, value);
+	}
+
+	/// <summary>
+	/// The anonymity points the coin carries, <c>null</c> while they are not known:
+	/// the point value of the transaction depends on the origin of all its inputs, which the Bitcoin full node tells.
+	/// </summary>
+	public decimal? AnonymityPoints
 	{
 		get;
 		set => RaiseAndSetIfChanged(ref field, value);

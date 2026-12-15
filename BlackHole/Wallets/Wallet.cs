@@ -4,7 +4,9 @@ using BlackHole.Blockchain.Mempool;
 using BlackHole.Blockchain.TransactionProcessing;
 using BlackHole.Blockchain.Transactions;
 using BlackHole.Crypto.Randomness;
+using System.Threading.Channels;
 using BlackHole.FeeRateEstimation;
+using BlackHole.JoinMarket;
 using BlackHole.Models;
 using BlackHole.Services;
 using BlackHole.Userfacing;
@@ -80,7 +82,14 @@ public class Wallet : BackgroundService
 
 		_eventBus.Subscribe<NewTransactionInMempool>(e => Mempool_TransactionReceived(e.Transaction))
 			.DisposeUsing(_disposables);
+
+		// A new block can confirm a transaction, and the node finds the origins of a confirmed transaction without an index.
+		_eventBus.Subscribe<BlockProcessed>(_ => _anonymityPointsWork.Writer.TryWrite(true))
+			.DisposeUsing(_disposables);
 	}
+
+	/// <summary>Holds at most one request to look for coins whose anonymity points are not known. More requests while one waits add nothing.</summary>
+	private readonly Channel<bool> _anonymityPointsWork = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
 
 	private readonly EventBus _eventBus;
 	public AllTransactionStore TransactionStore { get; }
@@ -225,10 +234,69 @@ public class Wallet : BackgroundService
 	}
 
 	/// <inheritdoc />
-	protected override Task ExecuteAsync(CancellationToken stoppingToken)
+	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
 		Logger.LogInfo(FormatLog("is fully synchronized.", this));
-		return Task.CompletedTask;
+
+		if (RpcClient is null)
+		{
+			return;
+		}
+
+		// Let the wallet finish starting: the lookups below are not part of loading it.
+		await Task.Yield();
+
+		var resolver = new TransactionPointsResolver(RpcClient, TransactionStore);
+		_anonymityPointsWork.Writer.TryWrite(true);
+
+		try
+		{
+			await foreach (var _ in _anonymityPointsWork.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+			{
+				await UpdateAnonymityPointsAsync(resolver, stoppingToken).ConfigureAwait(false);
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			// The wallet is stopping.
+		}
+	}
+
+	/// <summary>Gives every unspent coin the anonymity points it carries, as far as the node can tell the origins of its transaction.</summary>
+	private async Task UpdateAnonymityPointsAsync(TransactionPointsResolver resolver, CancellationToken cancellationToken)
+	{
+		var isAnyUpdated = false;
+		foreach (var coin in Coins.Where(x => x.AnonymityPoints is null).ToArray())
+		{
+			try
+			{
+				// What is kept for a transaction is the limit that its inputs set. What a coin carries within that limit
+				// follows from the outputs of the transaction.
+				var maximumScore = KeyManager.GetTransactionPoints(coin.TransactionId);
+				if (maximumScore is null)
+				{
+					maximumScore = await resolver.TryGetMaximumScoreAsync(coin.Transaction, cancellationToken).ConfigureAwait(false);
+					if (maximumScore is null)
+					{
+						continue;
+					}
+
+					KeyManager.AddTransactionPoints(coin.TransactionId, maximumScore.Value);
+				}
+
+				coin.AnonymityPoints = AnonymityPoints.CoinPoints(maximumScore.Value, coin.Transaction.Transaction, coin.Index);
+				isAnyUpdated = true;
+			}
+			catch (Exception ex) when (ex is not OperationCanceledException)
+			{
+				Logger.LogWarning(FormatLog(ex.ToString(), this));
+			}
+		}
+
+		if (isAnyUpdated)
+		{
+			_eventBus.Publish(new AnonymityPointsUpdated(WalletName));
+		}
 	}
 
 	public string AddCoinJoinPayment(IDestination destination, Money amount)
@@ -268,6 +336,8 @@ public class Wallet : BackgroundService
 			{
 				_eventBus.Publish(new PaymentBatchChanged(BatchedPayments.GetPayments()));
 			}
+
+			_anonymityPointsWork.Writer.TryWrite(true);
 		}
 		catch (Exception ex)
 		{

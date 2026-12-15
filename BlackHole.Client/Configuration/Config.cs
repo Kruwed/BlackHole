@@ -36,6 +36,7 @@ public class Config
 			[nameof(TorSocksPort)] = GetLongValue("TorSocksPort", TorSettings.DefaultSocksPort, cliArgs),
 			[nameof(TorControlPort)] = GetLongValue("TorControlPort", TorSettings.DefaultControlPort, cliArgs),
 			[nameof(TorBridges)] = GetStringArrayValue("TorBridges", PersistentConfig.TorBridges.ToArray(), cliArgs),
+			[nameof(MarketRelayUris)] = GetStringArrayValue("MarketRelayUris", PersistentConfig.MarketRelayUris.ToArray(), cliArgs),
 			[nameof(TerminateTorOnExit)] = GetBoolValue("TerminateTorOnExit", PersistentConfig.TerminateTorOnExit, cliArgs),
 			[nameof(BitcoinRpcCredentialString)] = GetStringValue("BitcoinRpcCredentialString", PersistentConfig.BitcoinRpcCredentialString, cliArgs),
 			[nameof(BitcoinRpcUri)] = GetUriStringValue("BitcoinRpcEndPoint", PersistentConfig.BitcoinRpcUri, cliArgs),
@@ -82,6 +83,7 @@ public class Config
 			[nameof(TorSocksPort)] = "Tor is started to listen with the specified SOCKS5 port",
 			[nameof(TorControlPort)] = "Tor is started to listen with the specified control port",
 			[nameof(TorBridges)] = "Tor is started with the set of specified bridges",
+			[nameof(MarketRelayUris)] = "The Nostr relays that hold the offers of the makers",
 			[nameof(TerminateTorOnExit)] = "Stop the Tor process when Black Hole is closed",
 			[nameof(BitcoinRpcCredentialString)] = "Credentials for authenticating against the bitcoin node rpc server",
 			[nameof(BitcoinRpcUri)] = "-",
@@ -109,6 +111,7 @@ public class Config
 	public int TorSocksPort => GetEffectiveValue<int>(nameof(TorSocksPort));
 	public int TorControlPort => GetEffectiveValue<int>(nameof(TorControlPort));
 	public string[] TorBridges => GetEffectiveValue<string[]>(nameof(TorBridges));
+	public string[] MarketRelayUris => GetEffectiveValue<string[]>(nameof(MarketRelayUris));
 	public bool TerminateTorOnExit => GetEffectiveValue<bool>(nameof(TerminateTorOnExit));
 	public string BitcoinRpcCredentialString => GetEffectiveValue<string>(nameof(BitcoinRpcCredentialString));
 	public string BitcoinRpcUri => GetEffectiveValue<string>(nameof(BitcoinRpcUri));

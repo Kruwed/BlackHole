@@ -81,6 +81,32 @@ public static partial class Encode
 			("PaymentsTotal", MoneySatoshis(costs.Value.PaymentsTotal))
 		]);
 
+	public static JsonNode TransactionPoints(KeyValuePair<uint256, decimal> points) =>
+		Object([
+			("TransactionId", UInt256(points.Key)),
+			("Points", Decimal(points.Value))
+		]);
+
+	public static JsonNode MakerSettings(JoinMarket.MakerSettings settings) =>
+		Object([
+			("Enabled", Bool(settings.Enabled)),
+			("BuyRateVBytesFirstPoint", Decimal(settings.BuyRate)),
+			("SellRateVBytesFirstPoint", Decimal(settings.SellRate)),
+			("FeeRate", Decimal(settings.FeeRate)),
+			("OfferEntry", Bool(settings.OfferEntry)),
+			("OfferSplit", Bool(settings.OfferSplit)),
+			("OfferMerge", Bool(settings.OfferMerge)),
+			("OfferClone", Bool(settings.OfferClone)),
+			("Payment", Optional(settings.Payment, ExitPayment))
+		]);
+
+	public static JsonNode ExitPayment(JoinMarket.ExitPayment payment) =>
+		Object([
+			("Address", String(payment.Address)),
+			("Amount", MoneySatoshis(payment.Amount)),
+			("Coin", Optional(payment.Coin, Outpoint))
+		]);
+
 	public static JsonNode ClientPrison(IEnumerable<PrisonedCoinRecord> p) =>
 		Array(p.Select(PrisonedCoinRecord));
 }
@@ -141,5 +167,45 @@ public static partial class Decode
 				get.Required("MiningFee", MoneySatoshis),
 				get.Required("WastedDust", MoneySatoshis),
 				get.Required("PaymentsTotal", MoneySatoshis))
+		));
+
+	public static Decoder<KeyValuePair<uint256, decimal>> TransactionPoints =>
+		Object(get => KeyValuePair.Create(
+			get.Required("TransactionId", UInt256),
+			get.Required("Points", Decimal)
+		));
+
+	public static Decoder<JoinMarket.MakerSettings> MakerSettings =>
+		Object(get => new JoinMarket.MakerSettings(
+			get.Required("Enabled", Bool),
+			// A wallet that was saved when the two prices meant something else (sats for a point, then virtual bytes for
+			// every point alike) starts again from what a wallet pays and asks unless its owner says otherwise:
+			// the old numbers are no prices for the first point of a coin.
+			ValidRate(get.Optional("BuyRateVBytesFirstPoint", Decimal, JoinMarket.MakerSettings.DefaultBuyRate), JoinMarket.MakerSettings.DefaultBuyRate),
+			ValidRate(get.Optional("SellRateVBytesFirstPoint", Decimal, JoinMarket.MakerSettings.DefaultSellRate), JoinMarket.MakerSettings.DefaultSellRate),
+			// A wallet that was saved when makers named a lowest and a highest fee rate keeps its lowest rate.
+			get.Optional("FeeRate", Decimal, get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.DefaultFeeRate)),
+			get.Optional("OfferEntry", Bool, true),
+			get.Optional("OfferSplit", Bool, true),
+			get.Optional("OfferMerge", Bool, false),
+			// When an Exit offer could pay out a whole coin as its one output, a wallet marked the payment that it had
+			// signed into such a coinjoin. Less than the amount arrives then, which would pass here for a payment that
+			// was not made and would be made a second time. That coinjoin makes the payment, or the owner asks again.
+			get.Optional("Payment", IsSignedWholeCoinPayment, false) ? null : get.Optional("Payment", ExitPayment),
+			get.Optional("OfferClone", Bool, false)
+		));
+
+	private static Decoder<bool> IsSignedWholeCoinPayment =>
+		Object(get => get.Optional("IsWholeCoin", Bool, false));
+
+	/// <summary>A price for points that no offer can name, in a file that was changed by hand, is not taken over.</summary>
+	private static decimal ValidRate(decimal rate, decimal otherwise) =>
+		JoinMarket.MakerSettings.IsValidRate(rate) ? rate : otherwise;
+
+	public static Decoder<JoinMarket.ExitPayment> ExitPayment =>
+		Object(get => new JoinMarket.ExitPayment(
+			get.Required("Address", String),
+			get.Required("Amount", MoneySatoshis),
+			get.Optional("Coin", OutPoint)
 		));
 }
