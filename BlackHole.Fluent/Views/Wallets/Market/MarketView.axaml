@@ -78,11 +78,17 @@
       </StackPanel>
     </Border>
 
-    <!-- The taker: a coinjoin with offers of makers, with the coins checked on the Coins tab -->
+    <!-- The taker: a coinjoin with offers of makers, with the coins checked on the Coins tab, at the fee rate the owner chooses -->
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="16" Margin="2 0 2 12" IsVisible="{Binding IsMarketAvailable}">
       <Button Classes="action" Content="Coinjoin with makers" Command="{Binding TakeCommand}" Padding="14 6"
               ToolTip.Tip="Make a coinjoin as the taker with the coins checked on the Coins tab. With offers checked below: with exactly those. With none checked: with whichever of the listed offers are worth it to this wallet." />
-      <TextBlock Text="{Binding TakerStatus}" VerticalAlignment="Center" FontSize="12" Opacity="0.8" TextWrapping="Wrap" MaxWidth="700"
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="at" VerticalAlignment="Center" Opacity="0.8" />
+        <TextBox Text="{Binding TakerFeeRate}" Watermark="{Binding EstimatedFeeRate}" Width="100" VerticalAlignment="Center" TextAlignment="Right"
+                 ToolTip.Tip="The mining fee rate of the coinjoin you make as the taker. Empty: what your node estimates for a confirmation within about an hour, shown in grey. An offer that names a higher fee rate is left out. A maker that named a lower one pays its own rate for its part of the mining fee, and you pay the difference." />
+        <TextBlock Text="sat/vB" VerticalAlignment="Center" Opacity="0.6" />
+      </StackPanel>
+      <TextBlock Text="{Binding TakerStatus}" VerticalAlignment="Center" FontSize="12" Opacity="0.8" TextWrapping="Wrap" MaxWidth="525"
                  ToolTip.Tip="{Binding TakerDetails}" />
     </StackPanel>
 

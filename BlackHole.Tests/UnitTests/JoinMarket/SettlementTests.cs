@@ -93,10 +93,12 @@ public class SettlementTests
 
 	/// <summary>Half a virtual byte does not make the maker pay more than the rate it posted: its part is rounded down.</summary>
 	[Theory]
+	[InlineData(OfferKind.Entry, 0.1, 5)] // 57.5 vB at the lowest rate there is: 5.75 sats.
 	[InlineData(OfferKind.Entry, 1, 57)] // 57.5 vB at 1 sat/vB.
 	[InlineData(OfferKind.Entry, 1.5, 86)] // 86.25 sats.
 	[InlineData(OfferKind.Entry, 3, 172)] // 172.5 sats.
 	[InlineData(OfferKind.Entry, 2.999, 172)] // 172.4425 sats.
+	[InlineData(OfferKind.Exit, 0.1, 4)] // 4.3 sats.
 	[InlineData(OfferKind.Exit, 1, 43)]
 	[InlineData(OfferKind.Exit, 1.5, 64)] // 64.5 sats.
 	[InlineData(OfferKind.Exit, 1.999, 85)] // 85.957 sats.
@@ -122,24 +124,34 @@ public class SettlementTests
 	[Fact]
 	public void FeeRatesThatCanBePosted()
 	{
+		// From 0.1 sat/vB, the lowest that nodes relay, to 10,000.
+		Assert.True(MakerSettings.IsValidFeeRate(0.1m));
+		Assert.True(MakerSettings.IsValidFeeRate(0.101m));
+		Assert.True(MakerSettings.IsValidFeeRate(0.5m));
 		Assert.True(MakerSettings.IsValidFeeRate(1m));
 		Assert.True(MakerSettings.IsValidFeeRate(1.001m));
 		Assert.True(MakerSettings.IsValidFeeRate(2.50m));
 		Assert.True(MakerSettings.IsValidFeeRate(10_000m));
 
 		// Below what an offer can name, above what any coinjoin pays, and finer than a fee rate is counted.
-		Assert.False(MakerSettings.IsValidFeeRate(0.999m));
+		Assert.False(MakerSettings.IsValidFeeRate(0.099m));
 		Assert.False(MakerSettings.IsValidFeeRate(0m));
 		Assert.False(MakerSettings.IsValidFeeRate(-2m));
 		Assert.False(MakerSettings.IsValidFeeRate(10_000.001m));
 		Assert.False(MakerSettings.IsValidFeeRate(1.0005m));
+		Assert.False(MakerSettings.IsValidFeeRate(0.1005m));
+
+		// A wallet posts 1 sat/vB unless its owner says otherwise.
+		Assert.Equal(1m, MakerSettings.Default.FeeRate);
 
 		// The text of a fee rate in a listing and in a request.
 		Assert.Equal(new FeeRate(2.5m), CoinjoinMessages.TryParseFeeRate("2.5"));
 		Assert.Equal(new FeeRate(2m), CoinjoinMessages.TryParseFeeRate("2.000"));
+		Assert.Equal(new FeeRate(0.1m), CoinjoinMessages.TryParseFeeRate("0.1"));
+		Assert.Equal("0.1", CoinjoinMessages.FeeRateToString(new FeeRate(0.1m)));
 		Assert.Equal("2.5", CoinjoinMessages.FeeRateToString(new FeeRate(2.5m)));
 		Assert.Equal("12.345", CoinjoinMessages.FeeRateToString(new FeeRate(12.345m)));
-		foreach (var text in new[] { "", "abc", "-2", "+2", " 2", "2e1", "2,5", "0.5", "1.0005", "10001" })
+		foreach (var text in new[] { "", "abc", "-2", "+2", " 2", "2e1", "2,5", "0.09", "1.0005", "10001" })
 		{
 			Assert.Null(CoinjoinMessages.TryParseFeeRate(text));
 		}

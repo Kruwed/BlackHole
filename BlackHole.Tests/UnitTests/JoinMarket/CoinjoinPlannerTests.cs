@@ -434,7 +434,8 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 		for (var i = 0; i < 400; i++)
 		{
 			var coins = new TestCoins();
-			var feeRate = new FeeRate((decimal)random.Next(1, 60));
+			// Now and then a coinjoin pays less than 1 sat/vB.
+			var feeRate = random.Next(5) == 0 ? new FeeRate(random.Next(100, 1000) / 1000m) : new FeeRate((decimal)random.Next(1, 60));
 
 			// Amounts are often the same, as the coins of earlier coinjoins are.
 			decimal[] denominations = [0.01m, 0.05m, 0.1m, 0.25m, 0.5m, 1m];
@@ -448,7 +449,7 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 			{
 				0 => feeRate,
 				1 => new FeeRate(MakerSettings.LowestFeeRate),
-				_ => new FeeRate(decimal.Round(1m + ((decimal)random.NextDouble() * (feeRate.SatoshiPerByte - 1m)), 3))
+				_ => new FeeRate(decimal.Round(MakerSettings.LowestFeeRate + ((decimal)random.NextDouble() * (feeRate.SatoshiPerByte - MakerSettings.LowestFeeRate)), 3))
 			};
 
 			var taker = coins.Taker([.. Enumerable.Range(0, random.Next(1, 4)).Select(_ => coins.Input(Amount() * random.Next(1, 4), random.Next(2) == 0, Points()))]);

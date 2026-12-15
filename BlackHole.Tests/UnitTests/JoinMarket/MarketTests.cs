@@ -101,9 +101,9 @@ public class MarketTests
 		Assert.False(await IsAcceptedAsync([.. Enumerable.Range(0, MakerOffer.MaxOffersPerMaker + 1).Select(i => split with { OfferId = $"split{i}" })]));
 
 		// Every offer names its mining fee rate, within what is possible.
-		Assert.True(await IsAcceptedAsync([split with { FeeRate = new FeeRate(1m) }]));
+		Assert.True(await IsAcceptedAsync([split with { FeeRate = new FeeRate(0.1m) }]));
 		Assert.True(await IsAcceptedAsync([split with { FeeRate = new FeeRate(10_000m) }]));
-		Assert.False(await IsAcceptedAsync([split with { FeeRate = new FeeRate(0.999m) }]));
+		Assert.False(await IsAcceptedAsync([split with { FeeRate = new FeeRate(0.099m) }]));
 		Assert.False(await IsAcceptedAsync([split with { FeeRate = new FeeRate(10_000.001m) }]));
 
 		// A maker that has no price for points it loses does not name one.
@@ -116,7 +116,7 @@ public class MarketTests
 		Assert.False(MakerOffer.TryFromNostrEvent(await withoutFeeRate.ComputeIdAndSignAsync(key), Network.Main, out _));
 
 		// A fee rate that is no number, has a sign, or is finer than a fee rate is counted.
-		foreach (var text in new[] { "", "two", "-2", "2.0005", "2e1" })
+		foreach (var text in new[] { "", "two", "-2", "2.0005", "2e1", "0.09" })
 		{
 			var badFeeRate = MakerOffer.ToNostrEvent([split]);
 			badFeeRate.Tags.First(x => x.TagIdentifier == "offer").Data[5] = text;
@@ -354,15 +354,15 @@ public class MarketTests
 	[Fact]
 	public void TakerNamesNoFeeRateBelowWhatAnOfferCanName()
 	{
-		// The node estimates less than 1 sat/vB, the lowest fee rate an offer can name: a coinjoin that pays that
-		// would be refused by every maker, so the taker pays 1.
+		// What the node estimates for a confirmation within about an hour, also when that is less than 1 sat/vB.
 		var quiet = new FeeRateEstimations(new Dictionary<int, FeeRate> { [2] = new FeeRate(0.9m), [6] = new FeeRate(0.6m), [144] = new FeeRate(0.5m) });
-		Assert.Equal(new FeeRate(0.6m), quiet.GetFeeRate(TakerService.DefaultConfirmationTarget));
-		Assert.Equal(new FeeRate(1m), TakerService.GetDefaultFeeRate(quiet));
-
-		// Otherwise it is what the node estimates for a confirmation within about an hour.
+		Assert.Equal(new FeeRate(0.6m), TakerService.GetDefaultFeeRate(quiet));
 		var busy = new FeeRateEstimations(new Dictionary<int, FeeRate> { [2] = new FeeRate(12m), [6] = new FeeRate(7.5m), [144] = new FeeRate(2m) });
 		Assert.Equal(new FeeRate(7.5m), TakerService.GetDefaultFeeRate(busy));
+
+		// Never less than 0.1 sat/vB, the lowest fee rate an offer can name: every maker would refuse such a coinjoin.
+		var tiny = new FeeRateEstimations(new Dictionary<int, FeeRate> { [6] = new FeeRate(0.05m) });
+		Assert.Equal(new FeeRate(MakerSettings.LowestFeeRate), TakerService.GetDefaultFeeRate(tiny));
 
 		// While nothing is estimated yet there is no fee rate.
 		Assert.Null(TakerService.GetDefaultFeeRate(null));
@@ -391,11 +391,14 @@ public class MarketTests
 		earlier["MaxFeeRate"] = 100m;
 		Assert.Equal(settings with { FeeRate = 3.5m }, JsonDecoder.FromString(earlier.ToJsonString(), Decode.MakerSettings));
 
-		// One that was saved before makers named any fee rate posts the lowest there is.
+		// One that was saved before makers named any fee rate posts what a new wallet posts.
 		earlier.Remove("MinFeeRate");
 		earlier.Remove("MaxFeeRate");
-		Assert.Equal(settings with { FeeRate = MakerSettings.LowestFeeRate }, JsonDecoder.FromString(earlier.ToJsonString(), Decode.MakerSettings));
-		Assert.Equal(1m, MakerSettings.Default.FeeRate);
+		Assert.Equal(settings with { FeeRate = MakerSettings.DefaultFeeRate }, JsonDecoder.FromString(earlier.ToJsonString(), Decode.MakerSettings));
+
+		// The lowest fee rate there is survives too.
+		var lowest = settings with { FeeRate = MakerSettings.LowestFeeRate };
+		Assert.Equal(lowest, JsonDecoder.FromString(JsonEncoder.ToString(lowest, Encode.MakerSettings), Decode.MakerSettings));
 	}
 
 	[Fact]

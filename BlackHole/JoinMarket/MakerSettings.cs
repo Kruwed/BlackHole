@@ -26,14 +26,20 @@ public record MakerSettings(
 	bool Enabled,
 	Money BuyRate,
 	Money SellRate,
-	decimal FeeRate = MakerSettings.LowestFeeRate,
+	decimal FeeRate = MakerSettings.DefaultFeeRate,
 	bool OfferEntry = true,
 	bool OfferSplit = true,
 	bool OfferMerge = false,
 	ExitPayment? Payment = null)
 {
-	/// <summary>No offer names a lower rate and no coinjoin with makers pays less. It is what a wallet posts unless its owner says otherwise.</summary>
-	public const decimal LowestFeeRate = 1m;
+	/// <summary>
+	/// No offer names a lower rate and no coinjoin with makers pays less: it is the lowest that nodes relay,
+	/// see <see cref="Constants.MinRelayFeeRate"/>.
+	/// </summary>
+	public const decimal LowestFeeRate = 0.1m;
+
+	/// <summary>What a wallet posts with its offers unless its owner says otherwise.</summary>
+	public const decimal DefaultFeeRate = 1m;
 
 	/// <summary>No coinjoin is made above this rate, so no maker can ask for more.</summary>
 	public const decimal HighestFeeRate = 10_000m;

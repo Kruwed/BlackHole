@@ -567,7 +567,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		bool enabled,
 		long buyRate,
 		long sellRate,
-		decimal feeRate = MakerSettings.LowestFeeRate,
+		decimal feeRate = MakerSettings.DefaultFeeRate,
 		string password = "")
 	{
 		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
@@ -670,7 +670,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 	/// <param name="feeRate">
 	/// The mining fee rate of the coinjoin, in sats for a virtual byte. An offer that names a higher rate is left out.
 	/// An offer that names a lower rate is taken, and its maker pays its own rate for its part of the mining fee.
-	/// 0: what the node estimates for a confirmation within about an hour, and at least the lowest rate an offer can name.
+	/// 0: what the node estimates for a confirmation within about an hour.
 	/// </param>
 	[JsonRpcMethod("takeoffers")]
 	public async Task<JsonRpcResult> TakeOffersAsync(OutPoint[] coins, string[] offers, decimal feeRate = 0, string password = "")
@@ -706,6 +706,11 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		if (offers.Length > 0 && chosen.Length != offers.Distinct().Count())
 		{
 			throw new ArgumentException("An offer is not listed (any more).");
+		}
+
+		if (feeRate != 0 && !MakerSettings.IsValidFeeRate(feeRate))
+		{
+			throw new ArgumentException($"The mining fee rate is between {MakerSettings.LowestFeeRate} and {MakerSettings.HighestFeeRate} sat/vB, with up to 3 decimals, or 0 for what the node estimates.");
 		}
 
 		var effectiveFeeRate = feeRate > 0

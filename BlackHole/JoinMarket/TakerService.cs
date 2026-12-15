@@ -16,7 +16,7 @@ public class TakerService(IMakerTransport transport, IMakerInputVerifier inputVe
 	public const int DefaultConfirmationTarget = 6;
 
 	/// <summary>
-	/// The mining fee rate of a coinjoin when the owner names none: what is estimated for <see cref="DefaultConfirmationTarget"/>,
+	/// The mining fee rate of a coinjoin when the owner chooses none: what is estimated for <see cref="DefaultConfirmationTarget"/>,
 	/// but not less than the lowest rate an offer can name. Below that every maker would refuse.
 	/// </summary>
 	/// <returns><c>null</c> while there are no estimations.</returns>

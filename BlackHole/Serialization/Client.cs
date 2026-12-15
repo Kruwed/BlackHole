@@ -180,7 +180,7 @@ public static partial class Decode
 			get.Required("BuyRate", MoneySatoshis),
 			get.Required("SellRate", MoneySatoshis),
 			// A wallet that was saved when makers named a lowest and a highest fee rate keeps its lowest rate.
-			get.Optional("FeeRate", Decimal, get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.LowestFeeRate)),
+			get.Optional("FeeRate", Decimal, get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.DefaultFeeRate)),
 			get.Optional("OfferEntry", Bool, true),
 			get.Optional("OfferSplit", Bool, true),
 			get.Optional("OfferMerge", Bool, false),

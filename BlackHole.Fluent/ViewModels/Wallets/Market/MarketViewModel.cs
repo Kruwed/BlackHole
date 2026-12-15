@@ -65,6 +65,15 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 	/// <summary>Checks or unchecks all the offers of other makers at once.</summary>
 	[AutoNotify] private bool _areAllChecked;
 
+	/// <summary>
+	/// The mining fee rate of the coinjoin the owner makes as a taker, in sats for a virtual byte, as typed.
+	/// Empty: what the node estimates.
+	/// </summary>
+	[AutoNotify] private string _takerFeeRate = "";
+
+	/// <summary>The fee rate that the empty field stands for, as text: what the node estimates now.</summary>
+	[AutoNotify(SetterModifier = AccessModifier.Private)] private string _estimatedFeeRate = "";
+
 	/// <summary>What became of the coinjoin the owner started as a taker.</summary>
 	[AutoNotify(SetterModifier = AccessModifier.Private)] private string _takerStatus = "";
 
@@ -141,6 +150,13 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			.Subscribe(_ => UpdateBook())
 			.DisposeWith(_disposables);
 
+		// The fee rate of the taker's coinjoin unless the owner types one.
+		eventBus.AsObservable<MiningFeeRatesChanged>()
+			.ObserveOn(RxApp.MainThreadScheduler)
+			.Subscribe(e => UpdateEstimatedFeeRate(e.AllFeeEstimate))
+			.DisposeWith(_disposables);
+		UpdateEstimatedFeeRate(wallet.FeeRateEstimations);
+
 		// The coins of the wallet change what it can offer.
 		eventBus.AsObservable<WalletRelevantTransactionProcessed>().ToSignal()
 			.Merge(eventBus.AsObservable<BlockProcessed>().ToSignal())
@@ -180,11 +196,29 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			return;
 		}
 
-		if (TakerService.GetDefaultFeeRate(_wallet.FeeRateEstimations) is not { } feeRate)
+		// The fee rate the owner typed, or else what the node estimates.
+		FeeRate feeRate;
+		if (string.IsNullOrWhiteSpace(TakerFeeRate))
 		{
-			TakerStatus = "The mining fee rate is not known yet.";
-			TakerDetails = null;
-			return;
+			if (TakerService.GetDefaultFeeRate(_wallet.FeeRateEstimations) is not { } estimated)
+			{
+				TakerStatus = "The node has no estimate of the mining fee rate yet: type a fee rate next to the button.";
+				TakerDetails = null;
+				return;
+			}
+
+			feeRate = estimated;
+		}
+		else
+		{
+			if (CoinjoinMessages.TryParseFeeRate(TakerFeeRate.Trim()) is not { } typed)
+			{
+				TakerStatus = $"The fee rate of the coinjoin is a number from {FeeRateLimits}.";
+				TakerDetails = null;
+				return;
+			}
+
+			feeRate = typed;
 		}
 
 		IsTaking = true;
@@ -217,7 +251,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			var balance = result.Plan.TakerBalance;
 			var taker = result.Plan.Taker;
 			TakerStatus =
-				$"Coinjoin broadcast with {makers} maker{TextHelpers.AddSIfPlural(makers)}: your coins went from {AnonymityPoints.ToDisplayString(taker.ContributedPoints)} to {AnonymityPoints.ToDisplayString(taker.ReceivedPoints)} AP, " +
+				$"Coinjoin broadcast at {CoinjoinMessages.FeeRateToString(feeRate)} sat/vB with {makers} maker{TextHelpers.AddSIfPlural(makers)}: your coins went from {AnonymityPoints.ToDisplayString(taker.ContributedPoints)} to {AnonymityPoints.ToDisplayString(taker.ReceivedPoints)} AP, " +
 				(balance >= Money.Zero ? $"earned {balance.Satoshi:N0} sats." : $"cost {(-balance).Satoshi:N0} sats.") +
 				(result.LeftOut.Count > 0 ? $" {result.LeftOut.Count} offer{TextHelpers.AddSIfPlural(result.LeftOut.Count)} left out." : "");
 			TakerDetails = result.LeftOut.Count > 0
@@ -250,7 +284,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 		if (!decimal.TryParse(MakerFeeRate.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var feeRate)
 			|| !MakerSettings.IsValidFeeRate(feeRate))
 		{
-			MakerStatus = $"The fee rate is a number from {MakerSettings.LowestFeeRate:0} to {MakerSettings.HighestFeeRate:N0} sat/vB, with up to 3 decimals.";
+			MakerStatus = $"The fee rate is a number from {FeeRateLimits}.";
 			return;
 		}
 
@@ -310,6 +344,15 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			_makerService?.TriggerRound();
 		}
 	}
+
+	/// <summary>What a fee rate can be, for the owner who typed something else.</summary>
+	private static string FeeRateLimits =>
+		$"{MakerSettings.LowestFeeRate.ToString(CultureInfo.InvariantCulture)} to {MakerSettings.HighestFeeRate.ToString("N0", CultureInfo.InvariantCulture)} sat/vB, with up to 3 decimals";
+
+	private void UpdateEstimatedFeeRate(BlackHole.FeeRateEstimation.FeeRateEstimations? estimations) =>
+		EstimatedFeeRate = TakerService.GetDefaultFeeRate(estimations) is { } estimated
+			? CoinjoinMessages.FeeRateToString(estimated)
+			: "";
 
 	private static bool TryParseRate(string text, out Money rate)
 	{

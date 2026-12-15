@@ -362,6 +362,80 @@ public class TakerMakerCoinjoinTests
 	}
 
 	[Fact]
+	public async Task CoinjoinAtTheLowestFeeRateAsync()
+	{
+		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+		var board = new MemoryBoard();
+		var eventBus = new EventBus();
+
+		// An Entry maker that posted 0.1 sat/vB, the lowest there is, and a Split maker that posted 0.101.
+		var entryWallet = new KeyWallet(MakerSettings.Default with { Enabled = true, OfferSplit = false, FeeRate = 0.1m });
+		entryWallet.AddCoin(0.25m, matches: 0, points: 0);
+		var splitWallet = new KeyWallet(MakerSettings.Default with { Enabled = true, OfferEntry = false, FeeRate = 0.101m });
+		splitWallet.AddCoin(0.9m, matches: 7, points: 8);
+
+		var takerWallet = new KeyWallet(MakerSettings.Default);
+		var takerCoins = new[] { takerWallet.AddCoin(3m, matches: 1, points: 1) };
+
+		KeyWallet[] makerWallets = [entryWallet, splitWallet];
+		var makers = makerWallets.Select(x => NewMaker(board, x, eventBus)).ToArray();
+		using var book = new OfferBook(board, Network.RegTest, eventBus, TimeSpan.FromHours(1));
+		foreach (var maker in makers)
+		{
+			await maker.StartAsync(cts.Token);
+		}
+
+		await book.StartAsync(cts.Token);
+
+		try
+		{
+			foreach (var maker in makers)
+			{
+				await maker.FreshRoundAsync(cts.Token);
+			}
+
+			await book.FreshRoundAsync(cts.Token);
+			Assert.Equal([0.1m, 0.101m], book.Offers.Select(x => x.FeeRate.SatoshiPerByte));
+
+			var verifier = new KnownCoinsVerifier(makerWallets.SelectMany(x => x.Coins));
+			var taker = new TakerClient(new HttpMakerTransport(() => new HttpClient()), verifier, Network.RegTest, RandomnessProviders.Secure);
+
+			// A coinjoin that pays 0.1 sat/vB: the Entry maker joins, the Split maker posted a little more and is left out.
+			var lowest = new FeeRate(MakerSettings.LowestFeeRate);
+			var result = await taker.CreateCoinjoinAsync(takerWallet, takerCoins, book.Offers, lowest, dropCostly: false, cts.Token);
+			var entryPlan = Assert.Single(result.Plan.Makers);
+			Assert.Equal(OfferKind.Entry, entryPlan.Participant.Kind);
+			Assert.Contains("below 0.101 sat/vB", Assert.Single(result.LeftOut).Value);
+			Assert.All(splitWallet.Coins, x => Assert.False(x.CoinJoinInProgress));
+
+			// The size that is paid for is the size of the signed transaction, and it pays 0.1 sat/vB for all of it:
+			// 2 inputs and 3 outputs are 254.5 vB, which a node counts as 255, so 26 sats.
+			var transaction = result.Transaction;
+			Assert.Equal(2, transaction.Inputs.Count);
+			Assert.Equal(3, transaction.Outputs.Count);
+			Assert.Equal(255, transaction.GetVirtualSize());
+			Assert.Equal(Money.Satoshis(26), result.Plan.MiningFee);
+			Assert.Equal(Money.Coins(3m + 0.25m) - transaction.TotalOut, result.Plan.MiningFee);
+
+			// The maker pays the 57.5 vB of its input at the rate it posted: 5.75 sats, of which the part of a sat is not paid.
+			Assert.True(entryPlan.Outputs.All(x => x.IsPrivate));
+			Assert.Equal(Money.Satoshis(5), CoinjoinPlanner.MakerFee(entryPlan));
+			Assert.Equal(Money.Coins(0.25m) - Money.Satoshis(5) + entryPlan.PointsPayment, entryPlan.Entitlement);
+			Money entryReceived = transaction.Outputs.Where(x => entryWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value);
+			Assert.Equal(entryPlan.Entitlement, entryReceived);
+		}
+		finally
+		{
+			await book.StopAsync(CancellationToken.None);
+			foreach (var maker in makers)
+			{
+				await maker.StopAsync(CancellationToken.None);
+				maker.Dispose();
+			}
+		}
+	}
+
+	[Fact]
 	public void SplitMakerChecksWhatItSigns()
 	{
 		// A matched coin of 0.05 BTC with 4 points, and somebody else with a matched coin of 0.2 BTC.
