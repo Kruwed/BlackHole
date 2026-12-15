@@ -13,13 +13,10 @@ public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null);
 /// <param name="Enabled">The wallet lists its offers while it is open.</param>
 /// <param name="BuyRate">Sats paid for every anonymity point gained.</param>
 /// <param name="SellRate">Sats asked for every anonymity point lost, in the offers that have a selling rate (Merge and Split).</param>
-/// <param name="MinFeeRate">
-/// The lowest mining fee rate of a coinjoin the wallet joins, in sats for a virtual byte: its coins wait with the
-/// transaction until it confirms.
-/// </param>
-/// <param name="MaxFeeRate">
-/// The highest mining fee rate of a coinjoin the wallet joins with an offer where it pays a part of the mining fee
-/// (Entry and Exit). The taker chooses the fee rate, so without a limit it could make the maker pay any amount to the miners.
+/// <param name="FeeRate">
+/// The mining fee rate the wallet posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin that
+/// pays the miners less: its coins wait with the transaction until it confirms. Where the wallet pays a part of the mining
+/// fee itself (Entry and Exit), it pays this rate for it: when a coinjoin pays more, the taker pays the difference.
 /// </param>
 /// <param name="OfferEntry">List an Entry offer: a coin without a match.</param>
 /// <param name="OfferSplit">List a Split offer: a matched coin.</param>
@@ -29,27 +26,24 @@ public record MakerSettings(
 	bool Enabled,
 	Money BuyRate,
 	Money SellRate,
-	decimal MinFeeRate = MakerSettings.DefaultMinFeeRate,
-	decimal MaxFeeRate = MakerSettings.DefaultMaxFeeRate,
+	decimal FeeRate = MakerSettings.LowestFeeRate,
 	bool OfferEntry = true,
 	bool OfferSplit = true,
 	bool OfferMerge = false,
 	ExitPayment? Payment = null)
 {
-	/// <summary>What nodes relay.</summary>
-	public const decimal DefaultMinFeeRate = 1m;
-
-	public const decimal DefaultMaxFeeRate = 100m;
+	/// <summary>No offer names a lower rate and no coinjoin with makers pays less. It is what a wallet posts unless its owner says otherwise.</summary>
+	public const decimal LowestFeeRate = 1m;
 
 	/// <summary>No coinjoin is made above this rate, so no maker can ask for more.</summary>
 	public const decimal HighestFeeRate = 10_000m;
 
 	public static readonly MakerSettings Default = new(Enabled: false, BuyRate: Money.Satoshis(50), SellRate: Money.Satoshis(100));
 
-	public static bool IsValidFeeRateRange(decimal minFeeRate, decimal maxFeeRate) =>
-		minFeeRate >= DefaultMinFeeRate && minFeeRate <= maxFeeRate && maxFeeRate <= HighestFeeRate;
-
-	/// <summary>The fee rate of a coinjoin is one this wallet joins with an offer of the kind.</summary>
-	public bool AcceptsFeeRate(OfferKind kind, FeeRate feeRate) =>
-		feeRate.SatoshiPerByte >= MinFeeRate && (!Settlement.PaysMiningFee(kind) || feeRate.SatoshiPerByte <= MaxFeeRate);
+	/// <summary>
+	/// A mining fee rate that an offer can name and a coinjoin can pay: within the limits, and in whole sats for
+	/// 1,000 virtual bytes, which is how a fee rate is counted, so that everyone who reads the number computes with the same rate.
+	/// </summary>
+	public static bool IsValidFeeRate(decimal feeRate) =>
+		feeRate is >= LowestFeeRate and <= HighestFeeRate && decimal.Truncate(feeRate * 1000) == feeRate * 1000;
 }

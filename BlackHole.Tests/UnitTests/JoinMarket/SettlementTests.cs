@@ -12,7 +12,9 @@ public class SettlementTests
 	private static readonly Money Buy = Money.Satoshis(40);
 	private static readonly Money Sell = Money.Satoshis(90);
 
-	/// <summary>What the taker pays for a maker, in virtual bytes of mining fee.</summary>
+	/// <summary>
+	/// What the taker pays for a maker, in virtual bytes of mining fee, when the coinjoin pays the fee rate of the offer.
+	/// </summary>
 	[Theory]
 	[InlineData(OfferKind.Entry, 1, true, 43)] // One private output.
 	[InlineData(OfferKind.Entry, 2, true, 86)] // Two private outputs.
@@ -26,6 +28,121 @@ public class SettlementTests
 	public void MiningFeeOfTheTaker(OfferKind kind, int outputCount, bool allPrivate, decimal expectedVBytes)
 	{
 		Assert.Equal(expectedVBytes, Settlement.TakerVBytes(kind, outputCount, allPrivate));
+
+		// In sats, at 2 sats for a virtual byte.
+		Assert.Equal(Money.Satoshis(expectedVBytes * 2), Settlement.TakerFee(kind, outputCount, allPrivate, offerFeeRate: FeeRate, FeeRate));
+
+		// A coinjoin that pays 10 sat/vB where the maker posted 2: the maker pays its own virtual bytes at 2,
+		// the taker everything else, so together they pay for all the virtual bytes of the maker and the penalty at 10.
+		var higher = new FeeRate(10m);
+		var makerFee = Settlement.MakerFee(kind, allPrivate, offerFeeRate: FeeRate);
+		var takerFee = Settlement.TakerFee(kind, outputCount, allPrivate, offerFeeRate: FeeRate, higher);
+		var ownVBytes = Settlement.MakerVBytes(kind, allPrivate);
+		Assert.Equal(Money.Satoshis(ownVBytes * 2), makerFee);
+		Assert.Equal(Money.Satoshis((expectedVBytes * 10) + (ownVBytes * 8)), takerFee);
+	}
+
+	/// <summary>
+	/// A maker posts a fee rate with its offer. In a coinjoin that pays more it pays the rate it posted for its own
+	/// virtual bytes, and no more.
+	/// </summary>
+	[Fact]
+	public void MakerPaysTheFeeRateItPosted()
+	{
+		var posted = new FeeRate(2m);
+		CoinjoinInput[] unmatched = [Input(1m, 0, matched: false)];
+		CoinjoinInput[] matched = [Input(1m, 5)];
+
+		foreach (var paid in new[] { 2m, 2.001m, 3m, 10m, 500m })
+		{
+			var feeRate = new FeeRate(paid);
+
+			// Entry: the 57.5 vB of the input at 2 sat/vB (115 sats) and 10 points at 40 sats, whatever the coinjoin pays.
+			Assert.Equal(
+				Money.Coins(1m) - Money.Satoshis(115 + 400),
+				Settlement.MakerEntitlement(OfferKind.Entry, unmatched, [Output(1m, 10)], Buy, Sell, posted, feeRate));
+
+			// Exit: the 43 vB of one output at 2 sat/vB (86 sats) and 3 points.
+			Assert.Equal(
+				Money.Coins(1m) - Money.Satoshis(86 + 120),
+				Settlement.MakerEntitlement(OfferKind.Exit, matched, [Output(0.3m, 8), Output(0.7m, 8)], Buy, Sell, posted, feeRate));
+
+			// With a change output neither of them pays a mining fee.
+			Assert.Equal(
+				Money.Coins(1m) - Money.Satoshis(240),
+				Settlement.MakerEntitlement(OfferKind.Entry, unmatched, [Output(0.6m, 10), Output(0.4m, 0, isPrivate: false)], Buy, Sell, posted, feeRate));
+			Assert.Equal(
+				Money.Coins(1m),
+				Settlement.MakerEntitlement(OfferKind.Exit, matched, [Output(0.3m, 8), Output(0.7m, 0, isPrivate: false)], Buy, Sell, posted, feeRate));
+
+			// Merge and Split makers pay no mining fee at any rate.
+			Assert.Equal(
+				Money.Coins(1m) - Money.Satoshis(3 * 40),
+				Settlement.MakerEntitlement(OfferKind.Split, matched, [Output(1m, 8)], Buy, Sell, posted, feeRate));
+			Assert.Equal(
+				Money.Coins(1m) - Money.Satoshis(3 * 40),
+				Settlement.MakerEntitlement(OfferKind.Merge, [Input(0.5m, 5), Input(0.5m, 5)], [Output(1m, 8)], Buy, Sell, posted, feeRate));
+		}
+
+		// The penalty for the change output of a Split maker is paid by the taker, at the fee rate of the coinjoin:
+		// 57.5 vB at 10 sat/vB, and 3 of the 5 points lost at 90 sats.
+		Assert.Equal(
+			Money.Coins(1m) + Money.Satoshis(575 + 270),
+			Settlement.MakerEntitlement(OfferKind.Split, matched, [Output(0.2m, 10), Output(0.8m, 0, isPrivate: false)], Buy, Sell, posted, new FeeRate(10m)));
+	}
+
+	/// <summary>Half a virtual byte does not make the maker pay more than the rate it posted: its part is rounded down.</summary>
+	[Theory]
+	[InlineData(OfferKind.Entry, 1, 57)] // 57.5 vB at 1 sat/vB.
+	[InlineData(OfferKind.Entry, 1.5, 86)] // 86.25 sats.
+	[InlineData(OfferKind.Entry, 3, 172)] // 172.5 sats.
+	[InlineData(OfferKind.Entry, 2.999, 172)] // 172.4425 sats.
+	[InlineData(OfferKind.Exit, 1, 43)]
+	[InlineData(OfferKind.Exit, 1.5, 64)] // 64.5 sats.
+	[InlineData(OfferKind.Exit, 1.999, 85)] // 85.957 sats.
+	[InlineData(OfferKind.Merge, 7, 0)]
+	[InlineData(OfferKind.Split, 7, 0)]
+	public void MiningFeeOfTheMakerInSats(OfferKind kind, decimal postedFeeRate, long expectedSats)
+	{
+		var posted = new FeeRate(postedFeeRate);
+		var fee = Settlement.MakerFee(kind, allPrivate: true, posted);
+		Assert.Equal(Money.Satoshis(expectedSats), fee);
+		Assert.True(fee.Satoshi <= Settlement.MakerVBytes(kind, allPrivate: true) * postedFeeRate);
+		Assert.Equal(Money.Zero, Settlement.MakerFee(kind, allPrivate: false, posted));
+
+		// What the maker does not pay of its own virtual bytes, the taker pays: here for one input and two outputs
+		// at 20 sat/vB, 143.5 vB or 158 vB for the two inputs and the output of a Merge offer.
+		var feeRate = new FeeRate(20m);
+		var outputCount = kind == OfferKind.Merge ? 1 : 2;
+		Assert.Equal(
+			Money.Satoshis(kind == OfferKind.Merge ? 3160 : 2870) - fee,
+			Settlement.TakerFee(kind, outputCount, allPrivate: true, posted, feeRate));
+	}
+
+	[Fact]
+	public void FeeRatesThatCanBePosted()
+	{
+		Assert.True(MakerSettings.IsValidFeeRate(1m));
+		Assert.True(MakerSettings.IsValidFeeRate(1.001m));
+		Assert.True(MakerSettings.IsValidFeeRate(2.50m));
+		Assert.True(MakerSettings.IsValidFeeRate(10_000m));
+
+		// Below what an offer can name, above what any coinjoin pays, and finer than a fee rate is counted.
+		Assert.False(MakerSettings.IsValidFeeRate(0.999m));
+		Assert.False(MakerSettings.IsValidFeeRate(0m));
+		Assert.False(MakerSettings.IsValidFeeRate(-2m));
+		Assert.False(MakerSettings.IsValidFeeRate(10_000.001m));
+		Assert.False(MakerSettings.IsValidFeeRate(1.0005m));
+
+		// The text of a fee rate in a listing and in a request.
+		Assert.Equal(new FeeRate(2.5m), CoinjoinMessages.TryParseFeeRate("2.5"));
+		Assert.Equal(new FeeRate(2m), CoinjoinMessages.TryParseFeeRate("2.000"));
+		Assert.Equal("2.5", CoinjoinMessages.FeeRateToString(new FeeRate(2.5m)));
+		Assert.Equal("12.345", CoinjoinMessages.FeeRateToString(new FeeRate(12.345m)));
+		foreach (var text in new[] { "", "abc", "-2", "+2", " 2", "2e1", "2,5", "0.5", "1.0005", "10001" })
+		{
+			Assert.Null(CoinjoinMessages.TryParseFeeRate(text));
+		}
 	}
 
 	[Fact]
@@ -49,12 +166,18 @@ public class SettlementTests
 	[Fact]
 	public void TransactionSize()
 	{
-		// 4 inputs and 6 outputs: 10.5 + 4 * 57.5 + 6 * 43.
-		Assert.Equal(498.5m, Settlement.TransactionVBytes(4, 6));
-		Assert.Equal(Money.Satoshis(997), Settlement.TransactionFee(4, 6, FeeRate));
+		// 4 inputs and 6 outputs: 10.5 + 4 * 57.5 + 6 * 43 = 498.5. A node counts the half as a whole virtual byte,
+		// so that is what is paid for: the transaction then pays the fee rate by the measure of a node too.
+		Assert.Equal(499m, Settlement.TransactionVBytes(4, 6));
+		Assert.Equal(Money.Satoshis(998), Settlement.TransactionFee(4, 6, FeeRate));
 
-		// From 253 inputs or outputs on, their number takes 2 bytes more.
-		Assert.Equal(Settlement.TransactionVBytes(252, 252) + 57.5m + 43m + 4m, Settlement.TransactionVBytes(253, 253));
+		// An odd number of inputs makes whole virtual bytes: 10.5 + 3 * 57.5 + 4 * 43.
+		Assert.Equal(355m, Settlement.TransactionVBytes(3, 4));
+
+		// From 253 inputs or outputs on, their number takes 2 bytes more: 10.5 + 252 * 100.5 = 25,336.5,
+		// and 14.5 + 253 * 100.5 = 25,441.
+		Assert.Equal(25_337m, Settlement.TransactionVBytes(252, 252));
+		Assert.Equal(25_441m, Settlement.TransactionVBytes(253, 253));
 	}
 
 	[Fact]
@@ -99,17 +222,17 @@ public class SettlementTests
 		// Two private outputs: the maker pays the 57.5 vB of its input (115 sats) and 26 points at 40 sats.
 		Assert.Equal(
 			Money.Coins(1m) - Money.Satoshis(115 + 1040),
-			Settlement.MakerEntitlement(OfferKind.Entry, coin, [Output(0.6m, 10), Output(0.4m, 50)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Entry, coin, [Output(0.6m, 10), Output(0.4m, 50)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 
 		// One private output for all of it.
 		Assert.Equal(
 			Money.Coins(1m) - Money.Satoshis(115 + 400),
-			Settlement.MakerEntitlement(OfferKind.Entry, coin, [Output(1m, 10)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Entry, coin, [Output(1m, 10)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 
 		// A private output and a change output: the cost of the input is given back, and only 6 points were gained.
 		Assert.Equal(
 			Money.Coins(1m) - Money.Satoshis(240),
-			Settlement.MakerEntitlement(OfferKind.Entry, coin, [Output(0.6m, 10), Output(0.4m, 0, isPrivate: false)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Entry, coin, [Output(0.6m, 10), Output(0.4m, 0, isPrivate: false)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 	}
 
 	[Fact]
@@ -121,13 +244,13 @@ public class SettlementTests
 		// and the 3 points it gains.
 		Assert.Equal(
 			Money.Coins(1m) - Money.Satoshis(86 + 120),
-			Settlement.MakerEntitlement(OfferKind.Exit, coin, [Output(0.3m, 8), Output(0.7m, 8)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Exit, coin, [Output(0.3m, 8), Output(0.7m, 8)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 
 		// One of the two is not private: the cost of the output is given back. The maker lost points and an Exit offer
 		// has no price for that.
 		Assert.Equal(
 			Money.Coins(1m),
-			Settlement.MakerEntitlement(OfferKind.Exit, coin, [Output(0.3m, 8), Output(0.7m, 0, isPrivate: false)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Exit, coin, [Output(0.3m, 8), Output(0.7m, 0, isPrivate: false)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 	}
 
 	[Fact]
@@ -138,10 +261,10 @@ public class SettlementTests
 
 		Assert.Equal(
 			Money.Coins(1m) - Money.Satoshis(4 * 40),
-			Settlement.MakerEntitlement(OfferKind.Merge, coins, [Output(1m, 30)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Merge, coins, [Output(1m, 30)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 		Assert.Equal(
 			Money.Coins(1m) + Money.Satoshis(6 * 90),
-			Settlement.MakerEntitlement(OfferKind.Merge, coins, [Output(1m, 20)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Merge, coins, [Output(1m, 20)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 	}
 
 	[Fact]
@@ -152,12 +275,12 @@ public class SettlementTests
 		// Two private outputs with 26 points across them: 6 points gained.
 		Assert.Equal(
 			Money.Coins(1m) - Money.Satoshis(6 * 40),
-			Settlement.MakerEntitlement(OfferKind.Split, coin, [Output(0.6m, 10), Output(0.4m, 50)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Split, coin, [Output(0.6m, 10), Output(0.4m, 50)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 
 		// A private output and a change output: 14 points lost at 90 sats, and the penalty of 57.5 vB (115 sats).
 		Assert.Equal(
 			Money.Coins(1m) + Money.Satoshis((14 * 90) + 115),
-			Settlement.MakerEntitlement(OfferKind.Split, coin, [Output(0.6m, 10), Output(0.4m, 0, isPrivate: false)], Buy, Sell, FeeRate));
+			Settlement.MakerEntitlement(OfferKind.Split, coin, [Output(0.6m, 10), Output(0.4m, 0, isPrivate: false)], Buy, Sell, offerFeeRate: FeeRate, FeeRate));
 	}
 
 	[Fact]

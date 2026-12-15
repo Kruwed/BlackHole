@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -99,7 +98,11 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 	/// <param name="coins">The coins of the taker that go into the coinjoin.</param>
 	/// <param name="offers">
 	/// The offers to take. A maker joins a coinjoin with one offer, so of several offers of one maker the largest is taken.
-	/// An offer of a maker that does not join at this fee rate is left out.
+	/// An offer that names a higher fee rate than the coinjoin pays is left out: its maker would refuse.
+	/// </param>
+	/// <param name="feeRate">
+	/// The mining fee rate of the coinjoin. A maker pays the rate of its offer for its own part of the mining fee,
+	/// so where the coinjoin pays more, the taker pays the difference.
 	/// </param>
 	/// <param name="dropCostly">
 	/// Leave out an offer when the coinjoin without it is worth more to the taker. Otherwise every offer is in the coinjoin
@@ -140,9 +143,7 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 			}
 			else
 			{
-				leftOut[chosen.Key] = feeRate.SatoshiPerByte < chosen.MinFeeRate
-					? $"The maker joins no coinjoin below {chosen.MinFeeRate.ToString(CultureInfo.InvariantCulture)} sat/vB."
-					: $"The maker joins no coinjoin above {chosen.MaxFeeRate?.ToString(CultureInfo.InvariantCulture)} sat/vB with this offer.";
+				leftOut[chosen.Key] = $"The maker joins no coinjoin below {CoinjoinMessages.FeeRateToString(chosen.FeeRate)} sat/vB.";
 			}
 		}
 
@@ -184,7 +185,7 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 			[.. coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputScore(x.Transaction.Transaction, x.Index), x.AnonymityPoints ?? 0))],
 			takerRates.BuyRate,
 			takerRates.SellRate);
-		var makers = answers.Select(x => new CoinjoinParticipant(x.Offer.Key, x.Offer.Kind, x.Inputs, x.Offer.BuyRate, x.Offer.SellRate, x.Payment));
+		var makers = answers.Select(x => new CoinjoinParticipant(x.Offer.Key, x.Offer.Kind, x.Inputs, x.Offer.BuyRate, x.Offer.SellRate, x.Payment, x.Offer.FeeRate));
 
 		var plan = CoinjoinPlanner.PlanBest([taker, .. makers], feeRate, dropCostly, out var notPlanned);
 		foreach (var (key, isCostly) in notPlanned)
@@ -289,11 +290,13 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 
 	private async Task<MakerAnswer> ReadFillAsync(MakerOffer offer, string session, JsonObject answer, CancellationToken cancellationToken)
 	{
-		// The answer must come from the maker that signed the offer, for the kind of offer and at the prices that are listed.
+		// The answer must come from the maker that signed the offer, for the kind of offer, at the prices and with
+		// the fee rate that are listed.
 		if (CoinjoinMessages.GetString(answer, "makerId") != offer.MakerId
 			|| CoinjoinMessages.GetKind(answer) != offer.Kind
 			|| CoinjoinMessages.GetLong(answer, "buyRate") != offer.BuyRate.Satoshi
-			|| CoinjoinMessages.GetLong(answer, "sellRate") != offer.SellRate.Satoshi)
+			|| CoinjoinMessages.GetLong(answer, "sellRate") != offer.SellRate.Satoshi
+			|| CoinjoinMessages.GetFeeRate(answer) != offer.FeeRate)
 		{
 			throw new InvalidOperationException("The maker does not stand by its offer.");
 		}

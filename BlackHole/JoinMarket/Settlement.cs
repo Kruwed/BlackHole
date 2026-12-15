@@ -53,6 +53,9 @@ public record CoinjoinOutput(Money Amount, decimal Points, bool IsPrivate);
 /// <item>Merge: 158 for the two inputs and the one output, which must be private.</item>
 /// <item>Split: 100.5 for one private output, 143.5 for two, 201 for a private output and a change output: 57.5 of that are a penalty that goes to the maker.</item>
 /// </list>
+/// A maker posts a mining fee rate with every offer. It joins no coinjoin that pays the miners less. A coinjoin may pay more:
+/// the maker then still pays the rate it posted for the virtual bytes it pays itself, and what they cost beyond that
+/// is the taker's. So the numbers above are what the taker pays when the coinjoin pays exactly the rate of the offer.
 /// </remarks>
 public static class Settlement
 {
@@ -73,10 +76,13 @@ public static class Settlement
 	public static Money Fee(decimal virtualBytes, FeeRate feeRate) =>
 		Money.Satoshis(Math.Ceiling(virtualBytes * feeRate.SatoshiPerByte));
 
-	/// <summary>The size of a transaction of Taproot inputs and outputs.</summary>
+	/// <summary>
+	/// The size of a transaction of Taproot inputs and outputs as nodes count it: a part of a virtual byte counts as
+	/// a whole one. So a transaction that pays this size at a fee rate pays that rate by anyone's measure.
+	/// </summary>
 	public static decimal TransactionVBytes(int inputCount, int outputCount) =>
 		// Version and lock time, the marker of witness data, and how many inputs and outputs follow.
-		8.5m + CountSize(inputCount) + CountSize(outputCount) + (inputCount * InputVBytes) + (outputCount * OutputVBytes);
+		Math.Ceiling(8.5m + CountSize(inputCount) + CountSize(outputCount) + (inputCount * InputVBytes) + (outputCount * OutputVBytes));
 
 	/// <summary>The mining fee of a transaction of Taproot inputs and outputs.</summary>
 	public static Money TransactionFee(int inputCount, int outputCount, FeeRate feeRate) =>
@@ -84,7 +90,7 @@ public static class Settlement
 
 	private static int CountSize(int count) => count < 253 ? 1 : 3;
 
-	/// <summary>A maker of this kind pays a part of the mining fee, so the fee rate of the coinjoin costs it sats.</summary>
+	/// <summary>A maker of this kind pays a part of the mining fee itself, at the fee rate it posted with its offer.</summary>
 	public static bool PaysMiningFee(OfferKind kind) => kind is OfferKind.Entry or OfferKind.Exit;
 
 	/// <summary>A maker of this kind asks a price for the points it loses. The others only pay for the points they gain.</summary>
@@ -113,9 +119,29 @@ public static class Settlement
 	public static decimal PenaltyVBytes(OfferKind kind, bool allPrivate) =>
 		kind == OfferKind.Split && !allPrivate ? InputVBytes : 0m;
 
-	/// <summary>The virtual bytes of mining fee that the taker pays for a maker, the penalty included.</summary>
+	/// <summary>
+	/// The virtual bytes of mining fee that the taker pays for a maker, the penalty included, when the coinjoin pays
+	/// the fee rate that the maker posted.
+	/// </summary>
 	public static decimal TakerVBytes(OfferKind kind, int outputCount, bool allPrivate) =>
 		(InputCount(kind) * InputVBytes) + (outputCount * OutputVBytes) - MakerVBytes(kind, allPrivate) + PenaltyVBytes(kind, allPrivate);
+
+	/// <summary>
+	/// The sats of mining fee that the maker pays itself: its virtual bytes at the fee rate it posted with its offer,
+	/// whatever the coinjoin pays. Rounded down to the whole sat, so that the maker never pays a higher rate than it posted.
+	/// </summary>
+	/// <param name="offerFeeRate">The fee rate of the offer.</param>
+	public static Money MakerFee(OfferKind kind, bool allPrivate, FeeRate offerFeeRate) =>
+		Money.Satoshis(Math.Floor(MakerVBytes(kind, allPrivate) * offerFeeRate.SatoshiPerByte));
+
+	/// <summary>
+	/// The sats of mining fee that the taker pays for a maker, the penalty included: its virtual bytes at the fee rate
+	/// of the coinjoin, and of the virtual bytes of the maker whatever the maker's own fee rate does not pay for.
+	/// </summary>
+	/// <param name="offerFeeRate">The fee rate of the offer.</param>
+	/// <param name="feeRate">The fee rate of the coinjoin, which is not lower.</param>
+	public static Money TakerFee(OfferKind kind, int outputCount, bool allPrivate, FeeRate offerFeeRate, FeeRate feeRate) =>
+		Fee(TakerVBytes(kind, outputCount, allPrivate) + MakerVBytes(kind, allPrivate), feeRate) - MakerFee(kind, allPrivate, offerFeeRate);
 
 	/// <summary>
 	/// The points of several coins as one number: every coin counts by its value. A coin of 0.6 BTC with 10 points
@@ -160,21 +186,24 @@ public static class Settlement
 	}
 
 	/// <summary>
-	/// What the outputs of a maker must add up to: its inputs, less its part of the mining fee, plus the penalty for a change
-	/// output, plus or minus the payment for points.
+	/// What the outputs of a maker must add up to: its inputs, less its part of the mining fee at the fee rate it posted,
+	/// plus the penalty for a change output at the fee rate of the coinjoin, plus or minus the payment for points.
 	/// </summary>
+	/// <param name="offerFeeRate">The fee rate the maker posted with its offer.</param>
+	/// <param name="feeRate">The fee rate of the coinjoin, which is not lower.</param>
 	public static Money MakerEntitlement(
 		OfferKind kind,
 		IReadOnlyCollection<CoinjoinInput> inputs,
 		IReadOnlyCollection<CoinjoinOutput> outputs,
 		Money buyRate,
 		Money sellRate,
+		FeeRate offerFeeRate,
 		FeeRate feeRate)
 	{
 		var allPrivate = outputs.All(x => x.IsPrivate);
 
 		return inputs.Sum(x => x.Amount)
-			- Fee(MakerVBytes(kind, allPrivate), feeRate)
+			- MakerFee(kind, allPrivate, offerFeeRate)
 			+ Fee(PenaltyVBytes(kind, allPrivate), feeRate)
 			+ PointsPayment(kind, ContributedPoints(inputs), ReceivedPoints(outputs), buyRate, sellRate);
 	}

@@ -8,14 +8,30 @@ using System.Threading.Tasks;
 using NBitcoin;
 using NBitcoin.Secp256k1;
 using NNostr.Client;
+using BlackHole.Bases;
 using BlackHole.Blockchain.TransactionOutputs;
 using BlackHole.Blockchain.Transactions;
+using BlackHole.FeeRateEstimation;
 using BlackHole.JoinMarket;
 using BlackHole.Models;
+using BlackHole.Serialization;
 using BlackHole.Services;
 using Xunit;
 
 namespace BlackHole.Tests.UnitTests.JoinMarket;
+
+internal static class PeriodicRunnerExtensions
+{
+	/// <summary>
+	/// Waits for a round of the service that started after this call. The first round that ends may have been under way
+	/// already, and then it has not seen what the test did right before: so a second one is waited for.
+	/// </summary>
+	public static async Task FreshRoundAsync(this PeriodicRunner runner, CancellationToken cancellationToken)
+	{
+		await runner.TriggerAndWaitRoundAsync(cancellationToken);
+		await runner.TriggerAndWaitRoundAsync(cancellationToken);
+	}
+}
 
 public class MarketTests
 {
@@ -26,19 +42,28 @@ public class MarketTests
 	{
 		using var key = NewKey();
 		var offers = NewOffers(key, Network.Main);
+
+		// Every offer names a mining fee rate of its own.
+		offers[1] = offers[1] with { FeeRate = new FeeRate(2.5m) };
+		offers[3] = offers[3] with { FeeRate = new FeeRate(12.345m) };
 		var signed = await MakerOffer.ToNostrEvent(offers).ComputeIdAndSignAsync(key);
 
 		Assert.True(MakerOffer.TryFromNostrEvent(signed, Network.Main, out var read));
 		Assert.Equal(offers, read);
 		Assert.Equal([OfferKind.Entry, OfferKind.Exit, OfferKind.Merge, OfferKind.Split], read.Select(x => x.Kind));
+		Assert.Equal([2m, 2.5m, 2m, 12.345m], read.Select(x => x.FeeRate.SatoshiPerByte));
 
-		// Only the offers where the maker pays a part of the mining fee have a highest fee rate.
-		Assert.Equal([100m, 100m, null, null], read.Select(x => x.MaxFeeRate));
-		Assert.All(read, x => Assert.Equal(2m, x.MinFeeRate));
-		Assert.True(read[0].AcceptsFeeRate(new FeeRate(100m)));
-		Assert.False(read[0].AcceptsFeeRate(new FeeRate(101m)));
-		Assert.False(read[0].AcceptsFeeRate(new FeeRate(1.9m)));
-		Assert.True(read[3].AcceptsFeeRate(new FeeRate(5000m)));
+		// The fee rate is a part of the offer like its prices: name, kind, value, the two prices, the fee rate.
+		var offerTags = signed.Tags.Where(x => x.TagIdentifier == "offer").ToArray();
+		Assert.Equal(["exit", "exit", "70000000", "50", "0", "2.5"], offerTags[1].Data);
+		Assert.Equal(["split", "split", "100000000", "50", "120", "12.345"], offerTags[3].Data);
+		Assert.DoesNotContain(signed.Tags, x => x.TagIdentifier is "minfeerate" or "maxfeerate");
+
+		// The maker joins a coinjoin that pays the fee rate of the offer or more, and none that pays less.
+		Assert.True(read[1].AcceptsFeeRate(new FeeRate(2.5m)));
+		Assert.True(read[1].AcceptsFeeRate(new FeeRate(5000m)));
+		Assert.False(read[1].AcceptsFeeRate(new FeeRate(2.499m)));
+		Assert.True(read[0].AcceptsFeeRate(new FeeRate(2.499m)));
 
 		// A listing of another network is no listing here.
 		Assert.False(MakerOffer.TryFromNostrEvent(signed, Network.RegTest, out _));
@@ -75,19 +100,28 @@ public class MarketTests
 		// More offers than a listing may have.
 		Assert.False(await IsAcceptedAsync([.. Enumerable.Range(0, MakerOffer.MaxOffersPerMaker + 1).Select(i => split with { OfferId = $"split{i}" })]));
 
-		// The lowest mining fee rate is part of a listing, within what is possible.
-		Assert.False(await IsAcceptedAsync([split with { MinFeeRate = 0.5m }]));
-		Assert.False(await IsAcceptedAsync([split with { MinFeeRate = 10_001m }]));
-		Assert.False(await IsAcceptedAsync([entry with { MinFeeRate = 20m, MaxFeeRate = 10m }]));
+		// Every offer names its mining fee rate, within what is possible.
+		Assert.True(await IsAcceptedAsync([split with { FeeRate = new FeeRate(1m) }]));
+		Assert.True(await IsAcceptedAsync([split with { FeeRate = new FeeRate(10_000m) }]));
+		Assert.False(await IsAcceptedAsync([split with { FeeRate = new FeeRate(0.999m) }]));
+		Assert.False(await IsAcceptedAsync([split with { FeeRate = new FeeRate(10_000.001m) }]));
 
-		// A maker that pays a part of the mining fee tells the highest rate it accepts. One that has no price
-		// for points it loses does not name one.
-		Assert.False(await IsAcceptedAsync([entry with { MaxFeeRate = null }]));
+		// A maker that has no price for points it loses does not name one.
 		Assert.False(await IsAcceptedAsync([entry with { SellRate = Money.Satoshis(1) }]));
 
+		// An offer without a fee rate, as listings were when a maker named one lowest rate for all its offers.
 		var withoutFeeRate = MakerOffer.ToNostrEvent([split]);
-		withoutFeeRate.Tags.RemoveAll(x => x.TagIdentifier == "minfeerate");
+		withoutFeeRate.Tags.First(x => x.TagIdentifier == "offer").Data.RemoveAt(5);
+		withoutFeeRate.Tags.Add(new NostrEventTag { TagIdentifier = "minfeerate", Data = ["2"] });
 		Assert.False(MakerOffer.TryFromNostrEvent(await withoutFeeRate.ComputeIdAndSignAsync(key), Network.Main, out _));
+
+		// A fee rate that is no number, has a sign, or is finer than a fee rate is counted.
+		foreach (var text in new[] { "", "two", "-2", "2.0005", "2e1" })
+		{
+			var badFeeRate = MakerOffer.ToNostrEvent([split]);
+			badFeeRate.Tags.First(x => x.TagIdentifier == "offer").Data[5] = text;
+			Assert.False(MakerOffer.TryFromNostrEvent(await badFeeRate.ComputeIdAndSignAsync(key), Network.Main, out _));
+		}
 
 		var withoutOffers = MakerOffer.ToNostrEvent([split]);
 		withoutOffers.Tags.RemoveAll(x => x.TagIdentifier == "offer");
@@ -159,7 +193,12 @@ public class MarketTests
 		unknown[0].AnonymityPoints = null;
 		var busy = Coins(100, [6m, 6m, 6m], own: [0]);
 		busy[0].CoinJoinInProgress = true;
-		var tiny = Coins(100, [0.0004m, 0.0004m], own: [0]);
+		var tiny = Coins(100, [0.00035m, 0.00035m], own: [0]);
+
+		// The smallest coin that is offered leaves an output after the mining fee of an input at the fee rate the wallet
+		// posts (57.5 vB at 1 sat/vB) and the most points at its buying rate (696 at 50 sats).
+		Assert.Equal(Money.Satoshis(330 + 58 + 34_800), MakerLiquidity.MinCoinValue(settings));
+		Assert.Equal(Money.Satoshis(330 + 5750 + 34_800), MakerLiquidity.MinCoinValue(settings with { FeeRate = 100m }));
 
 		SmartCoin[] all = [.. unmatched, .. five, .. three, .. two, .. one, .. pending, .. unknown, .. busy, .. tiny];
 
@@ -220,7 +259,7 @@ public class MarketTests
 		var eventBus = new EventBus();
 		var wallet = new FakeWallet
 		{
-			MakerSettings = new MakerSettings(Enabled: true, BuyRate: Money.Satoshis(40), SellRate: Money.Satoshis(90), MinFeeRate: 2m, MaxFeeRate: 30m),
+			MakerSettings = new MakerSettings(Enabled: true, BuyRate: Money.Satoshis(40), SellRate: Money.Satoshis(90), FeeRate: 2.5m),
 			Coins = [.. Coins(100, [5m, 5m, 5m], own: [0]), .. Coins(100, [0.4m, 0.1m], own: [0])]
 		};
 		int? serverPort = null;
@@ -243,21 +282,21 @@ public class MarketTests
 		await book.StartAsync(cts.Token);
 		try
 		{
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
 			Assert.Equal(MakerState.Listed, maker.Status.State);
 
 			// An Entry offer for the coin without a match and a Split offer for the matched one.
-			await book.TriggerAndWaitRoundAsync(cts.Token);
+			await book.FreshRoundAsync(cts.Token);
 			Assert.Equal(2, book.Offers.Length);
 			var entry = book.Offers[0];
 			var split = book.Offers[1];
 			Assert.All(book.Offers, x => Assert.Equal(maker.MakerId, x.MakerId));
 			Assert.All(book.Offers, x => Assert.Equal($"127.0.0.1:{serverPort}", x.Endpoint));
 			Assert.All(book.Offers, x => Assert.Equal(Money.Satoshis(40), x.BuyRate));
-			Assert.All(book.Offers, x => Assert.Equal(2m, x.MinFeeRate));
+			Assert.All(book.Offers, x => Assert.Equal(new FeeRate(2.5m), x.FeeRate));
 
-			Assert.Equal((OfferKind.Entry, Money.Coins(0.4m), Money.Zero, 30m), (entry.Kind, entry.Value, entry.SellRate, entry.MaxFeeRate));
-			Assert.Equal((OfferKind.Split, Money.Coins(5m), Money.Satoshis(90), null), (split.Kind, split.Value, split.SellRate, split.MaxFeeRate));
+			Assert.Equal((OfferKind.Entry, Money.Coins(0.4m), Money.Zero), (entry.Kind, entry.Value, entry.SellRate));
+			Assert.Equal((OfferKind.Split, Money.Coins(5m), Money.Satoshis(90)), (split.Kind, split.Value, split.SellRate));
 			Assert.Equal($"{maker.MakerId}:split", split.Key);
 			Assert.True(MakerStatus.SameOffers([.. maker.Status.Offers!.OrderBy(x => x.Kind)], book.Offers));
 
@@ -276,27 +315,33 @@ public class MarketTests
 
 			// The owner changes what is offered: the listing follows.
 			wallet.MakerSettings = wallet.MakerSettings with { OfferEntry = false, SellRate = Money.Satoshis(95) };
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
-			await book.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
+			await book.FreshRoundAsync(cts.Token);
 			Assert.Equal((OfferKind.Split, Money.Satoshis(95)), (Assert.Single(book.Offers).Kind, book.Offers[0].SellRate));
+
+			// Another fee rate alone is another listing too.
+			wallet.MakerSettings = wallet.MakerSettings with { FeeRate = 4m };
+			await maker.FreshRoundAsync(cts.Token);
+			await book.FreshRoundAsync(cts.Token);
+			Assert.Equal(new FeeRate(4m), Assert.Single(book.Offers).FeeRate);
 
 			// The owner turns the offers off: the board is asked to forget them.
 			wallet.MakerSettings = wallet.MakerSettings with { Enabled = false };
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
 			Assert.Equal(MakerState.Off, maker.Status.State);
-			await book.TriggerAndWaitRoundAsync(cts.Token);
+			await book.FreshRoundAsync(cts.Token);
 			Assert.Empty(book.Offers);
 
 			// Without a coin for a kind that is turned on there is nothing to offer.
 			wallet.MakerSettings = wallet.MakerSettings with { Enabled = true };
 			wallet.Coins = Coins(100, [5m, 4m], own: [0]);
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
 			Assert.Equal(MakerState.NothingToOffer, maker.Status.State);
 
 			// A wallet that is locked cannot sign for takers, so it lists nothing.
 			wallet.Coins = Coins(100, [5m, 5m], own: [0]);
 			wallet.CanSign = false;
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
 			Assert.Equal(MakerState.Locked, maker.Status.State);
 		}
 		finally
@@ -304,6 +349,53 @@ public class MarketTests
 			await book.StopAsync(CancellationToken.None);
 			await maker.StopAsync(CancellationToken.None);
 		}
+	}
+
+	[Fact]
+	public void TakerNamesNoFeeRateBelowWhatAnOfferCanName()
+	{
+		// The node estimates less than 1 sat/vB, the lowest fee rate an offer can name: a coinjoin that pays that
+		// would be refused by every maker, so the taker pays 1.
+		var quiet = new FeeRateEstimations(new Dictionary<int, FeeRate> { [2] = new FeeRate(0.9m), [6] = new FeeRate(0.6m), [144] = new FeeRate(0.5m) });
+		Assert.Equal(new FeeRate(0.6m), quiet.GetFeeRate(TakerService.DefaultConfirmationTarget));
+		Assert.Equal(new FeeRate(1m), TakerService.GetDefaultFeeRate(quiet));
+
+		// Otherwise it is what the node estimates for a confirmation within about an hour.
+		var busy = new FeeRateEstimations(new Dictionary<int, FeeRate> { [2] = new FeeRate(12m), [6] = new FeeRate(7.5m), [144] = new FeeRate(2m) });
+		Assert.Equal(new FeeRate(7.5m), TakerService.GetDefaultFeeRate(busy));
+
+		// While nothing is estimated yet there is no fee rate.
+		Assert.Null(TakerService.GetDefaultFeeRate(null));
+		Assert.Null(TakerService.GetDefaultFeeRate(FeeRateEstimations.Empty));
+	}
+
+	[Fact]
+	public void SettingsSurviveTheWalletFile()
+	{
+		var settings = new MakerSettings(
+			Enabled: true,
+			BuyRate: Money.Satoshis(40),
+			SellRate: Money.Satoshis(90),
+			FeeRate: 2.5m,
+			OfferEntry: false,
+			OfferMerge: true,
+			Payment: new ExitPayment(NewAddress(Network.Main), Money.Coins(0.3m), new OutPoint(uint256.One, 2)));
+
+		var json = JsonEncoder.ToString(settings, Encode.MakerSettings);
+		Assert.Equal(settings, JsonDecoder.FromString(json, Decode.MakerSettings));
+
+		// A wallet that was saved when a maker named a lowest and a highest fee rate keeps the lowest as its fee rate.
+		var earlier = JsonNode.Parse(json)!.AsObject();
+		earlier.Remove("FeeRate");
+		earlier["MinFeeRate"] = 3.5m;
+		earlier["MaxFeeRate"] = 100m;
+		Assert.Equal(settings with { FeeRate = 3.5m }, JsonDecoder.FromString(earlier.ToJsonString(), Decode.MakerSettings));
+
+		// One that was saved before makers named any fee rate posts the lowest there is.
+		earlier.Remove("MinFeeRate");
+		earlier.Remove("MaxFeeRate");
+		Assert.Equal(settings with { FeeRate = MakerSettings.LowestFeeRate }, JsonDecoder.FromString(earlier.ToJsonString(), Decode.MakerSettings));
+		Assert.Equal(1m, MakerSettings.Default.FeeRate);
 	}
 
 	[Fact]
@@ -336,12 +428,12 @@ public class MarketTests
 		try
 		{
 			// The payment is still asked for, with the same coin: a second coinjoin for it cannot be valid with the first.
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
 			Assert.Equal((OfferKind.Exit, Money.Coins(4.7m)), (Assert.Single(maker.Status.Offers!).Kind, maker.Status.Offers![0].Value));
 
 			// While the coin waits for a coinjoin, the payment is not offered with another coin.
 			large.CoinJoinInProgress = true;
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
 			Assert.Equal(MakerState.NothingToOffer, maker.Status.State);
 			Assert.Equal(large.Outpoint, wallet.MakerSettings.Payment!.Coin);
 			large.CoinJoinInProgress = false;
@@ -353,7 +445,7 @@ public class MarketTests
 			elsewhere.Outputs.Add(Money.Coins(4.9m), payee.ScriptPubKey);
 			wallet.Spenders[large.Outpoint] = elsewhere;
 			wallet.Coins = [small];
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
 			Assert.Equal(new ExitPayment(payee.ToString(), Money.Coins(0.3m)), wallet.MakerSettings.Payment);
 			Assert.Equal((OfferKind.Exit, Money.Coins(0.7m)), (Assert.Single(maker.Status.Offers!).Kind, maker.Status.Offers![0].Value));
 
@@ -366,7 +458,7 @@ public class MarketTests
 			coinjoin.Outputs.Add(Money.Coins(0.69m), changeKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86));
 			wallet.Spenders[small.Outpoint] = coinjoin;
 			wallet.Coins = [];
-			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await maker.FreshRoundAsync(cts.Token);
 			Assert.Null(wallet.MakerSettings.Payment);
 			Assert.Equal(MakerState.NothingToOffer, maker.Status.State);
 		}
@@ -407,11 +499,8 @@ public class MarketTests
 			Money.Coins(btc),
 			BuyRate: Money.Satoshis(50),
 			SellRate: Settlement.HasSellRate(kind) ? Money.Satoshis(120) : Money.Zero,
-			CreatedAt: DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
-		{
-			MinFeeRate = 2m,
-			MaxFeeRate = Settlement.PaysMiningFee(kind) ? 100m : null
-		};
+			FeeRate: new FeeRate(2m),
+			CreatedAt: DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
 
 	private static long _counter = 5000;
 

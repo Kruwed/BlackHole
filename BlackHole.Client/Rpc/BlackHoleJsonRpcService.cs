@@ -529,8 +529,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			["enabled"] = settings.Enabled,
 			["buyRate"] = settings.BuyRate.Satoshi,
 			["sellRate"] = settings.SellRate.Satoshi,
-			["minFeeRate"] = settings.MinFeeRate,
-			["maxFeeRate"] = settings.MaxFeeRate,
+			["feeRate"] = settings.FeeRate,
 			["offerEntry"] = settings.OfferEntry,
 			["offerSplit"] = settings.OfferSplit,
 			["offerMerge"] = settings.OfferMerge,
@@ -559,16 +558,16 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 
 	/// <summary>
 	/// Turns the offers of the wallet on or off and sets its two prices, in sats for one anonymity point,
-	/// and the lowest and the highest mining fee rate of a coinjoin it joins, in sats for a virtual byte.
-	/// The highest rate applies to the offers where the wallet pays a part of the mining fee (Entry and Exit).
+	/// and the mining fee rate it posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin that pays
+	/// the miners less. In a coinjoin that pays more it still pays this rate for its own part of the mining fee
+	/// (Entry and Exit offers), and the taker pays the difference.
 	/// </summary>
 	[JsonRpcMethod("setmakersettings")]
 	public async Task<JsonRpcResult> SetMakerSettingsAsync(
 		bool enabled,
 		long buyRate,
 		long sellRate,
-		decimal minFeeRate = MakerSettings.DefaultMinFeeRate,
-		decimal maxFeeRate = MakerSettings.DefaultMaxFeeRate,
+		decimal feeRate = MakerSettings.LowestFeeRate,
 		string password = "")
 	{
 		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
@@ -585,9 +584,9 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			throw new ArgumentException("A rate cannot be negative.");
 		}
 
-		if (!MakerSettings.IsValidFeeRateRange(minFeeRate, maxFeeRate))
+		if (!MakerSettings.IsValidFeeRate(feeRate))
 		{
-			throw new ArgumentException($"The mining fee rates are between {MakerSettings.DefaultMinFeeRate} and {MakerSettings.HighestFeeRate} sat/vB, the lowest not above the highest.");
+			throw new ArgumentException($"The mining fee rate is between {MakerSettings.LowestFeeRate} and {MakerSettings.HighestFeeRate} sat/vB, with up to 3 decimals.");
 		}
 
 		var settings = activeWallet.KeyManager.GetMakerSettings() with
@@ -595,8 +594,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			Enabled = enabled,
 			BuyRate = Money.Satoshis(buyRate),
 			SellRate = Money.Satoshis(sellRate),
-			MinFeeRate = minFeeRate,
-			MaxFeeRate = maxFeeRate
+			FeeRate = feeRate
 		};
 		return await ApplyMakerSettingsAsync(activeWallet, settings).ConfigureAwait(false);
 	}
@@ -669,7 +667,11 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 	/// unless a maker cannot be served. Empty: the wallet chooses among all the listed offers, and leaves out those
 	/// without which the coinjoin is worth more to it.
 	/// </param>
-	/// <param name="feeRate">Sats for a virtual byte. 0: what the node estimates for a confirmation within about an hour.</param>
+	/// <param name="feeRate">
+	/// The mining fee rate of the coinjoin, in sats for a virtual byte. An offer that names a higher rate is left out.
+	/// An offer that names a lower rate is taken, and its maker pays its own rate for its part of the mining fee.
+	/// 0: what the node estimates for a confirmation within about an hour, and at least the lowest rate an offer can name.
+	/// </param>
 	[JsonRpcMethod("takeoffers")]
 	public async Task<JsonRpcResult> TakeOffersAsync(OutPoint[] coins, string[] offers, decimal feeRate = 0, string password = "")
 	{
@@ -708,7 +710,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 
 		var effectiveFeeRate = feeRate > 0
 			? new FeeRate(feeRate)
-			: activeWallet.FeeRateEstimations?.GetFeeRate(TakerService.DefaultConfirmationTarget)
+			: TakerService.GetDefaultFeeRate(activeWallet.FeeRateEstimations)
 				?? throw new InvalidOperationException("The fee rate is not known yet.");
 
 		var result = await takerService.TakeAsync(activeWallet, selectedCoins, chosen, effectiveFeeRate, dropCostly: offers.Length == 0, CancellationToken.None).ConfigureAwait(false);
@@ -718,6 +720,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			["txid"] = result.Transaction.GetHash().ToString(),
 			["makers"] = result.Plan.Participants.Count - 1,
 			["matchingInputs"] = result.Plan.MaximumScore,
+			["feeRate"] = effectiveFeeRate.SatoshiPerByte,
 			["miningFee"] = result.Plan.MiningFee.Satoshi,
 			["balance"] = result.Plan.TakerBalance.Satoshi,
 			["anonymityPoints"] = result.Plan.Taker.ReceivedPoints,
@@ -729,7 +732,9 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 				["pointsBefore"] = x.ContributedPoints,
 				["pointsAfter"] = x.ReceivedPoints,
 				["pointsPayment"] = x.PointsPayment.Satoshi,
-				["miningFeePaidByTaker"] = (CoinjoinPlanner.DirectCost(x, effectiveFeeRate) - x.PointsPayment).Satoshi,
+				["feeRate"] = x.Participant.OfferFeeRate!.SatoshiPerByte,
+				["miningFeePaidByMaker"] = CoinjoinPlanner.MakerFee(x).Satoshi,
+				["miningFeePaidByTaker"] = CoinjoinPlanner.TakerFee(x, effectiveFeeRate).Satoshi,
 				["outputs"] = OutputsToJson(x)
 			}).ToImmutableArray(),
 			["leftOut"] = result.LeftOut
@@ -757,8 +762,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			["value"] = offer.Value.Satoshi,
 			["buyRate"] = offer.BuyRate.Satoshi,
 			["sellRate"] = Settlement.HasSellRate(offer.Kind) ? offer.SellRate.Satoshi : null,
-			["minFeeRate"] = offer.MinFeeRate,
-			["maxFeeRate"] = offer.MaxFeeRate,
+			["feeRate"] = offer.FeeRate.SatoshiPerByte,
 			["endpoint"] = offer.Endpoint,
 			["createdAt"] = offer.CreatedAt.ToUnixTimeSeconds()
 		};

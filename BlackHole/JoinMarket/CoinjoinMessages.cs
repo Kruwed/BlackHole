@@ -16,12 +16,19 @@ public static class CoinjoinMessages
 			? number
 			: throw new FormatException($"'{name}' is missing.");
 
-	/// <summary>The fee rate in sats for a virtual byte, written as a decimal number.</summary>
+	/// <summary>
+	/// The fee rate of a message. In a request to take an offer it is the fee rate of the coinjoin, in the answer
+	/// it is the fee rate of the offer.
+	/// </summary>
 	public static FeeRate GetFeeRate(JsonObject message) =>
-		decimal.TryParse(GetString(message, "feeRate"), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate)
-		&& rate is >= MakerSettings.DefaultMinFeeRate and <= MakerSettings.HighestFeeRate
+		TryParseFeeRate(GetString(message, "feeRate")) ?? throw new FormatException("The fee rate is not accepted.");
+
+	/// <summary>A fee rate as it is written everywhere in this protocol: in sats for a virtual byte, as a decimal number.</summary>
+	/// <returns><c>null</c> if the text is no fee rate that an offer can name and a coinjoin can pay.</returns>
+	public static FeeRate? TryParseFeeRate(string text) =>
+		decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate) && MakerSettings.IsValidFeeRate(rate)
 			? new FeeRate(rate)
-			: throw new FormatException("The fee rate is not accepted.");
+			: null;
 
 	public static string FeeRateToString(FeeRate feeRate) =>
 		feeRate.SatoshiPerByte.ToString(CultureInfo.InvariantCulture);

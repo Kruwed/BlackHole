@@ -38,11 +38,8 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 	/// <summary>Sats the wallet asks for a point it loses, as typed.</summary>
 	[AutoNotify] private string _sellRate;
 
-	/// <summary>The lowest mining fee rate of a coinjoin the wallet joins, in sats for a virtual byte, as typed.</summary>
-	[AutoNotify] private string _minFeeRate;
-
-	/// <summary>The highest mining fee rate of a coinjoin the wallet joins where it pays a part of the fee, as typed.</summary>
-	[AutoNotify] private string _maxFeeRate;
+	/// <summary>The mining fee rate the wallet posts with its offers, in sats for a virtual byte, as typed.</summary>
+	[AutoNotify] private string _makerFeeRate;
 
 	/// <summary>The kinds of offers the wallet lists by itself.</summary>
 	[AutoNotify] private bool _offerEntry;
@@ -100,8 +97,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 		_isMakerEnabled = settings.Enabled;
 		_buyRate = settings.BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture);
 		_sellRate = settings.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture);
-		_minFeeRate = settings.MinFeeRate.ToString(CultureInfo.InvariantCulture);
-		_maxFeeRate = settings.MaxFeeRate.ToString(CultureInfo.InvariantCulture);
+		_makerFeeRate = settings.FeeRate.ToString(CultureInfo.InvariantCulture);
 		_offerEntry = settings.OfferEntry;
 		_offerSplit = settings.OfferSplit;
 		_offerMerge = settings.OfferMerge;
@@ -113,7 +109,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 		}
 
 		// What the owner decides is saved and listed as soon as it is a complete answer: all the fields are numbers.
-		this.WhenAnyValue(x => x.IsMakerEnabled, x => x.BuyRate, x => x.SellRate, x => x.MinFeeRate, x => x.MaxFeeRate).ToSignal()
+		this.WhenAnyValue(x => x.IsMakerEnabled, x => x.BuyRate, x => x.SellRate, x => x.MakerFeeRate).ToSignal()
 			.Merge(this.WhenAnyValue(x => x.OfferEntry, x => x.OfferSplit, x => x.OfferMerge).ToSignal())
 			.Skip(2)
 			.Do(_ => _isEdited = true)
@@ -184,7 +180,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			return;
 		}
 
-		if (_wallet.FeeRateEstimations?.GetFeeRate(TakerService.DefaultConfirmationTarget) is not { } feeRate)
+		if (TakerService.GetDefaultFeeRate(_wallet.FeeRateEstimations) is not { } feeRate)
 		{
 			TakerStatus = "The mining fee rate is not known yet.";
 			TakerDetails = null;
@@ -251,11 +247,10 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			return;
 		}
 
-		if (!decimal.TryParse(MinFeeRate.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var minFeeRate)
-			|| !decimal.TryParse(MaxFeeRate.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var maxFeeRate)
-			|| !MakerSettings.IsValidFeeRateRange(minFeeRate, maxFeeRate))
+		if (!decimal.TryParse(MakerFeeRate.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var feeRate)
+			|| !MakerSettings.IsValidFeeRate(feeRate))
 		{
-			MakerStatus = $"The fee rates are numbers from {MakerSettings.DefaultMinFeeRate:0} to {MakerSettings.HighestFeeRate:N0} sat/vB, the lowest first.";
+			MakerStatus = $"The fee rate is a number from {MakerSettings.LowestFeeRate:0} to {MakerSettings.HighestFeeRate:N0} sat/vB, with up to 3 decimals.";
 			return;
 		}
 
@@ -264,8 +259,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			Enabled = IsMakerEnabled,
 			BuyRate = buyRate,
 			SellRate = sellRate,
-			MinFeeRate = minFeeRate,
-			MaxFeeRate = maxFeeRate,
+			FeeRate = feeRate,
 			OfferEntry = OfferEntry,
 			OfferSplit = OfferSplit,
 			OfferMerge = OfferMerge
@@ -339,8 +333,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			IsMakerEnabled = settings.Enabled;
 			BuyRate = settings.BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture);
 			SellRate = settings.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture);
-			MinFeeRate = settings.MinFeeRate.ToString(CultureInfo.InvariantCulture);
-			MaxFeeRate = settings.MaxFeeRate.ToString(CultureInfo.InvariantCulture);
+			MakerFeeRate = settings.FeeRate.ToString(CultureInfo.InvariantCulture);
 			OfferEntry = settings.OfferEntry;
 			OfferSplit = settings.OfferSplit;
 			OfferMerge = settings.OfferMerge;

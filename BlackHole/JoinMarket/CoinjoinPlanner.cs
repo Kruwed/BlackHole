@@ -4,13 +4,18 @@ namespace BlackHole.JoinMarket;
 /// <param name="BuyRate">A maker: what it pays for a point gained. The taker: what a point of its own is worth to it.</param>
 /// <param name="SellRate">A maker: what it asks for a point lost. The taker: what losing a point of its own costs it.</param>
 /// <param name="Payment">Exit: the exact amount of the payment.</param>
+/// <param name="OfferFeeRate">
+/// A maker: the mining fee rate it posted with its offer. It is in no coinjoin that pays less, and it pays this rate
+/// for its own part of the mining fee. The taker has none.
+/// </param>
 public record CoinjoinParticipant(
 	string Id,
 	OfferKind? Kind,
 	IReadOnlyList<CoinjoinInput> Inputs,
 	Money BuyRate,
 	Money SellRate,
-	Money? Payment = null)
+	Money? Payment = null,
+	FeeRate? OfferFeeRate = null)
 {
 	public bool IsTaker => Kind is null;
 
@@ -62,6 +67,10 @@ public record CoinjoinPlan(
 /// A plan in which an output of the taker has a match always goes before one in which none has.
 /// </para>
 /// <para>
+/// The taker decides the mining fee rate of the coinjoin. Every maker in it posted that rate or a lower one, and pays
+/// the rate it posted for its own part of the mining fee: the taker pays what is missing.
+/// </para>
+/// <para>
 /// How the amounts are found. Entry and Split makers take what the taker gives them: either their whole amount as one output,
 /// or the amount of somebody else (an "anchor") and the rest as a second output. Merge and Exit makers bring their amounts
 /// with them. Amounts that are close enough are made equal: the taker adds the difference. The taker then gives itself
@@ -83,7 +92,7 @@ public static class CoinjoinPlanner
 
 	/// <param name="similar">The plan of a coinjoin of almost the same participants. The search starts from what worked there.</param>
 	private static CoinjoinPlan? Plan(IReadOnlyList<CoinjoinParticipant> participants, FeeRate feeRate, CoinjoinPlan? similar) =>
-		IsValid(participants) ? new Problem(participants, feeRate).Solve(similar?.Anchors) : null;
+		IsValid(participants, feeRate) ? new Problem(participants, feeRate).Solve(similar?.Anchors) : null;
 
 	/// <summary>
 	/// The best plan with these makers or fewer of them. A maker that cannot be given what its kind of offer needs is always
@@ -167,16 +176,30 @@ public static class CoinjoinPlanner
 
 	/// <summary>What the taker pays for a maker in a plan: the mining fee for it, and the points it sells or buys.</summary>
 	public static Money DirectCost(ParticipantPlan maker, FeeRate feeRate) =>
-		maker.Participant.Kind is { } kind
-			? Settlement.Fee(Settlement.TakerVBytes(kind, maker.Outputs.Count, maker.Outputs.All(x => x.IsPrivate)), feeRate) + maker.PointsPayment
+		TakerFee(maker, feeRate) + maker.PointsPayment;
+
+	/// <summary>The mining fee that the taker pays for a maker in a plan, the penalty for a change output included.</summary>
+	public static Money TakerFee(ParticipantPlan maker, FeeRate feeRate) =>
+		maker.Participant is { Kind: { } kind, OfferFeeRate: { } offerFeeRate }
+			? Settlement.TakerFee(kind, maker.Outputs.Count, maker.Outputs.All(x => x.IsPrivate), offerFeeRate, feeRate)
 			: Money.Zero;
 
-	private static bool IsValid(IReadOnlyList<CoinjoinParticipant> participants) =>
+	/// <summary>The mining fee that a maker pays itself in a plan: its own part at the fee rate it posted.</summary>
+	public static Money MakerFee(ParticipantPlan maker) =>
+		maker.Participant is { Kind: { } kind, OfferFeeRate: { } offerFeeRate }
+			? Settlement.MakerFee(kind, maker.Outputs.All(x => x.IsPrivate), offerFeeRate)
+			: Money.Zero;
+
+	/// <summary>A maker is only in a coinjoin that pays the miners at least the fee rate it posted.</summary>
+	private static bool IsValid(IReadOnlyList<CoinjoinParticipant> participants, FeeRate feeRate) =>
 		participants.Count(x => x.IsTaker) == 1
 		&& participants.Count >= 2
 		&& participants.Select(x => x.Id).Distinct().Count() == participants.Count
 		&& participants.All(x => x.Kind is { } kind
-			? x.Inputs.Count == Settlement.InputCount(kind) && (kind == OfferKind.Exit) == (x.Payment is not null)
+			? x.Inputs.Count == Settlement.InputCount(kind)
+				&& (kind == OfferKind.Exit) == (x.Payment is not null)
+				&& x.OfferFeeRate is { } offerFeeRate
+				&& offerFeeRate <= feeRate
 			: x.Inputs.Count > 0);
 
 	private static bool IsBetter(CoinjoinPlan plan, CoinjoinPlan? than) =>
@@ -258,28 +281,31 @@ public static class CoinjoinPlanner
 			// Makers that are alike in everything that decides what they are owed stand for the same amount:
 			// one of them is enough as an anchor.
 			var anchors = new List<Anchor> { new(-1, AnchorRole.TakerLevel) };
-			var alike = new HashSet<(AnchorRole, long, OfferKind, long, long, decimal)>();
+			var alike = new HashSet<(AnchorRole, long, OfferKind, long, long, decimal, long)>();
 			for (var k = 0; k < _makers.Length; k++)
 			{
 				var maker = _makers[k];
 				var kind = maker.Kind!.Value;
 				var contributed = Settlement.ContributedPoints(maker.Inputs);
 
+				// The fee rate a maker posted decides what it is owed where it pays a part of the mining fee itself.
+				var ownFeeRate = Settlement.PaysMiningFee(kind) ? maker.OfferFeeRate!.FeePerK.Satoshi : 0;
+
 				if (kind == OfferKind.Exit)
 				{
 					// A payment has its exact amount whoever makes it.
 					var payment = maker.Payment!.Satoshi;
-					if (alike.Add((AnchorRole.Payment, payment, kind, 0, 0, 0)))
+					if (alike.Add((AnchorRole.Payment, payment, kind, 0, 0, 0, 0)))
 					{
 						anchors.Add(new Anchor(k, AnchorRole.Payment));
 					}
 
-					if (alike.Add((AnchorRole.Change, _makerIn[k] - payment, kind, maker.BuyRate.Satoshi, 0, contributed)))
+					if (alike.Add((AnchorRole.Change, _makerIn[k] - payment, kind, maker.BuyRate.Satoshi, 0, contributed, ownFeeRate)))
 					{
 						anchors.Add(new Anchor(k, AnchorRole.Change));
 					}
 				}
-				else if (alike.Add((AnchorRole.Whole, _makerIn[k], kind, maker.BuyRate.Satoshi, maker.SellRate.Satoshi, contributed)))
+				else if (alike.Add((AnchorRole.Whole, _makerIn[k], kind, maker.BuyRate.Satoshi, maker.SellRate.Satoshi, contributed, ownFeeRate)))
 				{
 					anchors.Add(new Anchor(k, AnchorRole.Whole));
 				}
@@ -408,7 +434,7 @@ public static class CoinjoinPlanner
 				{
 					var maker = _makers[k];
 					described[k] = Settlement.DescribeOutputs([.. makerOutputs[k].Select(Money.Satoshis)], all, _maximumScore);
-					owed[k] = Settlement.MakerEntitlement(maker.Kind!.Value, maker.Inputs, described[k], maker.BuyRate, maker.SellRate, _feeRate).Satoshi;
+					owed[k] = Settlement.MakerEntitlement(maker.Kind!.Value, maker.Inputs, described[k], maker.BuyRate, maker.SellRate, maker.OfferFeeRate!, _feeRate).Satoshi;
 				}
 
 				var isLevelSettled = !usesTakerLevel || takerRest == takerLevel;
@@ -738,9 +764,11 @@ public static class CoinjoinPlanner
 
 				if (owners.Count == 1 && own.All(x => x.Amount == amount || ownersByAmount[x.Amount].Count > 1))
 				{
-					// The only change output of the maker becomes private.
+					// The only change output of the maker becomes private: the maker pays its part of the mining fee,
+					// or the taker pays no penalty.
 					var kind = maker.Kind!.Value;
-					gain += Settlement.Fee(Settlement.MakerVBytes(kind, allPrivate: true) + Settlement.PenaltyVBytes(kind, allPrivate: false), _feeRate).Satoshi;
+					gain += Settlement.MakerFee(kind, allPrivate: true, maker.OfferFeeRate!).Satoshi
+						+ Settlement.Fee(Settlement.PenaltyVBytes(kind, allPrivate: false), _feeRate).Satoshi;
 				}
 			}
 

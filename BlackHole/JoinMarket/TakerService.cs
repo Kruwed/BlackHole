@@ -3,6 +3,7 @@ using BlackHole.Blockchain.TransactionBroadcasting;
 using BlackHole.Blockchain.TransactionOutputs;
 using BlackHole.Blockchain.Transactions;
 using BlackHole.Crypto.Randomness;
+using BlackHole.FeeRateEstimation;
 using BlackHole.Models;
 using BlackHole.Wallets;
 
@@ -13,6 +14,16 @@ public class TakerService(IMakerTransport transport, IMakerInputVerifier inputVe
 {
 	/// <summary>A coinjoin with makers confirms within about this many blocks unless the owner says otherwise.</summary>
 	public const int DefaultConfirmationTarget = 6;
+
+	/// <summary>
+	/// The mining fee rate of a coinjoin when the owner names none: what is estimated for <see cref="DefaultConfirmationTarget"/>,
+	/// but not less than the lowest rate an offer can name. Below that every maker would refuse.
+	/// </summary>
+	/// <returns><c>null</c> while there are no estimations.</returns>
+	public static FeeRate? GetDefaultFeeRate(FeeRateEstimations? estimations) =>
+		estimations is not null && estimations.Estimations.Any(x => x.Key <= DefaultConfirmationTarget)
+			? FeeRate.Max(estimations.GetFeeRate(DefaultConfirmationTarget), new FeeRate(MakerSettings.LowestFeeRate))
+			: null;
 
 	protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.CompletedTask;
 

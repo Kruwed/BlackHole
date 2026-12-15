@@ -187,7 +187,7 @@ public class MakerService : PeriodicRunner
 		}
 	}
 
-	/// <summary>An offer of the wallet as it is listed: with the prices and the fee rates of the wallet.</summary>
+	/// <summary>An offer of the wallet as it is listed: with the prices and the fee rate of the wallet.</summary>
 	private MakerOffer ToListedOffer(OwnOffer offer, MakerSettings settings, string endpoint, DateTimeOffset createdAt) =>
 		new(
 			MakerId,
@@ -198,11 +198,8 @@ public class MakerService : PeriodicRunner
 			offer.Value,
 			settings.BuyRate,
 			Settlement.HasSellRate(offer.Kind) ? settings.SellRate : Money.Zero,
-			createdAt)
-		{
-			MinFeeRate = settings.MinFeeRate,
-			MaxFeeRate = Settlement.PaysMiningFee(offer.Kind) ? settings.MaxFeeRate : null
-		};
+			new FeeRate(settings.FeeRate),
+			createdAt);
 
 	/// <summary>Asks the board to forget the offers. A listing that stays anyway expires by itself.</summary>
 	private async Task RemoveListingAsync(CancellationToken cancellationToken)
@@ -267,6 +264,9 @@ public class MakerService : PeriodicRunner
 	/// The coinjoin of one taker that the maker takes part in, with one of its offers. A maker serves one taker at a time,
 	/// so two of its offers never meet in one coinjoin, where they would pass for a match of each other.
 	/// </summary>
+	/// <param name="Rates">The prices of the wallet when the taker took the offer.</param>
+	/// <param name="OfferFeeRate">The mining fee rate of the offer when the taker took it.</param>
+	/// <param name="FeeRate">The mining fee rate of the coinjoin, as the taker named it.</param>
 	private sealed record Session(
 		string Id,
 		OfferKind Kind,
@@ -276,6 +276,7 @@ public class MakerService : PeriodicRunner
 		ExitPayment? PaymentRequest,
 		TxOut? Payment,
 		MakerSettings Rates,
+		FeeRate OfferFeeRate,
 		FeeRate FeeRate)
 	{
 		public DateTimeOffset Expiry { get; set; }
@@ -305,12 +306,13 @@ public class MakerService : PeriodicRunner
 		var value = CoinjoinMessages.GetLong(request, "value");
 		var feeRate = CoinjoinMessages.GetFeeRate(request);
 
-		// The coins of the maker wait with the coinjoin until it confirms: it joins none that pays the miners too little.
-		// Where the maker pays a part of the mining fee itself, the taker must not be able to make that part as large as it likes.
-		if (!settings.AcceptsFeeRate(kind, feeRate))
+		// The coins of the maker wait with the coinjoin until it confirms: it joins none that pays the miners less than
+		// the offer says. A coinjoin may pay more. That costs the maker nothing: for its own part of the mining fee
+		// it pays the rate of the offer.
+		var offerFeeRate = new FeeRate(settings.FeeRate);
+		if (feeRate < offerFeeRate)
 		{
-			var limit = feeRate.SatoshiPerByte < settings.MinFeeRate ? $"below {FeeRateText(settings.MinFeeRate)}" : $"above {FeeRateText(settings.MaxFeeRate)}";
-			throw new InvalidOperationException($"The maker joins no coinjoin {limit} sat/vB with this offer.");
+			throw new InvalidOperationException($"The maker joins no coinjoin below {CoinjoinMessages.FeeRateToString(offerFeeRate)} sat/vB.");
 		}
 
 		lock (_sessionLock)
@@ -346,6 +348,7 @@ public class MakerService : PeriodicRunner
 				offer.Payment,
 				payment,
 				settings,
+				offerFeeRate,
 				feeRate)
 			{
 				Expiry = DateTimeOffset.UtcNow + SessionLifetime
@@ -367,6 +370,7 @@ public class MakerService : PeriodicRunner
 				["kind"] = MakerOffer.KindName(kind),
 				["buyRate"] = settings.BuyRate.Satoshi,
 				["sellRate"] = Settlement.HasSellRate(kind) ? settings.SellRate.Satoshi : 0,
+				["feeRate"] = CoinjoinMessages.FeeRateToString(offerFeeRate),
 				["inputs"] = new JsonArray([.. session.Coins.Select(x => new JsonObject
 				{
 					["txid"] = x.TransactionId.ToString(),
@@ -405,7 +409,7 @@ public class MakerService : PeriodicRunner
 
 			var entitlement = CoinjoinTransaction.VerifyAsMaker(
 				transaction, origins, session.Kind, session.Inputs, session.Scripts, session.Payment, walletScripts.Contains,
-				session.Rates.BuyRate, session.Rates.SellRate, session.FeeRate);
+				session.Rates.BuyRate, session.Rates.SellRate, session.OfferFeeRate, session.FeeRate);
 
 			var spentOutputs = CoinjoinTransaction.GetSpentOutputs(transaction, origins);
 			var ownOutpoints = session.Inputs.Select(x => x.Outpoint).ToHashSet();
@@ -459,9 +463,6 @@ public class MakerService : PeriodicRunner
 
 		return [];
 	}
-
-	private static string FeeRateText(decimal feeRate) =>
-		feeRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
 	private async Task ReleaseLaterAsync(Session session)
 	{

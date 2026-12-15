@@ -19,8 +19,8 @@ public partial class OfferViewModel : ReactiveObject
 		Kind = offer.Kind.ToString();
 		KindToolTip = offer.Kind switch
 		{
-			OfferKind.Entry => "Entry: a coin without a match. The maker pays the mining fee of its input and takes up to 2 outputs that the taker makes.",
-			OfferKind.Exit => "Exit: a matched coin that leaves as a payment and its change. The value is the larger of the two. The maker pays the mining fee of one output.",
+			OfferKind.Entry => "Entry: a coin without a match. The maker pays the mining fee of its input at its own fee rate and takes up to 2 outputs that the taker makes.",
+			OfferKind.Exit => "Exit: a matched coin that leaves as a payment and its change. The value is the larger of the two. The maker pays the mining fee of one output at its own fee rate.",
 			OfferKind.Merge => "Merge: two matched coins that become one output of this value. The taker pays the mining fees.",
 			_ => "Split: a matched coin. The maker takes up to 2 outputs that the taker makes. The taker pays the mining fees."
 		};
@@ -28,9 +28,7 @@ public partial class OfferViewModel : ReactiveObject
 		Value = new Amount(offer.Value);
 		BuyRate = $"{offer.BuyRate.Satoshi:N0} sats";
 		SellRate = Settlement.HasSellRate(offer.Kind) ? $"{offer.SellRate.Satoshi:N0} sats" : "–";
-		FeeRate = offer.MaxFeeRate is { } max
-			? $"{Text(offer.MinFeeRate)}–{Text(max)} sat/vB"
-			: $"from {Text(offer.MinFeeRate)} sat/vB";
+		FeeRate = $"{offer.FeeRate.SatoshiPerByte.ToString(CultureInfo.InvariantCulture)} sat/vB";
 
 		var age = now - offer.CreatedAt;
 		Age = age < TimeSpan.FromMinutes(1) ? "just now" : $"{TextHelpers.TimeSpanToFriendlyString(TimeSpan.FromMinutes(Math.Floor(age.TotalMinutes)))} ago";
@@ -59,10 +57,8 @@ public partial class OfferViewModel : ReactiveObject
 	/// <summary>What the maker asks for a point it loses.</summary>
 	public string SellRate { get; }
 
-	/// <summary>The mining fee rates of the coinjoins the maker joins with the offer.</summary>
+	/// <summary>The mining fee rate of the offer: the lowest that a coinjoin with this maker pays.</summary>
 	public string FeeRate { get; }
 
 	public string Age { get; }
-
-	private static string Text(decimal feeRate) => feeRate.ToString(CultureInfo.InvariantCulture);
 }

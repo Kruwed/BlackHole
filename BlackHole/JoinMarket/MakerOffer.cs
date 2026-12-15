@@ -5,8 +5,8 @@ using NNostr.Client;
 namespace BlackHole.JoinMarket;
 
 /// <summary>
-/// One offer of a maker as it is listed: its kind, the one value it is for, and the prices of the maker for anonymity points.
-/// A maker lists all its offers together, under one name and one address.
+/// One offer of a maker as it is listed: its kind, the one value it is for, the prices of the maker for anonymity points
+/// and its mining fee rate. A maker lists all its offers together, under one name and one address.
 /// </summary>
 /// <param name="MakerId">The public key the offers of the maker are signed with. It is the name of the maker in the order book.</param>
 /// <param name="Endpoint">The onion service of the maker, host and port.</param>
@@ -18,6 +18,10 @@ namespace BlackHole.JoinMarket;
 /// </param>
 /// <param name="BuyRate">Sats the maker pays for every point it gains.</param>
 /// <param name="SellRate">Sats the maker asks for every point it loses. Only Merge and Split offers have it.</param>
+/// <param name="FeeRate">
+/// The mining fee rate of the offer. The maker joins no coinjoin that pays the miners less. Where the maker pays a part
+/// of the mining fee itself (Entry and Exit), it pays this rate for it, whatever higher rate the coinjoin pays.
+/// </param>
 /// <param name="FidelityBond">Reserved for the proof of a fidelity bond, which makes names costly. Not used yet.</param>
 public record MakerOffer(
 	string MakerId,
@@ -28,6 +32,7 @@ public record MakerOffer(
 	Money Value,
 	Money BuyRate,
 	Money SellRate,
+	FeeRate FeeRate,
 	DateTimeOffset CreatedAt,
 	string? FidelityBond = null)
 {
@@ -42,22 +47,13 @@ public record MakerOffer(
 	/// <summary>A maker announces its offers again well within this time. An older listing is taken for gone.</summary>
 	public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
 
-	/// <summary>The lowest mining fee rate of a coinjoin the maker joins, in sats for a virtual byte.</summary>
-	public decimal MinFeeRate { get; init; } = MakerSettings.DefaultMinFeeRate;
-
-	/// <summary>
-	/// The highest mining fee rate of a coinjoin the maker joins with this offer. Only the offers where the maker pays
-	/// a part of the mining fee have it (Entry and Exit).
-	/// </summary>
-	public decimal? MaxFeeRate { get; init; }
-
 	/// <summary>The name of the offer among all the offers of all makers.</summary>
 	public string Key => $"{MakerId}:{OfferId}";
 
 	public bool IsExpired(DateTimeOffset now) => now - CreatedAt > Lifetime;
 
-	public bool AcceptsFeeRate(FeeRate feeRate) =>
-		feeRate.SatoshiPerByte >= MinFeeRate && (MaxFeeRate is not { } max || feeRate.SatoshiPerByte <= max);
+	/// <summary>The maker joins a coinjoin that pays the miners this rate: it is not below the rate of the offer.</summary>
+	public bool AcceptsFeeRate(FeeRate feeRate) => feeRate >= FeeRate;
 
 	/// <summary>The event that lists the offers of one maker, not signed yet.</summary>
 	/// <param name="offers">All the offers of the maker. What they have in common is taken from the first.</param>
@@ -69,14 +65,8 @@ public record MakerOffer(
 			Tag("type", OfferType),
 			Tag("network", NetworkName(first.Network)),
 			Tag("endpoint", first.Endpoint),
-			Tag("minfeerate", first.MinFeeRate.ToString(CultureInfo.InvariantCulture)),
 			Tag("expiration", (first.CreatedAt + Lifetime).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture))
 		};
-
-		if (offers.Select(x => x.MaxFeeRate).FirstOrDefault(x => x is not null) is { } maxFeeRate)
-		{
-			tags.Add(Tag("maxfeerate", maxFeeRate.ToString(CultureInfo.InvariantCulture)));
-		}
 
 		if (first.FidelityBond is not null)
 		{
@@ -91,7 +81,8 @@ public record MakerOffer(
 				KindName(offer.Kind),
 				offer.Value.Satoshi.ToString(CultureInfo.InvariantCulture),
 				offer.BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture),
-				offer.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture)));
+				offer.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture),
+				CoinjoinMessages.FeeRateToString(offer.FeeRate)));
 		}
 
 		return new NostrEvent
@@ -116,21 +107,9 @@ public record MakerOffer(
 				|| GetTag(nostrEvent, "type") != OfferType
 				|| GetTag(nostrEvent, "network") != NetworkName(network)
 				|| GetTag(nostrEvent, "endpoint") is not { } endpoint
-				|| !IsValidEndpoint(endpoint, network)
-				|| !TryGetFeeRate(GetTag(nostrEvent, "minfeerate"), out var minFeeRate))
+				|| !IsValidEndpoint(endpoint, network))
 			{
 				return false;
-			}
-
-			decimal? maxFeeRate = null;
-			if (GetTag(nostrEvent, "maxfeerate") is { } maxText)
-			{
-				if (!TryGetFeeRate(maxText, out var max) || max < minFeeRate)
-				{
-					return false;
-				}
-
-				maxFeeRate = max;
 			}
 
 			var offerTags = nostrEvent.Tags.Where(x => x.TagIdentifier == "offer").ToArray();
@@ -142,7 +121,7 @@ public record MakerOffer(
 			var result = new List<MakerOffer>();
 			foreach (var tag in offerTags)
 			{
-				if (tag.Data.Count != 5
+				if (tag.Data.Count != 6
 					|| !IsValidOfferId(tag.Data[0])
 					|| result.Any(x => x.OfferId == tag.Data[0])
 					|| !TryGetKind(tag.Data[1], out var kind)
@@ -151,16 +130,12 @@ public record MakerOffer(
 					|| !TryGetAmount(tag.Data[3], out var buyRate)
 					|| !TryGetAmount(tag.Data[4], out var sellRate)
 					|| (!Settlement.HasSellRate(kind) && sellRate != Money.Zero)
-					|| (Settlement.PaysMiningFee(kind) && maxFeeRate is null))
+					|| !TryGetFeeRate(tag.Data[5], out var feeRate))
 				{
 					return false;
 				}
 
-				result.Add(new MakerOffer(nostrEvent.PublicKey, network, endpoint, tag.Data[0], kind, value, buyRate, sellRate, createdAt, GetTag(nostrEvent, "bond"))
-				{
-					MinFeeRate = minFeeRate,
-					MaxFeeRate = Settlement.PaysMiningFee(kind) ? maxFeeRate : null
-				});
+				result.Add(new MakerOffer(nostrEvent.PublicKey, network, endpoint, tag.Data[0], kind, value, buyRate, sellRate, feeRate, createdAt, GetTag(nostrEvent, "bond")));
 			}
 
 			offers = [.. result];
@@ -222,9 +197,11 @@ public record MakerOffer(
 	private static string? GetTag(NostrEvent nostrEvent, string identifier) =>
 		nostrEvent.Tags.FirstOrDefault(x => x.TagIdentifier == identifier)?.Data.FirstOrDefault();
 
-	private static bool TryGetFeeRate(string? text, out decimal feeRate) =>
-		decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out feeRate)
-		&& feeRate is >= MakerSettings.DefaultMinFeeRate and <= MakerSettings.HighestFeeRate;
+	private static bool TryGetFeeRate(string text, [NotNullWhen(true)] out FeeRate? feeRate)
+	{
+		feeRate = CoinjoinMessages.TryParseFeeRate(text);
+		return feeRate is not null;
+	}
 
 	private static bool TryGetAmount(string text, [NotNullWhen(true)] out Money? amount)
 	{

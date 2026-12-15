@@ -22,7 +22,7 @@
 
   <DockPanel>
 
-    <!-- The offers of this wallet: the switch with what is listed or why nothing is, the two prices and the fee rates,
+    <!-- The offers of this wallet: the switch with what is listed or why nothing is, the two prices and the fee rate,
          the kinds of offers the wallet lists by itself and the payment of an Exit offer -->
     <Border DockPanel.Dock="Top" CornerRadius="15" Background="{DynamicResource Layer1BackgroundBrush}" Padding="20 12" Margin="2 0 2 12"
             IsVisible="{Binding IsMarketAvailable}">
@@ -46,18 +46,15 @@
                    ToolTip.Tip="Sats this wallet asks for every anonymity point its coins lose in a taker's coinjoin, in its Merge and Split offers. It is also what a point less on its own coins costs this wallet when it chooses offers as a taker." />
           <TextBlock Text="sats" VerticalAlignment="Center" Opacity="0.6" />
 
-          <TextBlock Text="Fee rate from" VerticalAlignment="Center" Margin="20 0 0 0" Opacity="0.8" />
-          <TextBox Text="{Binding MinFeeRate}" Width="52" VerticalAlignment="Center" TextAlignment="Right"
-                   ToolTip.Tip="This wallet joins no coinjoin that pays the miners less than this for a virtual byte" />
-          <TextBlock Text="to" VerticalAlignment="Center" Opacity="0.8" />
-          <TextBox Text="{Binding MaxFeeRate}" Width="52" VerticalAlignment="Center" TextAlignment="Right"
-                   ToolTip.Tip="Where this wallet pays a part of the mining fee (Entry and Exit offers), it joins no coinjoin that pays the miners more than this for a virtual byte" />
+          <TextBlock Text="Fee rate" VerticalAlignment="Center" Margin="20 0 0 0" Opacity="0.8" />
+          <TextBox Text="{Binding MakerFeeRate}" Width="62" VerticalAlignment="Center" TextAlignment="Right"
+                   ToolTip.Tip="The mining fee rate this wallet posts with every offer. It joins no coinjoin that pays the miners less for a virtual byte. In a coinjoin that pays more it still pays this rate for its own part of the mining fee (Entry and Exit offers), and the taker pays the difference." />
           <TextBlock Text="sat/vB" VerticalAlignment="Center" Opacity="0.6" />
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" Spacing="22">
           <CheckBox IsChecked="{Binding OfferEntry}" Content="Entry" VerticalAlignment="Center"
-                    ToolTip.Tip="Offer the largest coin that has no match yet. This wallet pays the mining fee of its input (57.5 vB) and for the points the coin gains." />
+                    ToolTip.Tip="Offer the largest coin that has no match yet. This wallet pays the mining fee of its input (57.5 vB) at its fee rate and for the points the coin gains." />
           <CheckBox IsChecked="{Binding OfferSplit}" Content="Split" VerticalAlignment="Center"
                     ToolTip.Tip="Offer the largest matched coin. It comes back as one or two outputs. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost." />
           <CheckBox IsChecked="{Binding OfferMerge}" Content="Merge" VerticalAlignment="Center"
@@ -67,7 +64,7 @@
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !HasPayment}">
             <TextBlock Text="Exit: pay" VerticalAlignment="Center" Opacity="0.8" />
             <TextBox Text="{Binding PaymentAddress}" Width="250" VerticalAlignment="Center" Watermark="Taproot address"
-                     ToolTip.Tip="Offer a matched coin that pays this address inside a taker's coinjoin. This wallet pays the mining fee of one output (43 vB) and for the points its outputs gain." />
+                     ToolTip.Tip="Offer a matched coin that pays this address inside a taker's coinjoin. This wallet pays the mining fee of one output (43 vB) at its fee rate and for the points its outputs gain." />
             <TextBox Text="{Binding PaymentAmount}" Width="96" VerticalAlignment="Center" TextAlignment="Right" Watermark="BTC" />
             <Button Content="Offer" Command="{Binding OfferPaymentCommand}" Padding="10 5" VerticalAlignment="Center" />
           </StackPanel>
@@ -98,7 +95,8 @@
       <TextBlock Grid.Column="3" Classes="columnHeader" Text="Value" />
       <TextBlock Grid.Column="4" Classes="columnHeader" Text="Pays for a point gained" />
       <TextBlock Grid.Column="5" Classes="columnHeader" Text="Asks for a point lost" />
-      <TextBlock Grid.Column="6" Classes="columnHeader" Text="Fee rate" />
+      <TextBlock Grid.Column="6" Classes="columnHeader" Text="Fee rate"
+                 ToolTip.Tip="The mining fee rate of the offer. Its maker joins no coinjoin that pays the miners less. In a coinjoin that pays more, an Entry or Exit maker still pays this rate for its own part of the mining fee." />
       <TextBlock Grid.Column="7" Classes="columnHeader" Text="Listed" />
     </Grid>
 
