@@ -96,6 +96,7 @@ public static partial class Encode
 			("OfferEntry", Bool(settings.OfferEntry)),
 			("OfferSplit", Bool(settings.OfferSplit)),
 			("OfferMerge", Bool(settings.OfferMerge)),
+			("OfferClone", Bool(settings.OfferClone)),
 			("Payment", Optional(settings.Payment, ExitPayment))
 		]);
 
@@ -103,8 +104,7 @@ public static partial class Encode
 		Object([
 			("Address", String(payment.Address)),
 			("Amount", MoneySatoshis(payment.Amount)),
-			("Coin", Optional(payment.Coin, Outpoint)),
-			("IsWholeCoin", Bool(payment.IsWholeCoin))
+			("Coin", Optional(payment.Coin, Outpoint))
 		]);
 
 	public static JsonNode ClientPrison(IEnumerable<PrisonedCoinRecord> p) =>
@@ -188,8 +188,15 @@ public static partial class Decode
 			get.Optional("OfferEntry", Bool, true),
 			get.Optional("OfferSplit", Bool, true),
 			get.Optional("OfferMerge", Bool, false),
-			get.Optional("Payment", ExitPayment)
+			// When an Exit offer could pay out a whole coin as its one output, a wallet marked the payment that it had
+			// signed into such a coinjoin. Less than the amount arrives then, which would pass here for a payment that
+			// was not made and would be made a second time. That coinjoin makes the payment, or the owner asks again.
+			get.Optional("Payment", IsSignedWholeCoinPayment, false) ? null : get.Optional("Payment", ExitPayment),
+			get.Optional("OfferClone", Bool, false)
 		));
+
+	private static Decoder<bool> IsSignedWholeCoinPayment =>
+		Object(get => get.Optional("IsWholeCoin", Bool, false));
 
 	/// <summary>A price for points that no offer can name, in a file that was changed by hand, is not taken over.</summary>
 	private static decimal ValidRate(decimal rate, decimal otherwise) =>
@@ -199,7 +206,6 @@ public static partial class Decode
 		Object(get => new JoinMarket.ExitPayment(
 			get.Required("Address", String),
 			get.Required("Amount", MoneySatoshis),
-			get.Optional("Coin", OutPoint),
-			get.Optional("IsWholeCoin", Bool, false)
+			get.Optional("Coin", OutPoint)
 		));
 }

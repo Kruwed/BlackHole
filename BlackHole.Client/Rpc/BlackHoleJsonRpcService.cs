@@ -533,6 +533,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			["offerEntry"] = settings.OfferEntry,
 			["offerSplit"] = settings.OfferSplit,
 			["offerMerge"] = settings.OfferMerge,
+			["offerClone"] = settings.OfferClone,
 			["payment"] = settings.Payment is { } payment
 				? new JsonRpcResult { ["address"] = payment.Address, ["amount"] = payment.Amount.Satoshi, ["signedWithCoin"] = payment.Coin?.ToString() }
 				: null,
@@ -603,15 +604,16 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 
 	/// <summary>
 	/// Which kinds of offers the wallet lists by itself: Entry (its largest coin without a match), Split (its largest
-	/// matched coin) and Merge (its two smallest matched coins, listed for the larger of the two).
+	/// matched coin), Merge (its two smallest matched coins, listed for the larger of the two) and Clone (of the matched
+	/// coins that are left, the one with the fewest points, which comes back as one output).
 	/// </summary>
 	[JsonRpcMethod("setmakeroffers")]
-	public async Task<JsonRpcResult> SetMakerOffersAsync(bool entry, bool split, bool merge)
+	public async Task<JsonRpcResult> SetMakerOffersAsync(bool entry, bool split, bool merge, bool clone = false)
 	{
 		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
 		AssertWalletIsLoaded();
 
-		var settings = activeWallet.KeyManager.GetMakerSettings() with { OfferEntry = entry, OfferSplit = split, OfferMerge = merge };
+		var settings = activeWallet.KeyManager.GetMakerSettings() with { OfferEntry = entry, OfferSplit = split, OfferMerge = merge, OfferClone = clone };
 		return await ApplyMakerSettingsAsync(activeWallet, settings).ConfigureAwait(false);
 	}
 
@@ -619,10 +621,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 	/// The payment of an Exit offer: the wallet lists a matched coin that pays the amount to the address inside the coinjoin
 	/// of a taker. An empty address or an amount of 0 takes the payment back.
 	/// </summary>
-	/// <param name="amount">
-	/// In sats. If it is exactly the amount of a matched coin, the whole coin is paid out as one output, and what
-	/// the wallet pays of the mining fee and for points is taken from the payment.
-	/// </param>
+	/// <param name="amount">In sats.</param>
 	[JsonRpcMethod("setmakerpayment")]
 	public async Task<JsonRpcResult> SetMakerPaymentAsync(string address = "", long amount = 0)
 	{

@@ -15,12 +15,15 @@ public static class MakerLiquidity
 	/// The offers of a wallet, at most one of every kind, so that a listing links only a few coins of the wallet to each other:
 	/// <list type="bullet">
 	/// <item>
-	/// Exit, if the owner asked for a payment: a matched coin of exactly its amount, which leaves as a whole, else the smallest
-	/// matched coin that pays for it and keeps a change, or the coin the payment is tied to. Listed for the larger of
-	/// its two outputs.
+	/// Exit, if the owner asked for a payment: the smallest matched coin that pays for it and keeps a change, or the coin
+	/// the payment is tied to. Listed for the larger of its two outputs.
 	/// </item>
 	/// <item>Split: the largest matched coin that is left.</item>
 	/// <item>Merge: the two smallest matched coins that are left. Listed for the larger of the two.</item>
+	/// <item>
+	/// Clone: of the matched coins that are left, the one that carries the fewest points, which has the most to gain from
+	/// being mixed again; of several, the largest.
+	/// </item>
 	/// <item>Entry: the largest coin without a match.</item>
 	/// </list>
 	/// </summary>
@@ -37,14 +40,12 @@ public static class MakerLiquidity
 
 		if (settings.Payment is { } payment && TryGetPaymentScript(payment, network) is not null && payment.Amount >= Settlement.MinOutput)
 		{
-			// A coin of exactly the amount leaves as a whole: the payment is its one output. From any other coin the change
-			// must stay an output after the mining fee and the payment for points are taken from it.
+			// The change must stay an output after the mining fee and the payment for points are taken from it.
 			// A payment that was signed into a coinjoin once is made from the coin of that coinjoin and no other.
 			var needed = payment.Amount + minimum;
-			bool Pays(SmartCoin coin) => coin.Amount == payment.Amount || coin.Amount >= needed;
 			var chosen = payment.Coin is { } bound
-				? matched.FirstOrDefault(coin => coin.Outpoint == bound && Pays(coin))
-				: matched.LastOrDefault(coin => coin.Amount == payment.Amount) ?? matched.LastOrDefault(Pays);
+				? matched.FirstOrDefault(coin => coin.Outpoint == bound && coin.Amount >= needed)
+				: matched.LastOrDefault(coin => coin.Amount >= needed);
 			if (chosen is { } coin)
 			{
 				matched.Remove(coin);
@@ -65,6 +66,14 @@ public static class MakerLiquidity
 			SmartCoin[] pair = [matched[^1], matched[^2]];
 			matched.RemoveRange(matched.Count - 2, 2);
 			offers.Add(new OwnOffer("merge", OfferKind.Merge, pair, pair.Max(x => x.Amount)!));
+		}
+
+		if (settings.OfferClone && matched.Count > 0)
+		{
+			// The coins are in the order of their amounts, the largest first, and stay so among those with as many points.
+			var coin = matched.OrderBy(x => x.AnonymityPoints).First();
+			matched.Remove(coin);
+			offers.Add(new OwnOffer("clone", OfferKind.Clone, [coin], coin.Amount));
 		}
 
 		if (settings.OfferEntry && offerable.FirstOrDefault(coin => !IsMatched(coin)) is { } unmatched)

@@ -2,18 +2,13 @@ namespace BlackHole.JoinMarket;
 
 /// <summary>A payment the owner of a wallet wants to make inside a coinjoin of a taker: an Exit offer.</summary>
 /// <param name="Address">Where the payment goes. A Taproot address, like every output of these coinjoins.</param>
-/// <param name="Amount">
-/// What is paid, to the sat. If a matched coin of the wallet has exactly this amount, the whole coin goes to the address
-/// as its one output: there is no change then, so what the wallet pays of the mining fee and for points is taken
-/// from the payment.
-/// </param>
+/// <param name="Amount">What is paid, to the sat. The coin that pays it is larger: the rest comes back as the change.</param>
 /// <param name="Coin">
 /// The coin the payment is made from, once the wallet signed a coinjoin that makes it. From then on only this coin is
 /// offered for the payment: whatever is signed spends the same coin, so the payment cannot be made twice. A coinjoin that
 /// is signed may still never be broadcast, so the payment is asked for until the coin is spent.
 /// </param>
-/// <param name="IsWholeCoin">The coinjoin that the wallet signed pays the whole coin to the address, less what the wallet owes.</param>
-public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null, bool IsWholeCoin = false);
+public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null);
 
 /// <summary>What the owner of a wallet decided about making offers.</summary>
 /// <param name="Enabled">The wallet lists its offers while it is open.</param>
@@ -23,7 +18,7 @@ public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null, b
 /// </param>
 /// <param name="SellRate">
 /// What the wallet asks for the first anonymity point of a coin when it loses points, in the offers that have a selling
-/// rate (Merge and Split), in virtual bytes of mining fee at the fee rate it posts. The scale is the same.
+/// rate (Merge, Split and Clone), in virtual bytes of mining fee at the fee rate it posts. The scale is the same.
 /// </param>
 /// <param name="FeeRate">
 /// The mining fee rate the wallet posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin that
@@ -36,6 +31,7 @@ public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null, b
 /// <param name="OfferSplit">List a Split offer: a matched coin.</param>
 /// <param name="OfferMerge">List a Merge offer: two matched coins that become one.</param>
 /// <param name="Payment">List an Exit offer that makes this payment. It is removed when a coinjoin that makes it spent its coin.</param>
+/// <param name="OfferClone">List a Clone offer: a matched coin that comes back as one output, with no coin more or less.</param>
 public record MakerSettings(
 	bool Enabled,
 	decimal BuyRate,
@@ -44,7 +40,8 @@ public record MakerSettings(
 	bool OfferEntry = true,
 	bool OfferSplit = true,
 	bool OfferMerge = false,
-	ExitPayment? Payment = null)
+	ExitPayment? Payment = null,
+	bool OfferClone = false)
 {
 	/// <summary>
 	/// No offer names a lower rate and no coinjoin with makers pays less: it is the lowest that nodes relay,

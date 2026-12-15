@@ -34,7 +34,7 @@ public class TakerMakerCoinjoinTests
 		var board = new MemoryBoard();
 		var eventBus = new EventBus();
 		// The coinjoin will pay 2 sat/vB. The Entry maker posts 1.5 sat/vB with its offer, the Exit maker 2,
-		// the Merge maker 1 and the Split maker 1.25.
+		// the Merge maker 1, the Split maker 1.25 and the Clone maker 1.75.
 		var onlyEntry = Settings with { Enabled = true, OfferSplit = false, FeeRate = 1.5m };
 		var onlySplit = Settings with { Enabled = true, OfferEntry = false, FeeRate = 1.25m };
 
@@ -55,10 +55,14 @@ public class TakerMakerCoinjoinTests
 		var splitWallet = new KeyWallet(onlySplit);
 		splitWallet.AddCoin(0.9m, matches: 7, points: 8);
 
+		// A matched coin that comes back as one output.
+		var cloneWallet = new KeyWallet(onlySplit with { OfferSplit = false, OfferClone = true, FeeRate = 1.75m });
+		var cloneCoin = cloneWallet.AddCoin(0.6m, matches: 3, points: 3);
+
 		var takerWallet = new KeyWallet(Settings);
 		var takerCoins = new[] { takerWallet.AddCoin(3m, matches: 1, points: 1), takerWallet.AddCoin(0.7m, matches: 0, points: 0) };
 
-		KeyWallet[] makerWallets = [entryWallet, exitWallet, mergeWallet, splitWallet];
+		KeyWallet[] makerWallets = [entryWallet, exitWallet, mergeWallet, splitWallet, cloneWallet];
 		var makers = makerWallets.Select(x => NewMaker(board, x, eventBus)).ToArray();
 		using var book = new OfferBook(board, Network.RegTest, eventBus, TimeSpan.FromHours(1));
 		foreach (var maker in makers)
@@ -77,10 +81,10 @@ public class TakerMakerCoinjoinTests
 			}
 
 			await book.FreshRoundAsync(cts.Token);
-			Assert.Equal([OfferKind.Entry, OfferKind.Exit, OfferKind.Merge, OfferKind.Split], book.Offers.Select(x => x.Kind));
+			Assert.Equal([OfferKind.Entry, OfferKind.Exit, OfferKind.Merge, OfferKind.Split, OfferKind.Clone], book.Offers.Select(x => x.Kind));
 			// An Exit offer is listed for the larger of its two outputs, a Merge offer for the larger of its two coins.
-			Assert.Equal([0.25m, 0.29m, 0.3m, 0.9m], book.Offers.Select(x => x.Value.ToDecimal(MoneyUnit.BTC)));
-			Assert.Equal([1.5m, 2m, 1m, 1.25m], book.Offers.Select(x => x.FeeRate.SatoshiPerByte));
+			Assert.Equal([0.25m, 0.29m, 0.3m, 0.9m, 0.6m], book.Offers.Select(x => x.Value.ToDecimal(MoneyUnit.BTC)));
+			Assert.Equal([1.5m, 2m, 1m, 1.25m, 1.75m], book.Offers.Select(x => x.FeeRate.SatoshiPerByte));
 
 			var verifier = new KnownCoinsVerifier(makerWallets.SelectMany(x => x.Coins));
 			var transport = new HttpMakerTransport(() => new HttpClient());
@@ -89,14 +93,14 @@ public class TakerMakerCoinjoinTests
 			var result = await taker.CreateCoinjoinAsync(takerWallet, takerCoins, book.Offers, FeeRate, dropCostly: false, cts.Token);
 			var transaction = result.Transaction;
 			Assert.Empty(result.LeftOut);
-			Assert.Equal(4, result.Plan.Makers.Count());
+			Assert.Equal(5, result.Plan.Makers.Count());
 
-			// The taker checked every signature. Here the sums: 7 inputs, 5 of them matched.
-			Assert.Equal(7, transaction.Inputs.Count);
-			Assert.Equal(5m, result.Plan.MaximumScore);
-			var totalIn = Money.Coins(3m + 0.7m + 0.25m + 0.4m + 0.2m + 0.3m + 0.9m);
+			// The taker checked every signature. Here the sums: 8 inputs, 6 of them matched.
+			Assert.Equal(8, transaction.Inputs.Count);
+			Assert.Equal(6m, result.Plan.MaximumScore);
+			var totalIn = Money.Coins(3m + 0.7m + 0.25m + 0.4m + 0.2m + 0.3m + 0.9m + 0.6m);
 			Assert.Equal(result.Plan.MiningFee, totalIn - transaction.TotalOut);
-			Assert.True(result.Plan.MiningFee >= Settlement.TransactionFee(7, transaction.Outputs.Count, FeeRate));
+			Assert.True(result.Plan.MiningFee >= Settlement.TransactionFee(8, transaction.Outputs.Count, FeeRate));
 
 			// The payment is made with its exact amount, and it is private: another output has its value.
 			var paid = Assert.Single(transaction.Outputs, x => x.ScriptPubKey == payee.ScriptPubKey);
@@ -110,6 +114,16 @@ public class TakerMakerCoinjoinTests
 			// The Merge maker has one output, the Entry and Split makers one or two, and no two of the same value.
 			Assert.Single(transaction.Outputs, x => mergeWallet.OwnsScript(x.ScriptPubKey));
 			Assert.Single(transaction.Outputs, x => exitWallet.OwnsScript(x.ScriptPubKey));
+
+			// The coin of the Clone maker comes back as one output, which has a match: it would not have signed otherwise.
+			// It pays no mining fee, so it is owed its coin and what the points cost that it gained or lost.
+			var clonePlan = result.Plan.Makers.Single(x => x.Participant.Kind == OfferKind.Clone);
+			var cloned = Assert.Single(transaction.Outputs, x => cloneWallet.OwnsScript(x.ScriptPubKey));
+			Assert.Contains(transaction.Inputs, x => x.PrevOut == cloneCoin.Outpoint);
+			Assert.True(transaction.Outputs.Count(x => x.Value == cloned.Value) >= 2);
+			Assert.True(Assert.Single(clonePlan.Outputs).IsPrivate);
+			Assert.Equal(Money.Coins(0.6m) + clonePlan.PointsPayment, clonePlan.Entitlement);
+			Assert.True(cloned.Value >= clonePlan.Entitlement);
 			foreach (var wallet in new[] { entryWallet, splitWallet })
 			{
 				var own = transaction.Outputs.Where(x => wallet.OwnsScript(x.ScriptPubKey)).Select(x => x.Value).ToArray();
@@ -130,7 +144,7 @@ public class TakerMakerCoinjoinTests
 
 			// The payment and the change of the Exit maker both have a match: it would not have signed otherwise.
 			// It posted what the coinjoin pays and paid the mining fee of its two outputs in full (172 sats).
-			// The Merge and Split makers pay no mining fee.
+			// The Merge, Split and Clone makers pay no mining fee.
 			var exitPlan = result.Plan.Makers.Single(x => x.Participant.Kind == OfferKind.Exit);
 			Money exitReceived = transaction.Outputs.Where(x => exitWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value) + paid.Value;
 			Assert.All(exitPlan.Outputs, x => Assert.True(x.IsPrivate));
@@ -453,34 +467,25 @@ public class TakerMakerCoinjoinTests
 	}
 
 	/// <summary>
-	/// An Exit offer whose payment is exactly the amount of the coin: the coin leaves as a whole, as one output,
-	/// and what the maker owes is taken from the payment.
+	/// A Clone offer: a matched coin comes back to its wallet as one output, so the wallet has a coin that was mixed
+	/// once more and no coin more than before. The taker pays all the mining fees.
 	/// </summary>
 	[Fact]
-	public async Task ExitOfferThatPaysOutAWholeCoinAsync()
+	public async Task CloneOfferAsync()
 	{
 		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
 		var board = new MemoryBoard();
 		var eventBus = new EventBus();
 
-		// Matched coins of 0.9 and 0.4 BTC, and a payment of exactly 0.4 BTC.
-		using var payeeKey = new Key();
-		var payee = payeeKey.GetAddress(ScriptPubKeyType.TaprootBIP86, Network.RegTest);
-		var exitWallet = new KeyWallet(Settings with
-		{
-			Enabled = true,
-			OfferEntry = false,
-			OfferSplit = false,
-			FeeRate = 2m,
-			Payment = new ExitPayment(payee.ToString(), Money.Coins(0.4m))
-		});
-		exitWallet.AddCoin(0.9m, matches: 2, points: 2);
-		var exitCoin = exitWallet.AddCoin(0.4m, matches: 2, points: 2);
+		// Matched coins of 0.9 BTC with 6 points and of 0.4 BTC with 3 points. The wallet posts 2 sat/vB.
+		var cloneWallet = new KeyWallet(Settings with { Enabled = true, OfferEntry = false, OfferSplit = false, OfferClone = true, FeeRate = 2m });
+		cloneWallet.AddCoin(0.9m, matches: 2, points: 6);
+		var cloneCoin = cloneWallet.AddCoin(0.4m, matches: 2, points: 3);
 
 		var takerWallet = new KeyWallet(Settings);
 		var takerCoins = new[] { takerWallet.AddCoin(3m, matches: 1, points: 1) };
 
-		using var maker = NewMaker(board, exitWallet, eventBus);
+		using var maker = NewMaker(board, cloneWallet, eventBus);
 		using var book = new OfferBook(board, Network.RegTest, eventBus, TimeSpan.FromHours(1));
 		await maker.StartAsync(cts.Token);
 		await book.StartAsync(cts.Token);
@@ -490,44 +495,40 @@ public class TakerMakerCoinjoinTests
 			await maker.FreshRoundAsync(cts.Token);
 			await book.FreshRoundAsync(cts.Token);
 
-			// The offer is listed for its one output: the coin of exactly the amount, not the larger one that could pay too.
+			// The wallet offers the coin with the fewest points, with a price for points gained and one for points lost.
 			var offer = Assert.Single(book.Offers);
-			Assert.Equal((OfferKind.Exit, Money.Coins(0.4m)), (offer.Kind, offer.Value));
+			Assert.Equal((OfferKind.Clone, Money.Coins(0.4m)), (offer.Kind, offer.Value));
+			Assert.Equal((50m, 100m), (offer.BuyRate, offer.SellRate));
 
-			var verifier = new KnownCoinsVerifier(exitWallet.Coins);
+			var verifier = new KnownCoinsVerifier(cloneWallet.Coins);
 			var taker = new TakerClient(new HttpMakerTransport(() => new HttpClient()), verifier, Network.RegTest, RandomnessProviders.Secure);
 			var result = await taker.CreateCoinjoinAsync(takerWallet, takerCoins, book.Offers, FeeRate, dropCostly: false, cts.Token);
 			var transaction = result.Transaction;
 			var plan = Assert.Single(result.Plan.Makers);
 
-			// The coin of 0.4 BTC is spent, and the wallet of the maker gets nothing back: the payment is its one output.
-			// The taker matched it with an output of its own.
-			Assert.Contains(transaction.Inputs, x => x.PrevOut == exitCoin.Outpoint);
+			// The coin of 0.4 BTC is spent and comes back as one output of its wallet. The taker matched it with an output
+			// of its own.
+			Assert.Contains(transaction.Inputs, x => x.PrevOut == cloneCoin.Outpoint);
 			Assert.Equal(2, transaction.Inputs.Count);
-			Assert.DoesNotContain(transaction.Outputs, x => exitWallet.OwnsScript(x.ScriptPubKey));
-			var paid = Assert.Single(transaction.Outputs, x => x.ScriptPubKey == payee.ScriptPubKey);
-			Assert.Equal(2, transaction.Outputs.Count(x => x.Value == paid.Value));
+			var cloned = Assert.Single(transaction.Outputs, x => cloneWallet.OwnsScript(x.ScriptPubKey));
+			Assert.Equal(2, transaction.Outputs.Count(x => x.Value == cloned.Value));
 			Assert.Single(plan.Outputs);
 
-			// What the maker owes is taken from the payment: the 43 vB of its output at the 2 sat/vB it posted (86 sats).
-			// The coin had 2 points and the payment has 1, and an Exit offer has no price for that.
-			Assert.Equal(Money.Satoshis(86), CoinjoinPlanner.MakerFee(plan));
-			Assert.Equal(Money.Zero, plan.PointsPayment);
-			Assert.Equal(Money.Coins(0.4m) - Money.Satoshis(86), plan.Entitlement);
-			Assert.Equal(plan.Entitlement, paid.Value);
+			// The maker pays none of the mining fee. Its output is one of a pair, which is worth 1 point where the coin
+			// had 3: the two points lost count 0.833. The maker asks 100 vB for the first point at the 2 sat/vB it posted,
+			// which is 200 sats: it is paid 166 sats.
+			Assert.Equal(Money.Zero, CoinjoinPlanner.MakerFee(plan));
+			Assert.Equal(Money.Satoshis(166), plan.PointsPayment);
+			Assert.Equal(Money.Coins(0.4m) + Money.Satoshis(166), plan.Entitlement);
+			Assert.Equal(plan.Entitlement, cloned.Value);
 
-			// The taker paid the 57.5 vB of the maker's input and for its own input and two outputs.
+			// The taker paid for the two inputs and the three outputs, and for the points.
 			Assert.Equal(Settlement.TransactionFee(2, 3, FeeRate), result.Plan.MiningFee);
-			Assert.Equal(-result.Plan.MiningFee + Money.Satoshis(86), result.Plan.TakerBalance);
+			Assert.Equal(-result.Plan.MiningFee - Money.Satoshis(166), result.Plan.TakerBalance);
+			Assert.Equal(Settlement.Fee(100.5m, FeeRate) + Money.Satoshis(166), CoinjoinPlanner.DirectCost(plan, FeeRate));
 
-			// The coinjoin is signed, not broadcast: the payment stays with the coin, as a payment of the whole coin.
-			Assert.Equal(exitCoin.Outpoint, exitWallet.MakerSettings.Payment!.Coin);
-			Assert.True(exitWallet.MakerSettings.Payment!.IsWholeCoin);
-
-			// It arrives: the payment is made, though with less than the amount the owner named.
-			exitCoin.SpenderTransaction = new SmartTransaction(transaction, Height.Mempool);
-			await maker.FreshRoundAsync(cts.Token);
-			Assert.Null(exitWallet.MakerSettings.Payment);
+			// The other coin of the wallet is no part of it.
+			Assert.All(cloneWallet.Coins, x => Assert.Equal(x == cloneCoin, x.CoinJoinInProgress));
 		}
 		finally
 		{
@@ -772,45 +773,51 @@ public class TakerMakerCoinjoinTests
 	}
 
 	[Fact]
-	public void ExitMakerThatPaysOutItsWholeCoinChecksWhatItSigns()
+	public void CloneMakerChecksWhatItSigns()
 	{
-		// A matched coin of 0.05 BTC with 4 points, and a payment of exactly 0.05 BTC: the whole coin leaves as one output.
+		// A matched coin of 0.05 BTC with 4 points that comes back as one output.
 		var maker = new KeyWallet(Settings);
 		var coin = maker.AddCoin(0.05m, matches: 2, points: 4);
-		using var payeeKey = new Key();
-		var payment = new TxOut(Money.Coins(0.05m), payeeKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86));
-		var check = new MakerCheck(maker, OfferKind.Exit, [coin], scriptCount: 2, payment);
+		var check = new MakerCheck(maker, OfferKind.Clone, [coin], scriptCount: 1);
 
-		// There is no change, so what the maker owes is taken from the payment: the 43 vB of its one output (86 sats).
-		// The payment and its match are a pair, worth 1 point where the coin had 4, and an Exit offer has no price for that.
-		Assert.Equal(Money.Satoshis(4_999_914), check.Verify([], others: [4_999_914], paid: 4_999_914));
-		Assert.Contains("owed", check.Refusal([], others: [4_999_913], paid: 4_999_913));
+		// The output and its match are a pair, worth 1 point where the coin had 4: the points lost count 1.083,
+		// which at 90 sats is 97.5 sats that the maker is paid. It pays none of the mining fee.
+		Assert.Equal(Money.Satoshis(5_000_097), check.Verify([5_000_097], others: [5_000_097]));
+		Assert.Contains("owed", check.Refusal([5_000_096], others: [5_000_096]));
 
 		// More than that may arrive: a taker that makes amounts equal adds the difference itself.
-		Assert.Equal(Money.Satoshis(4_999_914), check.Verify([], others: [4_999_990], paid: 4_999_990));
+		Assert.Equal(Money.Satoshis(5_000_097), check.Verify([5_000_150], others: [5_000_150]));
 
-		// A coinjoin that pays 10 sat/vB: the maker posted 2 and still pays 86 sats for its output.
-		Assert.Equal(Money.Satoshis(4_999_914), check.Verify([], others: [4_999_914], paid: 4_999_914, feeRate: new FeeRate(10m)));
+		// No other output has the value of its output: that is why a maker of a Clone offer does not sign,
+		// whatever it would be paid.
+		Assert.Contains("no private output", check.Refusal([5_100_000], others: [4_000_000]));
+		Assert.Contains("no private output", check.Refusal([5_000_097], others: [5_000_098]));
 
-		// The payment has no match, is missing, or is made twice.
-		Assert.Contains("no private output", check.Refusal([], others: [4_000_000], paid: 4_999_914));
-		Assert.Contains("payment", check.Refusal([], others: [4_999_914], paid: null));
+		// Two outputs are not the coin that it offered to clone, and neither is none.
+		Assert.Contains("exactly one output", check.Refusal([3_000_000, 2_000_097], others: [3_000_000, 2_000_097]));
+		Assert.Contains("exactly one output", check.Refusal([], others: [5_000_097]));
 
-		// The wallet gets nothing back: an output to one of its own addresses is not what it asked for.
-		Assert.Contains("no other output", check.Refusal([1_000_000], others: [3_999_914], paid: 3_999_914));
-
-		// A maker that posted 3 sat/vB pays 129 sats.
+		// What the coinjoin pays the miners changes nothing of what the maker is owed, and neither does the fee rate
+		// it posted, but for the coinjoins it joins: it pays no mining fee and is paid no penalty.
+		Assert.Equal(Money.Satoshis(5_000_097), check.Verify([5_000_097], others: [5_000_097], feeRate: new FeeRate(10m)));
+		Assert.Contains("lower fee rate", check.Refusal([5_000_097], others: [5_000_097], feeRate: new FeeRate(1.999m)));
 		var other = new KeyWallet(Settings);
-		var posted3 = new MakerCheck(other, OfferKind.Exit, [other.AddCoin(0.05m, matches: 2, points: 4)], scriptCount: 2, payment, offerFeeRate: new FeeRate(3m));
-		Assert.Equal(Money.Satoshis(4_999_871), posted3.Verify([], others: [4_999_871], paid: 4_999_871, feeRate: new FeeRate(3m)));
-		Assert.Contains("owed", posted3.Refusal([], others: [4_999_870], paid: 4_999_870, feeRate: new FeeRate(3m)));
+		var posted3 = new MakerCheck(other, OfferKind.Clone, [other.AddCoin(0.05m, matches: 2, points: 4)], scriptCount: 1, offerFeeRate: new FeeRate(3m));
+		Assert.Equal(Money.Satoshis(5_000_097), posted3.Verify([5_000_097], others: [5_000_097], feeRate: new FeeRate(3m)));
+		Assert.Contains("owed", posted3.Refusal([5_000_096], others: [5_000_096], feeRate: new FeeRate(3m)));
 
-		// A coin without points that leaves in a group of three: the other input is matched too, so the payment
-		// carries 2 points, which count 1.5 at 40 sats. They are taken from the payment as well.
+		// A coin without points that comes back in a group of three: the other input is matched too, so the output
+		// carries 2 points, which count 1.5. At 40 sats the maker pays 60 sats for them.
 		var fresh = new KeyWallet(Settings);
-		var gains = new MakerCheck(fresh, OfferKind.Exit, [fresh.AddCoin(0.05m, matches: 2, points: 0)], scriptCount: 2, payment);
-		Assert.Equal(Money.Satoshis(4_999_854), gains.Verify([], others: [4_999_854, 4_999_854], paid: 4_999_854));
-		Assert.Contains("owed", gains.Refusal([], others: [4_999_853, 4_999_853], paid: 4_999_853));
+		var gains = new MakerCheck(fresh, OfferKind.Clone, [fresh.AddCoin(0.05m, matches: 2, points: 0)], scriptCount: 1);
+		Assert.Equal(Money.Satoshis(4_999_940), gains.Verify([4_999_940], others: [4_999_940, 4_999_940]));
+		Assert.Contains("owed", gains.Refusal([4_999_939], others: [4_999_939, 4_999_939]));
+
+		// A coin that comes back with the points it had is owed its amount, to the sat.
+		var same = new KeyWallet(Settings);
+		var keeps = new MakerCheck(same, OfferKind.Clone, [same.AddCoin(0.05m, matches: 2, points: 2)], scriptCount: 1);
+		Assert.Equal(Money.Coins(0.05m), keeps.Verify([5_000_000], others: [5_000_000, 5_000_000]));
+		Assert.Contains("owed", keeps.Refusal([4_999_999], others: [4_999_999, 4_999_999]));
 	}
 
 	private static MakerService NewMaker(IOfferBoard board, IMarketWallet wallet, EventBus eventBus) =>

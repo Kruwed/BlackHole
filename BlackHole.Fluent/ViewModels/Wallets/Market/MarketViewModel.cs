@@ -46,6 +46,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 
 	[AutoNotify] private bool _offerSplit;
 	[AutoNotify] private bool _offerMerge;
+	[AutoNotify] private bool _offerClone;
 
 	/// <summary>The payment of an Exit offer, as typed: where it goes and how many BTC.</summary>
 	[AutoNotify] private string _paymentAddress = "";
@@ -110,6 +111,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 		_offerEntry = settings.OfferEntry;
 		_offerSplit = settings.OfferSplit;
 		_offerMerge = settings.OfferMerge;
+		_offerClone = settings.OfferClone;
 
 		if (!IsMarketAvailable)
 		{
@@ -119,7 +121,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 
 		// What the owner decides is saved and listed as soon as it is a complete answer: all the fields are numbers.
 		this.WhenAnyValue(x => x.IsMakerEnabled, x => x.BuyRate, x => x.SellRate, x => x.MakerFeeRate).ToSignal()
-			.Merge(this.WhenAnyValue(x => x.OfferEntry, x => x.OfferSplit, x => x.OfferMerge).ToSignal())
+			.Merge(this.WhenAnyValue(x => x.OfferEntry, x => x.OfferSplit, x => x.OfferMerge, x => x.OfferClone).ToSignal())
 			.Skip(2)
 			.Do(_ => _isEdited = true)
 			.Throttle(TimeSpan.FromMilliseconds(700))
@@ -296,7 +298,8 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			FeeRate = feeRate,
 			OfferEntry = OfferEntry,
 			OfferSplit = OfferSplit,
-			OfferMerge = OfferMerge
+			OfferMerge = OfferMerge,
+			OfferClone = OfferClone
 		});
 	}
 
@@ -375,20 +378,17 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			OfferEntry = settings.OfferEntry;
 			OfferSplit = settings.OfferSplit;
 			OfferMerge = settings.OfferMerge;
+			OfferClone = settings.OfferClone;
 			_isEdited = false;
 		}
 
 		// A payment is gone from the settings when a coinjoin that makes it spent its coin.
 		HasPayment = settings.Payment is not null;
-		var offers = MakerLiquidity.SelectOffers(_wallet.Coins, settings, _wallet.Network);
-
-		// A payment of exactly the amount of a matched coin takes the whole coin.
 		PaymentStatus = settings.Payment is { } payment
-			? (payment.IsWholeCoin || offers.Any(x => x.Kind == OfferKind.Exit && x.Coins[0].Amount == payment.Amount)
-					? "Pays out the whole coin of "
-					: "Pays ")
-				+ $"{payment.Amount.ToFormattedString()} BTC to {payment.Address[..12]}…{payment.Address[^6..]}{(payment.Coin is null ? "" : " (signed)")}"
+			? $"Pays {payment.Amount.ToFormattedString()} BTC to {payment.Address[..12]}…{payment.Address[^6..]}{(payment.Coin is null ? "" : " (signed)")}"
 			: "";
+
+		var offers = MakerLiquidity.SelectOffers(_wallet.Coins, settings, _wallet.Network);
 
 		var offered = string.Join("  ·  ", offers.Select(x => $"{x.Kind} {x.Value.ToFormattedString()} BTC"));
 

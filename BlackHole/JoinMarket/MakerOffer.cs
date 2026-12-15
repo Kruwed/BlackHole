@@ -12,9 +12,9 @@ namespace BlackHole.JoinMarket;
 /// <param name="Endpoint">The onion service of the maker, host and port.</param>
 /// <param name="OfferId">The name of the offer among the offers of its maker.</param>
 /// <param name="Value">
-/// Entry and Split: the value of the one coin the maker brings. Merge: the value of the larger of the two coins
+/// Entry, Split and Clone: the value of the one coin the maker brings. Merge: the value of the larger of the two coins
 /// that become one output. Exit: the value of the larger of its two outputs, the payment or the change (the change
-/// before mining fees and the payment for points); a payment that is the whole coin is listed for the coin.
+/// before mining fees and the payment for points).
 /// </param>
 /// <param name="BuyRate">
 /// What the maker pays for the first point that a coin gains, in virtual bytes of mining fee at the fee rate of the offer.
@@ -22,7 +22,7 @@ namespace BlackHole.JoinMarket;
 /// </param>
 /// <param name="SellRate">
 /// What the maker asks for the first point of a coin that loses points, in virtual bytes of mining fee at the fee rate
-/// of the offer, on the same scale. Only Merge and Split offers have it.
+/// of the offer, on the same scale. Merge, Split and Clone offers have it.
 /// </param>
 /// <param name="FeeRate">
 /// The mining fee rate of the offer. The maker joins no coinjoin that pays the miners less. Where the maker pays a part
@@ -49,10 +49,11 @@ public record MakerOffer(
 
 	/// <summary>
 	/// Tells these listings from the ones of the first protocol, which had one kind of offer, and from those of earlier
-	/// rules of this one (prices in sats; one price for every point; other shares of the mining fee): a wallet reads
-	/// only the offers whose rules it applies.
+	/// rules of this one (prices in sats; one price for every point; other shares of the mining fee; Exit offers that
+	/// could pay out a whole coin as one output, where there are Clone offers now): a wallet reads only the offers
+	/// whose rules it applies.
 	/// </summary>
-	public const string OfferType = "joinmarket-ap-5";
+	public const string OfferType = "joinmarket-ap-6";
 
 	public const int MaxOffersPerMaker = 16;
 

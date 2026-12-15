@@ -9,10 +9,7 @@ namespace BlackHole.JoinMarket;
 /// <param name="SellPrice">
 /// Sats for the first point of a coin. A maker: what it asks for points lost. The taker: what losing points of its own costs it.
 /// </param>
-/// <param name="Payment">
-/// Exit: the exact amount of the payment. When it is exactly the amount of the coin, the payment takes the whole coin:
-/// it is the one output of the maker, and what the maker owes is taken from it.
-/// </param>
+/// <param name="Payment">Exit: the exact amount of the payment.</param>
 /// <param name="OfferFeeRate">
 /// A maker: the mining fee rate it posted with its offer. It is in no coinjoin that pays less, and it pays this rate
 /// for its own part of the mining fee. Its two prices are counted at this rate already. The taker has none.
@@ -29,10 +26,6 @@ public record CoinjoinParticipant(
 	public bool IsTaker => Kind is null;
 
 	public Money InputSum => Inputs.Sum(x => x.Amount);
-
-	/// <summary>An Exit offer whose payment is the whole coin: the maker has the payment as its one output and no change.</summary>
-	public bool IsWholeCoinExit =>
-		Kind == OfferKind.Exit && Payment is { } payment && Settlement.ExitOutputCount(InputSum, payment) == 1;
 }
 
 /// <param name="Outputs">The outputs of the participant. Those of an Exit offer are the payment and then the change.</param>
@@ -88,11 +81,11 @@ public record CoinjoinPlan(
 /// </para>
 /// <para>
 /// How the amounts are found. Entry and Split makers take what the taker gives them: either their whole amount as one output,
-/// or the amount of somebody else (an "anchor") and the rest as a second output. Merge and Exit makers bring their amounts
-/// with them: a Merge maker and an Exit maker whose payment is its whole coin have one output, which is what they are owed.
+/// or the amount of somebody else (an "anchor") and the rest as a second output. Merge, Clone and Exit makers bring their
+/// amounts with them: a Merge or Clone maker has one output, which is what it is owed, an Exit maker its payment and the rest.
 /// Amounts that are close enough are made equal: the taker adds the difference. The taker then gives itself
 /// outputs of the amounts that still need a match, and of other amounts where that pays, and keeps the rest.
-/// An Entry or Split maker needs a match for one of its outputs, a Merge or Exit maker for every output it has.
+/// An Entry or Split maker needs a match for one of its outputs, a Merge, Clone or Exit maker for every output it has.
 /// Which participants are anchors is tried out. What everyone is owed depends on the matches, and the matches depend on the
 /// amounts, so every try is made with a guess and made again with what came out, until nothing changes.
 /// </para>
@@ -264,10 +257,7 @@ public static class CoinjoinPlanner
 		/// <summary>What the taker keeps after everything else.</summary>
 		TakerLevel,
 
-		/// <summary>
-		/// The whole amount of an Entry or Split maker, or the one output of a Merge maker or of an Exit maker
-		/// whose payment is its whole coin.
-		/// </summary>
+		/// <summary>The whole amount of an Entry or Split maker, or the one output of a Merge or Clone maker.</summary>
 		Whole,
 		Payment,
 		Change
@@ -320,7 +310,7 @@ public static class CoinjoinPlanner
 				// the mining fee itself or is paid a penalty.
 				var ownFeeRate = Settlement.IsSettledAtOwnFeeRate(kind) ? maker.OfferFeeRate!.FeePerK.Satoshi : 0;
 
-				if (kind == OfferKind.Exit && !maker.IsWholeCoinExit)
+				if (kind == OfferKind.Exit)
 				{
 					// A payment has its exact amount whoever makes it.
 					var payment = maker.Payment!.Satoshi;
@@ -540,7 +530,7 @@ public static class CoinjoinPlanner
 				switch (_makers[k].Kind!.Value)
 				{
 					case OfferKind.Merge:
-					case OfferKind.Exit when _makers[k].IsWholeCoinExit:
+					case OfferKind.Clone:
 						if (owed < _minOutput)
 						{
 							return false;
@@ -695,8 +685,8 @@ public static class CoinjoinPlanner
 				joinedSum += amount;
 			}
 
-			// The makers that have no private output without the taker. A Merge or Exit maker needs a match for every
-			// output it has: an Exit maker for its payment and for its change.
+			// The makers that have no private output without the taker. A Merge, Clone or Exit maker needs a match for
+			// every output it has: an Exit maker for its payment and for its change.
 			for (var k = 0; k < _makers.Length; k++)
 			{
 				var own = units.Where(x => x.Owner == k).ToArray();
@@ -856,9 +846,8 @@ public static class CoinjoinPlanner
 				var outputs = described[k];
 
 				// What every maker checks before it signs.
-				if (outputs.Length < 1
+				if (outputs.Length < Settlement.MinOutputCount(kind)
 					|| outputs.Length > Settlement.MaxOutputCount(kind)
-					|| (kind == OfferKind.Exit && outputs.Length != Settlement.ExitOutputCount(maker.InputSum, maker.Payment!))
 					|| !outputs.Any(x => x.IsPrivate)
 					|| (Settlement.NeedsEveryOutputPrivate(kind) && !outputs.All(x => x.IsPrivate))
 					|| makerOutputs[k].Sum() < owed[k])

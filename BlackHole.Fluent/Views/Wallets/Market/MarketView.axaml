@@ -43,7 +43,7 @@
 
           <TextBlock Text="Ask for the first point" VerticalAlignment="Center" Margin="20 0 0 0" Opacity="0.8" />
           <TextBox Text="{Binding SellRate}" Width="78" VerticalAlignment="Center" TextAlignment="Right"
-                   ToolTip.Tip="What this wallet asks when a coin loses anonymity points in a taker's coinjoin, in its Merge and Split offers: the price of the first point of a coin, in virtual bytes of mining fee at its fee rate. The points a coin loses count like the points a coin gains: each further point less. It is also what losing points on its own coins costs this wallet when it chooses offers as a taker." />
+                   ToolTip.Tip="What this wallet asks when a coin loses anonymity points in a taker's coinjoin, in its Merge, Split and Clone offers: the price of the first point of a coin, in virtual bytes of mining fee at its fee rate. The points a coin loses count like the points a coin gains: each further point less. It is also what losing points on its own coins costs this wallet when it chooses offers as a taker." />
           <TextBlock Text="vB" VerticalAlignment="Center" Opacity="0.6" />
 
           <TextBlock Text="Fee rate" VerticalAlignment="Center" Margin="20 0 0 0" Opacity="0.8" />
@@ -59,14 +59,15 @@
                     ToolTip.Tip="Offer the largest matched coin. It comes back as one or two outputs. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost. If one of two outputs has no match, the taker pays this wallet 57.5 vB at its fee rate." />
           <CheckBox IsChecked="{Binding OfferMerge}" Content="Merge" VerticalAlignment="Center"
                     ToolTip.Tip="Offer the two smallest matched coins. They come back as one output. The offer is listed for the larger of the two. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost." />
+          <CheckBox IsChecked="{Binding OfferClone}" Content="Clone" VerticalAlignment="Center"
+                    ToolTip.Tip="Offer a matched coin to be mixed again as it is: of the matched coins that no other offer of this wallet takes, the one with the fewest points. It comes back as one output and no coin more. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost. It signs only if the output has a match." />
 
           <!-- Exit: a payment that a matched coin makes inside the coinjoin of a taker -->
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !HasPayment}">
             <TextBlock Text="Exit: pay" VerticalAlignment="Center" Opacity="0.8" />
             <TextBox Text="{Binding PaymentAddress}" Width="250" VerticalAlignment="Center" Watermark="Taproot address"
                      ToolTip.Tip="Offer a matched coin that pays this address inside a taker's coinjoin. This wallet signs only if the payment and the change both have a match. It pays the mining fee of the two (86 vB) at its fee rate and for the points they gain." />
-            <TextBox Text="{Binding PaymentAmount}" Width="96" VerticalAlignment="Center" TextAlignment="Right" Watermark="BTC"
-                     ToolTip.Tip="The exact amount of the payment. If it is exactly the amount of a matched coin, the whole coin is paid out as one output: this wallet then pays the mining fee of that output (43 vB) and for its points out of the payment, so a little less arrives." />
+            <TextBox Text="{Binding PaymentAmount}" Width="96" VerticalAlignment="Center" TextAlignment="Right" Watermark="BTC" />
             <Button Content="Offer" Command="{Binding OfferPaymentCommand}" Padding="10 5" VerticalAlignment="Center" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasPayment}">
@@ -103,7 +104,7 @@
       <TextBlock Grid.Column="4" Classes="columnHeader" Text="Pays for the first point"
                  ToolTip.Tip="What the maker pays for the first anonymity point a coin gains, in virtual bytes of mining fee at the fee rate of the offer: 7 vB in an offer of 2 sat/vB are 14 sats. Each further point of the coin costs less: the second half of that, the third a third. All 696 cost 7.1 times this." />
       <TextBlock Grid.Column="5" Classes="columnHeader" Text="Asks for the first point"
-                 ToolTip.Tip="What the maker asks when a coin loses anonymity points: the price of the first point of a coin, in virtual bytes of mining fee at the fee rate of the offer. Each further point counts less. Only Merge and Split offers ask for it." />
+                 ToolTip.Tip="What the maker asks when a coin loses anonymity points: the price of the first point of a coin, in virtual bytes of mining fee at the fee rate of the offer. Each further point counts less. Merge, Split and Clone offers ask for it." />
       <TextBlock Grid.Column="6" Classes="columnHeader" Text="Fee rate"
                  ToolTip.Tip="The mining fee rate of the offer. Its maker joins no coinjoin that pays the miners less. In a coinjoin that pays more, an Entry or Exit maker still pays this rate for its own part of the mining fee. A Split maker that is left with a change output is paid 57.5 vB at this rate. The two prices for points are counted at this rate too." />
       <TextBlock Grid.Column="7" Classes="columnHeader" Text="Listed" />

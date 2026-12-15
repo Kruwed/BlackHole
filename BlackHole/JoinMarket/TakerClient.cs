@@ -352,14 +352,12 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 		{
 			var paymentItem = answer["payment"] as JsonObject ?? throw new InvalidOperationException("The maker does not tell the payment of its Exit offer.");
 			payment = Money.Satoshis(CoinjoinMessages.GetLong(paymentItem, "amount"));
-
-			// A payment of exactly the amount of the coin takes the whole coin. Any other leaves a change.
-			if (payment < Settlement.MinOutput || (payment != inputSum && payment > inputSum - Settlement.MinOutput))
+			if (payment < Settlement.MinOutput || payment > inputSum - Settlement.MinOutput)
 			{
 				throw new InvalidOperationException("The payment of the maker does not fit its coin.");
 			}
 
-			// The outputs of the maker in their order: the payment, then the change if there is one.
+			// The outputs of the maker in their order: the payment, then the change.
 			// The offer is listed for the larger of the two.
 			scripts.Insert(0, CoinjoinMessages.GetScript(paymentItem, "script"));
 			listed = Money.Max(payment, inputSum - payment);
@@ -375,8 +373,7 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 			throw new InvalidOperationException("The maker does not stand by its offer.");
 		}
 
-		var outputsToPay = payment is null ? Settlement.MaxOutputCount(offer.Kind) : Settlement.ExitOutputCount(inputSum, payment);
-		if (scripts.Count < outputsToPay || scripts.Distinct().Count() != scripts.Count || scripts.Any(x => !x.IsScriptType(ScriptType.Taproot)))
+		if (scripts.Count < Settlement.MaxOutputCount(offer.Kind) || scripts.Distinct().Count() != scripts.Count || scripts.Any(x => !x.IsScriptType(ScriptType.Taproot)))
 		{
 			throw new InvalidOperationException("The maker did not give the addresses its kind of offer needs.");
 		}

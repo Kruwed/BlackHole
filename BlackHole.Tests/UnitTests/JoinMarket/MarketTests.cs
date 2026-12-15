@@ -50,15 +50,18 @@ public class MarketTests
 
 		Assert.True(MakerOffer.TryFromNostrEvent(signed, Network.Main, out var read));
 		Assert.Equal(offers, read);
-		Assert.Equal([OfferKind.Entry, OfferKind.Exit, OfferKind.Merge, OfferKind.Split], read.Select(x => x.Kind));
-		Assert.Equal([2m, 2.5m, 2m, 12.345m], read.Select(x => x.FeeRate.SatoshiPerByte));
+		Assert.Equal([OfferKind.Entry, OfferKind.Exit, OfferKind.Merge, OfferKind.Split, OfferKind.Clone], read.Select(x => x.Kind));
+		Assert.Equal([2m, 2.5m, 2m, 12.345m, 2m], read.Select(x => x.FeeRate.SatoshiPerByte));
 
 		// The fee rate is a part of the offer like its prices: name, kind, value, the two prices, the fee rate.
 		var offerTags = signed.Tags.Where(x => x.TagIdentifier == "offer").ToArray();
 		// The prices are virtual bytes of mining fee for the first point of a coin, at the fee rate next to them.
 		Assert.Equal(["exit", "exit", "70000000", "7.5", "0", "2.5"], offerTags[1].Data);
 		Assert.Equal(["split", "split", "100000000", "7.5", "14.25", "12.345"], offerTags[3].Data);
-		Assert.Equal("joinmarket-ap-5", signed.Tags.Single(x => x.TagIdentifier == "type").Data[0]);
+
+		// A Clone offer has a price for the points it loses, like Merge and Split offers.
+		Assert.Equal(["clone", "clone", "60000000", "7.5", "14.25", "2"], offerTags[4].Data);
+		Assert.Equal("joinmarket-ap-6", signed.Tags.Single(x => x.TagIdentifier == "type").Data[0]);
 		Assert.Equal((18.75m, 0m), (read[1].BuyPrice, read[1].SellPrice));
 		Assert.Equal((92.5875m, 175.91625m), (read[3].BuyPrice, read[3].SellPrice));
 		Assert.DoesNotContain(signed.Tags, x => x.TagIdentifier is "minfeerate" or "maxfeerate");
@@ -121,8 +124,9 @@ public class MarketTests
 		Assert.False(await IsAcceptedAsync([split with { BuyRate = -1m }]));
 
 		// A listing under earlier rules of this protocol is no listing here: one that named its prices in sats for a point,
-		// and one whose makers paid one price for every point and other shares of the mining fee.
-		foreach (var earlier in new[] { "joinmarket-ap-2", "joinmarket-ap-3", "joinmarket-ap-4" })
+		// one whose makers paid one price for every point and other shares of the mining fee, and one whose Exit offers
+		// could pay out a whole coin as one output, which is a Clone offer now.
+		foreach (var earlier in new[] { "joinmarket-ap-2", "joinmarket-ap-3", "joinmarket-ap-4", "joinmarket-ap-5" })
 		{
 			var underEarlierRules = MakerOffer.ToNostrEvent([split]);
 			underEarlierRules.Tags.First(x => x.TagIdentifier == "type").Data[0] = earlier;
@@ -179,7 +183,7 @@ public class MarketTests
 
 		var old = At(key1, 20, (OfferKind.Split, 9m), (OfferKind.Entry, 4m));
 		var newest = At(key1, 1, (OfferKind.Split, 1m));
-		var other = At(key2, 5, (OfferKind.Split, 2m), (OfferKind.Entry, 0.5m), (OfferKind.Merge, 3m));
+		var other = At(key2, 5, (OfferKind.Split, 2m), (OfferKind.Entry, 0.5m), (OfferKind.Merge, 3m), (OfferKind.Clone, 6m));
 		var expired = At(key3, 31, (OfferKind.Split, 7m));
 		var fromTheFuture = At(key4, -6, (OfferKind.Split, 8m));
 
@@ -191,7 +195,7 @@ public class MarketTests
 
 		// One kind after the other, the largest value first. The old listing of the first maker is gone as a whole.
 		var offers = OfferBook.Read(events, Network.Main, now);
-		Assert.Equal([other[1], other[2], other[0], newest[0]], offers);
+		Assert.Equal([other[1], other[2], other[0], newest[0], other[3]], offers);
 	}
 
 	[Fact]
@@ -244,25 +248,23 @@ public class MarketTests
 		Assert.Equal([two[0]], offers[0].Coins);
 		Assert.Equal(Money.Coins(1.2m), offers[0].Value);
 		Assert.Equal(withPayment.Payment, offers[0].Payment);
-		Assert.Equal(2, Settlement.ExitOutputCount(two[0].Amount, withPayment.Payment!.Amount));
 		Assert.Equal([one[0], three[0]], offers[2].Coins);
 		Assert.Equal(Money.Coins(3m), offers[2].Value);
 
-		// A payment of exactly the amount of a matched coin: that coin leaves as a whole, as its one output.
-		// A smaller coin could not pay it and a larger one is not taken for it.
-		foreach (var (coin, btc) in new[] { (two[0], 2m), (five[0], 5m), (one[0], 1m) })
+		// An Exit offer has a payment and a change. A payment of exactly the amount of a matched coin, or of little less,
+		// is made from the next larger coin, or from none if there is no larger one: a coin that is to come back
+		// as one output is a Clone offer.
+		foreach (var payment in new[] { Money.Coins(2m), Money.Coins(2m) - Money.Satoshis(1) })
 		{
-			var whole = new ExitPayment(payTo, Money.Coins(btc));
-			offers = MakerLiquidity.SelectOffers(all, settings with { Payment = whole }, Network.RegTest);
-			Assert.Equal((OfferKind.Exit, Money.Coins(btc)), (offers[0].Kind, offers[0].Value));
-			Assert.Equal([coin], offers[0].Coins);
-			Assert.Equal(1, Settlement.ExitOutputCount(coin.Amount, whole.Amount));
+			offers = MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(payTo, payment) }, Network.RegTest);
+			Assert.Equal((OfferKind.Exit, payment), (offers[0].Kind, offers[0].Value));
+			Assert.Equal([three[0]], offers[0].Coins);
 		}
 
-		// A sat less is a payment with a change: from the next larger coin, or from none if the change could not be paid out.
-		offers = MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(payTo, Money.Coins(2m) - Money.Satoshis(1)) }, Network.RegTest);
-		Assert.Equal([three[0]], offers[0].Coins);
-		Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(payTo, Money.Coins(5m) - Money.Satoshis(1)) }, Network.RegTest), x => x.Kind == OfferKind.Exit);
+		foreach (var payment in new[] { Money.Coins(5m), Money.Coins(5m) - Money.Satoshis(1) })
+		{
+			Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(payTo, payment) }, Network.RegTest), x => x.Kind == OfferKind.Exit);
+		}
 
 		offers = MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(payTo, Money.Coins(0.3m)) }, Network.RegTest);
 		Assert.Equal([one[0]], offers[0].Coins);
@@ -284,7 +286,21 @@ public class MarketTests
 		Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(segwit, Money.Coins(0.3m)) }, Network.RegTest), x => x.Kind == OfferKind.Exit);
 		Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(NewAddress(Network.Main), Money.Coins(0.3m)) }, Network.RegTest), x => x.Kind == OfferKind.Exit);
 
-		// The owner decides which kinds are listed. Merge is off unless asked for.
+		// Clone: a matched coin that is left when the other offers have theirs. Here that is one coin.
+		var withClone = settings with { OfferClone = true };
+		offers = MakerLiquidity.SelectOffers(all, withClone, Network.RegTest);
+		Assert.Equal(["split", "merge", "clone", "entry"], offers.Select(x => x.Id));
+		Assert.Equal((OfferKind.Clone, Money.Coins(3m)), (offers[2].Kind, offers[2].Value));
+		Assert.Equal([three[0]], offers[2].Coins);
+		Assert.Null(offers[2].Payment);
+
+		// With a payment that takes that coin, the Merge offer has the two smallest of the rest and nothing is left to clone.
+		offers = MakerLiquidity.SelectOffers(all, withClone with { Payment = new ExitPayment(payTo, Money.Coins(2.5m)) }, Network.RegTest);
+		Assert.Equal(["exit", "split", "merge", "entry"], offers.Select(x => x.Id));
+		Assert.Equal(["clone"], MakerLiquidity.SelectOffers(five, withClone with { OfferSplit = false }, Network.RegTest).Select(x => x.Id));
+		Assert.Equal(["split"], MakerLiquidity.SelectOffers(five, withClone, Network.RegTest).Select(x => x.Id));
+
+		// The owner decides which kinds are listed. Merge and Clone are off unless asked for.
 		Assert.Equal(["split", "entry"], MakerLiquidity.SelectOffers(all, MakerSettings.Default, Network.RegTest).Select(x => x.Id));
 		Assert.Equal(["merge"], MakerLiquidity.SelectOffers(all, settings with { OfferEntry = false, OfferSplit = false }, Network.RegTest).Select(x => x.Id));
 		Assert.Equal([one[0], two[0]], MakerLiquidity.SelectOffers(all, settings with { OfferEntry = false, OfferSplit = false }, Network.RegTest)[0].Coins);
@@ -293,6 +309,45 @@ public class MarketTests
 		// One matched coin is not enough for a Merge offer.
 		Assert.Equal(["split"], MakerLiquidity.SelectOffers(five, settings, Network.RegTest).Select(x => x.Id));
 		Assert.Empty(MakerLiquidity.SelectOffers(tiny, settings, Network.RegTest));
+	}
+
+	[Fact]
+	public void WalletClonesTheCoinThatHasTheMostToGain()
+	{
+		// A coin is cloned to be mixed again: the one with the fewest points gains the most by that.
+		var settings = MakerSettings.Default with { Enabled = true, OfferEntry = false, OfferSplit = false, OfferClone = true };
+		var four = Coins(100, [4m, 4m], own: [0]);
+		var two = Coins(100, [2m, 2m], own: [0]);
+		var one = Coins(100, [1m, 1m], own: [0]);
+		var half = Coins(100, [0.5m, 0.5m], own: [0]);
+		four[0].AnonymityPoints = 9;
+		two[0].AnonymityPoints = 3;
+		one[0].AnonymityPoints = 3;
+		half[0].AnonymityPoints = 40;
+		SmartCoin[] all = [.. half, .. one, .. two, .. four];
+
+		// Of the two coins with 3 points, the larger one.
+		var clone = Assert.Single(MakerLiquidity.SelectOffers(all, settings, Network.RegTest));
+		Assert.Equal(("clone", OfferKind.Clone, Money.Coins(2m)), (clone.Id, clone.Kind, clone.Value));
+		Assert.Equal([two[0]], clone.Coins);
+
+		// The Split offer has the largest matched coin and the Merge offer the two smallest of the rest, whatever their
+		// points are. The Clone offer takes from what they leave.
+		var offers = MakerLiquidity.SelectOffers(all, settings with { OfferSplit = true }, Network.RegTest);
+		Assert.Equal(["split", "clone"], offers.Select(x => x.Id));
+		Assert.Equal([four[0]], offers[0].Coins);
+		Assert.Equal([two[0]], offers[1].Coins);
+
+		offers = MakerLiquidity.SelectOffers(all, settings with { OfferSplit = true, OfferMerge = true }, Network.RegTest);
+		Assert.Equal(["split", "merge", "clone"], offers.Select(x => x.Id));
+		Assert.Equal([four[0]], offers[0].Coins);
+		Assert.Equal([half[0], one[0]], offers[1].Coins);
+		Assert.Equal([two[0]], offers[2].Coins);
+
+		// A coin without a match is no coin to clone: it enters the pool with an Entry offer.
+		var unmatched = Coins(100, [3m, 0.7m], own: [0]);
+		Assert.Empty(MakerLiquidity.SelectOffers(unmatched, settings, Network.RegTest));
+		Assert.Equal(["entry"], MakerLiquidity.SelectOffers(unmatched, settings with { OfferEntry = true }, Network.RegTest).Select(x => x.Id));
 	}
 
 	[Fact]
@@ -426,7 +481,8 @@ public class MarketTests
 			FeeRate: 2.5m,
 			OfferEntry: false,
 			OfferMerge: true,
-			Payment: new ExitPayment(NewAddress(Network.Main), Money.Coins(0.3m), new OutPoint(uint256.One, 2)));
+			Payment: new ExitPayment(NewAddress(Network.Main), Money.Coins(0.3m), new OutPoint(uint256.One, 2)),
+			OfferClone: true);
 
 		var json = JsonEncoder.ToString(settings, Encode.MakerSettings);
 		Assert.Equal(settings, JsonDecoder.FromString(json, Decode.MakerSettings));
@@ -461,10 +517,20 @@ public class MarketTests
 		byHand["SellRateVBytesFirstPoint"] = -1m;
 		Assert.Equal(startsAgain, JsonDecoder.FromString(byHand.ToJsonString(), Decode.MakerSettings));
 
-		// A payment that takes a whole coin, signed into a coinjoin, survives as that.
-		var whole = settings with { Payment = settings.Payment! with { IsWholeCoin = true } };
-		Assert.Equal(whole, JsonDecoder.FromString(JsonEncoder.ToString(whole, Encode.MakerSettings), Decode.MakerSettings));
-		Assert.False(JsonDecoder.FromString(json, Decode.MakerSettings)!.Payment!.IsWholeCoin);
+		// A wallet that was saved before there were Clone offers lists none until its owner asks for one.
+		var beforeClone = JsonNode.Parse(json)!.AsObject();
+		Assert.True(beforeClone.Remove("OfferClone"));
+		Assert.Equal(settings with { OfferClone = false }, JsonDecoder.FromString(beforeClone.ToJsonString(), Decode.MakerSettings));
+
+		// A wallet that was saved when an Exit offer could pay out a whole coin as one output, and that had signed such
+		// a coinjoin: less than the amount of the payment arrives with it, so the payment would pass for one that was not
+		// made and would be made again. It is not asked for any more. A payment that was not signed that way stays.
+		var signedWholeCoin = JsonNode.Parse(json)!.AsObject();
+		signedWholeCoin["Payment"]!["IsWholeCoin"] = true;
+		Assert.Equal(settings with { Payment = null }, JsonDecoder.FromString(signedWholeCoin.ToJsonString(), Decode.MakerSettings));
+		signedWholeCoin["Payment"]!["IsWholeCoin"] = false;
+		Assert.Equal(settings, JsonDecoder.FromString(signedWholeCoin.ToJsonString(), Decode.MakerSettings));
+		Assert.False(saved["Payment"]!.AsObject().ContainsKey("IsWholeCoin"));
 
 		// A wallet that was saved when a maker named a lowest and a highest fee rate keeps the lowest as its fee rate.
 		var earlier = JsonNode.Parse(json)!.AsObject();
@@ -571,7 +637,8 @@ public class MarketTests
 		NewOffer(key, network, OfferKind.Entry, 0.4m),
 		NewOffer(key, network, OfferKind.Exit, 0.7m),
 		NewOffer(key, network, OfferKind.Merge, 1.5m),
-		NewOffer(key, network, OfferKind.Split, 1m)
+		NewOffer(key, network, OfferKind.Split, 1m),
+		NewOffer(key, network, OfferKind.Clone, 0.6m)
 	];
 
 	private static MakerOffer NewOffer(ECPrivKey key, Network network, OfferKind kind, decimal btc) =>

@@ -1,6 +1,6 @@
 namespace BlackHole.JoinMarket;
 
-/// <summary>The four kinds of offers a maker can list. The kind tells what the maker brings, what it accepts and who pays which mining fee.</summary>
+/// <summary>The five kinds of offers a maker can list. The kind tells what the maker brings, what it accepts and who pays which mining fee.</summary>
 public enum OfferKind
 {
 	/// <summary>
@@ -10,9 +10,8 @@ public enum OfferKind
 	Entry,
 
 	/// <summary>
-	/// One matched coin leaves the pool as a payment and its change, or as a payment that is the whole coin. The maker
-	/// decides the payment and pays the mining fee of its outputs, every one of which must be private. It pays for
-	/// the points it gains.
+	/// One matched coin leaves the pool as a payment and its change. The maker decides the payment and pays the mining
+	/// fee of the two outputs, which must both be private. It pays for the points it gains.
 	/// </summary>
 	Exit,
 
@@ -26,7 +25,14 @@ public enum OfferKind
 	/// One matched coin becomes up to 2 outputs that the taker makes. The taker pays all the mining fees. The maker pays
 	/// for points it gains and is paid for points it loses.
 	/// </summary>
-	Split
+	Split,
+
+	/// <summary>
+	/// One matched coin comes back as one output of the same owner, which must be private: a coin is remixed without
+	/// a coin more or less. The taker pays all the mining fees. The maker pays for points it gains and is paid for
+	/// points it loses.
+	/// </summary>
+	Clone
 }
 
 /// <summary>An input of a coinjoin as the taker and its owner see it.</summary>
@@ -50,12 +56,10 @@ public record CoinjoinOutput(Money Amount, decimal Points, bool IsPrivate);
 /// The mining fee the taker pays for a maker, in virtual bytes (a Taproot input has 57.5, an output 43):
 /// <list type="bullet">
 /// <item>Entry: 43 for one private output, 86 for two, 143.5 for a private output and a change output. The maker pays the 57.5 of its input, and gets them back when it is left with a change output.</item>
-/// <item>
-/// Exit: 57.5, the input. The maker pays its outputs: the 86 of a payment and a change, or the 43 of a payment that is
-/// its whole coin. Every output of an Exit maker must be private: there is no price for one that is not.
-/// </item>
+/// <item>Exit: 57.5, the input. The maker pays the 86 of its two outputs, the payment and the change, which must both be private.</item>
 /// <item>Merge: 158 for the two inputs and the one output, which must be private.</item>
 /// <item>Split: 100.5 for one private output, 143.5 for two, 201 for a private output and a change output: 57.5 of that are a penalty that goes to the maker.</item>
+/// <item>Clone: 100.5 for the input and the one output, which must be private.</item>
 /// </list>
 /// A maker posts a mining fee rate with every offer. It joins no coinjoin that pays the miners less. A coinjoin may pay more:
 /// the maker then still pays the rate it posted for the virtual bytes it pays itself, and what they cost beyond that
@@ -101,9 +105,9 @@ public static class Settlement
 	/// <summary>
 	/// Besides its prices for points, the fee rate that a maker of this kind posted decides what it is owed: an Entry
 	/// or Exit maker pays a part of the mining fee at that rate, a Split maker is paid the penalty for a change output
-	/// at that rate. For a Merge maker the rate tells which coinjoins it joins and what its prices are, nothing else.
+	/// at that rate. For a Merge or Clone maker the rate tells which coinjoins it joins and what its prices are, nothing else.
 	/// </summary>
-	public static bool IsSettledAtOwnFeeRate(OfferKind kind) => kind != OfferKind.Merge;
+	public static bool IsSettledAtOwnFeeRate(OfferKind kind) => kind is not (OfferKind.Merge or OfferKind.Clone);
 
 	/// <summary>
 	/// What a maker pays or asks for the first point of a coin, in sats. A maker names its two rates in virtual bytes of
@@ -116,32 +120,28 @@ public static class Settlement
 	public static decimal PointPrice(decimal rate, FeeRate offerFeeRate) => rate * offerFeeRate.SatoshiPerByte;
 
 	/// <summary>A maker of this kind asks a price for the points it loses. The others only pay for the points they gain.</summary>
-	public static bool HasSellRate(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Split;
+	public static bool HasSellRate(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Split or OfferKind.Clone;
 
 	public static int InputCount(OfferKind kind) => kind == OfferKind.Merge ? 2 : 1;
 
-	/// <summary>The most outputs a maker of this kind has. It has at least one.</summary>
-	public static int MaxOutputCount(OfferKind kind) => kind == OfferKind.Merge ? 1 : 2;
+	/// <summary>The fewest outputs a maker of this kind has: an Exit maker has its payment and its change.</summary>
+	public static int MinOutputCount(OfferKind kind) => kind == OfferKind.Exit ? 2 : 1;
+
+	public static int MaxOutputCount(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Clone ? 1 : 2;
 
 	/// <summary>
 	/// A maker of this kind signs only if every one of its outputs is private: the taker must provide a match for
 	/// each of them. An Entry or Split maker signs with one private output and a change output.
 	/// </summary>
-	public static bool NeedsEveryOutputPrivate(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Exit;
-
-	/// <summary>
-	/// The outputs of an Exit maker: the payment and the change, or the payment alone when it takes the whole coin.
-	/// That is told by the amount the owner asked for: it is exactly the amount of the coin.
-	/// </summary>
-	public static int ExitOutputCount(Money coin, Money payment) => payment == coin ? 1 : 2;
+	public static bool NeedsEveryOutputPrivate(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Exit or OfferKind.Clone;
 
 	/// <summary>The taker makes the outputs of this kind of maker as it likes. The others decide their amounts themselves.</summary>
 	public static bool IsFlexible(OfferKind kind) => kind is OfferKind.Entry or OfferKind.Split;
 
 	/// <summary>
-	/// The virtual bytes of mining fee that the maker pays itself: an Entry maker its input, an Exit maker its outputs.
+	/// The virtual bytes of mining fee that the maker pays itself: an Entry maker its input, an Exit maker its two outputs.
 	/// An Entry maker that is left with a change output pays nothing. An Exit maker has no change output without
-	/// a match: it does not sign then.
+	/// a match: it does not sign then. Merge, Split and Clone makers pay nothing.
 	/// </summary>
 	/// <param name="outputCount">The outputs of the maker.</param>
 	/// <param name="allPrivate">Every output of the maker is private.</param>
