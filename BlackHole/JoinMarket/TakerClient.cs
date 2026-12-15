@@ -65,10 +65,10 @@ public class RpcMakerInputVerifier(IRPCClient rpcClient, ITransactionStore trans
 		var blockHash = await rpcClient.GetBlockHashAsync(height, cancellationToken).ConfigureAwait(false);
 
 		var resolver = new TransactionPointsResolver(rpcClient, transactionStore);
-		var transactionPoints = await resolver
-			.TryGetTransactionPointsAsync(new SmartTransaction(origin, new Height.ChainHeight((uint)height), blockHash), cancellationToken)
+		var maximumScore = await resolver
+			.TryGetMaximumScoreAsync(new SmartTransaction(origin, new Height.ChainHeight((uint)height), blockHash), cancellationToken)
 			.ConfigureAwait(false);
-		if (transactionPoints is null)
+		if (maximumScore is null)
 		{
 			return null;
 		}
@@ -77,29 +77,33 @@ public class RpcMakerInputVerifier(IRPCClient rpcClient, ITransactionStore trans
 			outpoint,
 			claimed.Value,
 			AnonymityPoints.InputScore(origin, outpoint.N),
-			AnonymityPoints.CoinPoints(transactionPoints.Value, AnonymityPoints.OutputScore(origin, outpoint.N)));
+			AnonymityPoints.CoinPoints(maximumScore.Value, origin, outpoint.N));
 	}
 }
 
 /// <param name="Transaction">The signed coinjoin, ready to be broadcast.</param>
-/// <param name="FailedMakers">The makers that were asked and did not take part, with the reason.</param>
-public record TakerResult(Transaction Transaction, CoinjoinPlan Plan, IReadOnlyDictionary<string, string> FailedMakers);
+/// <param name="LeftOut">The offers that were asked for and are not in the coinjoin, by their key, with the reason.</param>
+public record TakerResult(Transaction Transaction, CoinjoinPlan Plan, IReadOnlyDictionary<string, string> LeftOut);
 
 /// <summary>
-/// The taker of a coinjoin: asks makers for their coins, decides the output amounts, collects the signatures.
+/// The taker of a coinjoin: takes offers of makers, decides the output amounts, collects the signatures.
 /// The taker knows who owns every input and output, which is what lets it settle the anonymity points with every maker.
 /// </summary>
 public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVerifier, Network network, RandomnessProvider random)
 {
 	private const string TakerId = "taker";
 
-	private sealed record MakerAnswer(MakerOffer Offer, Money Amount, string Session, CoinjoinInput[] Inputs, Dictionary<uint256, Transaction> Origins, Script[] Scripts);
+	/// <param name="Scripts">The output scripts of the maker in the order of its outputs: the payment of an Exit offer comes first.</param>
+	private sealed record MakerAnswer(MakerOffer Offer, string Session, CoinjoinInput[] Inputs, Dictionary<uint256, Transaction> Origins, Script[] Scripts, Money? Payment);
 
 	/// <param name="coins">The coins of the taker that go into the coinjoin.</param>
 	/// <param name="offers">
-	/// The makers to ask. A maker is asked for what the taker needs: as much as the taker brings itself, so that all
-	/// of the taker's amount finds a match, or all the maker offers if that is less. Asking for more would make the taker
-	/// pay the mining fee of inputs it has no use for. A maker that wants a higher mining fee rate is left out.
+	/// The offers to take. A maker joins a coinjoin with one offer, so of several offers of one maker the largest is taken.
+	/// An offer of a maker that does not join at this fee rate is left out.
+	/// </param>
+	/// <param name="dropCostly">
+	/// Leave out an offer when the coinjoin without it is worth more to the taker. Otherwise every offer is in the coinjoin
+	/// unless its maker cannot be given what its kind of offer needs.
 	/// </param>
 	/// <exception cref="InvalidOperationException">The coinjoin could not be made. Nothing was signed by the taker.</exception>
 	public async Task<TakerResult> CreateCoinjoinAsync(
@@ -107,11 +111,12 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 		IReadOnlyList<SmartCoin> coins,
 		IReadOnlyList<MakerOffer> offers,
 		FeeRate feeRate,
+		bool dropCostly,
 		CancellationToken cancellationToken)
 	{
 		if (coins.Count == 0 || offers.Count == 0)
 		{
-			throw new InvalidOperationException("A coinjoin needs coins of the taker and at least one maker.");
+			throw new InvalidOperationException("A coinjoin needs coins of the taker and at least one offer of a maker.");
 		}
 
 		if (coins.Any(x => !x.ScriptPubKey.IsScriptType(ScriptType.Taproot)))
@@ -119,20 +124,32 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 			throw new InvalidOperationException("Only Taproot coins can be used.");
 		}
 
-		// A participant gets at most one output in every layer and one for what is left.
-		var outputsPerParticipant = Math.Min(offers.Count + 2, CoinjoinMessages.MaxOutputsPerParticipant);
+		var leftOut = new Dictionary<string, string>();
+		var asked = new List<MakerOffer>();
+		foreach (var sameMaker in offers.GroupBy(x => x.MakerId))
+		{
+			var chosen = sameMaker.MaxBy(x => x.Value)!;
+			foreach (var other in sameMaker.Where(x => x != chosen))
+			{
+				leftOut[other.Key] = "A maker joins a coinjoin with one offer at a time.";
+			}
 
-		var failed = new Dictionary<string, string>();
+			if (chosen.AcceptsFeeRate(feeRate))
+			{
+				asked.Add(chosen);
+			}
+			else
+			{
+				leftOut[chosen.Key] = feeRate.SatoshiPerByte < chosen.MinFeeRate
+					? $"The maker joins no coinjoin below {chosen.MinFeeRate.ToString(CultureInfo.InvariantCulture)} sat/vB."
+					: $"The maker joins no coinjoin above {chosen.MaxFeeRate?.ToString(CultureInfo.InvariantCulture)} sat/vB with this offer.";
+			}
+		}
+
 		var answers = new List<MakerAnswer>();
 		var takerOutpoints = coins.Select(x => x.Outpoint).ToHashSet();
 
-		Money needed = coins.Sum(x => x.Amount);
-		var fills = offers
-			.Select(offer => offer.MinFeeRate > feeRate.SatoshiPerByte
-				? Task.FromException<MakerAnswer>(new InvalidOperationException(
-					$"The maker joins no coinjoin below {offer.MinFeeRate.ToString(CultureInfo.InvariantCulture)} sat/vB."))
-				: FillAsync(offer, Money.Min(offer.MaxAmount, needed), feeRate, outputsPerParticipant, cancellationToken))
-			.ToArray();
+		var fills = asked.Select(offer => FillAsync(offer, feeRate, cancellationToken)).ToArray();
 		for (var i = 0; i < fills.Length; i++)
 		{
 			try
@@ -142,6 +159,7 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 				// No coin may come twice, from two makers or from a maker and the taker.
 				if (answer.Inputs.Any(x => takerOutpoints.Contains(x.Outpoint) || answers.Any(a => a.Inputs.Any(y => y.Outpoint == x.Outpoint))))
 				{
+					Release(answer);
 					throw new InvalidOperationException("The maker offers a coin that is in the coinjoin already.");
 				}
 
@@ -149,95 +167,135 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)
 			{
-				failed[offers[i].MakerId] = ex.Message;
+				leftOut[asked[i].Key] = ex.Message;
 			}
 		}
 
 		if (answers.Count == 0)
 		{
-			throw new InvalidOperationException($"No maker joined: {string.Join("; ", failed.Values.Distinct())}");
+			throw new InvalidOperationException($"No maker joined: {string.Join("; ", leftOut.Values.Distinct())}");
 		}
 
+		// What a point of its own is worth to the taker is what its wallet pays and asks for a point as a maker.
+		var takerRates = wallet.MakerSettings;
 		var taker = new CoinjoinParticipant(
 			TakerId,
-			IsTaker: true,
+			Kind: null,
 			[.. coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputScore(x.Transaction.Transaction, x.Index), x.AnonymityPoints ?? 0))],
-			Money.Zero,
-			Money.Zero,
-			Money.Zero);
-		var makers = answers.Select(x => new CoinjoinParticipant(x.Offer.MakerId, IsTaker: false, x.Inputs, x.Amount, x.Offer.BuyRate, x.Offer.SellRate));
+			takerRates.BuyRate,
+			takerRates.SellRate);
+		var makers = answers.Select(x => new CoinjoinParticipant(x.Offer.Key, x.Offer.Kind, x.Inputs, x.Offer.BuyRate, x.Offer.SellRate, x.Payment));
 
-		var plan = CoinjoinPlanner.Plan([taker, .. makers], feeRate)
-			?? throw new InvalidOperationException("The coins of the taker and the makers do not make a coinjoin at this fee rate.");
-
-		var scripts = answers.ToDictionary(x => x.Offer.MakerId, x => x.Scripts);
-		scripts[TakerId] = wallet.GetOutputScripts(plan.Participants.Single(x => x.Participant.IsTaker).Outputs.Count);
-		var transaction = CoinjoinTransaction.Build(plan, scripts, network, random);
-
-		var origins = new Dictionary<uint256, Transaction>();
-		foreach (var origin in answers.SelectMany(x => x.Origins.Values).Concat(coins.Select(x => x.Transaction.Transaction)))
+		var plan = CoinjoinPlanner.PlanBest([taker, .. makers], feeRate, dropCostly, out var notPlanned);
+		foreach (var (key, isCostly) in notPlanned)
 		{
-			origins[origin.GetHash()] = origin;
+			leftOut[key] = isCostly
+				? "The coinjoin is worth more to this wallet without the offer."
+				: "No output of the maker could be given a match with the coins of this coinjoin.";
+			Release(answers.Single(x => x.Offer.Key == key));
 		}
 
-		var spentOutputs = CoinjoinTransaction.GetSpentOutputs(transaction, origins);
-
-		// Every maker checks the transaction by itself and signs its inputs. If one does not, there is no coinjoin.
-		var signRequests = answers.Select(x => SignAsync(x, transaction, origins.Values, cancellationToken)).ToArray();
-		foreach (var witnesses in await Task.WhenAll(signRequests).ConfigureAwait(false))
+		answers.RemoveAll(x => leftOut.ContainsKey(x.Offer.Key));
+		if (plan is null)
 		{
-			foreach (var (index, witness) in witnesses)
+			foreach (var answer in answers)
+			{
+				Release(answer);
+			}
+
+			throw new InvalidOperationException("The coins of the taker and the offers of the makers do not make a coinjoin at this fee rate: no output of the taker or of a maker could be given a match.");
+		}
+
+		try
+		{
+			var scripts = answers.ToDictionary(x => x.Offer.Key, x => x.Scripts);
+			scripts[TakerId] = wallet.GetOutputScripts(plan.Taker.Outputs.Count);
+			var transaction = CoinjoinTransaction.Build(plan, scripts, network, random);
+
+			var origins = new Dictionary<uint256, Transaction>();
+			foreach (var origin in answers.SelectMany(x => x.Origins.Values).Concat(coins.Select(x => x.Transaction.Transaction)))
+			{
+				origins[origin.GetHash()] = origin;
+			}
+
+			var spentOutputs = CoinjoinTransaction.GetSpentOutputs(transaction, origins);
+
+			// Every maker checks the transaction by itself and signs its inputs. If one does not, there is no coinjoin.
+			var signRequests = answers.Select(x => SignAsync(x, transaction, origins.Values, cancellationToken)).ToArray();
+			foreach (var witnesses in await Task.WhenAll(signRequests).ConfigureAwait(false))
+			{
+				foreach (var (index, witness) in witnesses)
+				{
+					transaction.Inputs[index].WitScript = witness;
+				}
+			}
+
+			foreach (var (index, witness) in wallet.Sign(transaction, spentOutputs))
 			{
 				transaction.Inputs[index].WitScript = witness;
 			}
-		}
 
-		foreach (var (index, witness) in wallet.Sign(transaction, spentOutputs))
-		{
-			transaction.Inputs[index].WitScript = witness;
-		}
-
-		var validator = transaction.CreateValidator(spentOutputs);
-		for (var i = 0; i < transaction.Inputs.Count; i++)
-		{
-			ScriptError? error = validator.ValidateInput(i).Error;
-			if (error.HasValue)
+			var validator = transaction.CreateValidator(spentOutputs);
+			for (var i = 0; i < transaction.Inputs.Count; i++)
 			{
-				throw new InvalidOperationException($"The signature of the input {transaction.Inputs[i].PrevOut} is not valid: {error.Value}");
+				ScriptError? error = validator.ValidateInput(i).Error;
+				if (error.HasValue)
+				{
+					throw new InvalidOperationException($"The signature of the input {transaction.Inputs[i].PrevOut} is not valid: {error.Value}");
+				}
 			}
-		}
 
-		return new TakerResult(transaction, plan, failed);
+			return new TakerResult(transaction, plan, leftOut);
+		}
+		catch
+		{
+			// The makers that did not sign get their coins back at once. One that signed waits for the coinjoin by itself.
+			foreach (var answer in answers)
+			{
+				Release(answer);
+			}
+
+			throw;
+		}
 	}
 
-	private async Task<MakerAnswer> FillAsync(MakerOffer offer, Money amount, FeeRate feeRate, int outputCount, CancellationToken cancellationToken)
+	private async Task<MakerAnswer> FillAsync(MakerOffer offer, FeeRate feeRate, CancellationToken cancellationToken)
 	{
 		var answer = await transport.SendAsync(
 			offer.Endpoint,
 			new JsonObject
 			{
 				["method"] = "fill",
-				["amount"] = amount.Satoshi,
+				["offer"] = offer.OfferId,
+				["kind"] = MakerOffer.KindName(offer.Kind),
+				["value"] = offer.Value.Satoshi,
 				["feeRate"] = CoinjoinMessages.FeeRateToString(feeRate),
-				["outputs"] = outputCount,
 				["commitment"] = null // Reserved for the proof that the taker owns a coin (PoDLE).
 			},
 			cancellationToken).ConfigureAwait(false);
 
-		// The answer must come from the maker that signed the offer, at the prices of the offer.
+		var session = CoinjoinMessages.GetString(answer, "session");
+		try
+		{
+			return await ReadFillAsync(offer, session, answer, cancellationToken).ConfigureAwait(false);
+		}
+		catch
+		{
+			// The maker keeps its coins for this taker. It is told that it need not.
+			_ = CancelAsync(offer.Endpoint, session);
+			throw;
+		}
+	}
+
+	private async Task<MakerAnswer> ReadFillAsync(MakerOffer offer, string session, JsonObject answer, CancellationToken cancellationToken)
+	{
+		// The answer must come from the maker that signed the offer, for the kind of offer and at the prices that are listed.
 		if (CoinjoinMessages.GetString(answer, "makerId") != offer.MakerId
+			|| CoinjoinMessages.GetKind(answer) != offer.Kind
 			|| CoinjoinMessages.GetLong(answer, "buyRate") != offer.BuyRate.Satoshi
 			|| CoinjoinMessages.GetLong(answer, "sellRate") != offer.SellRate.Satoshi)
 		{
 			throw new InvalidOperationException("The maker does not stand by its offer.");
-		}
-
-		var scripts = CoinjoinMessages.GetArray(answer, "scripts")
-			.Select(x => Script.FromHex(x!.GetValue<string>()))
-			.ToArray();
-		if (scripts.Length < outputCount || scripts.Distinct().Count() != scripts.Length || scripts.Any(x => !x.IsScriptType(ScriptType.Taproot)))
-		{
-			throw new InvalidOperationException("The maker did not give the addresses it was asked for.");
 		}
 
 		var inputs = new List<CoinjoinInput>();
@@ -252,25 +310,85 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 				throw new InvalidOperationException("The maker sent a transaction that does not create its coin.");
 			}
 
+			if (inputs.Count >= Settlement.InputCount(offer.Kind) || inputs.Any(x => x.Outpoint == outpoint))
+			{
+				throw new InvalidOperationException("The maker does not bring what its kind of offer says.");
+			}
+
 			var input = await inputVerifier.VerifyAsync(outpoint, origin, cancellationToken).ConfigureAwait(false)
 				?? throw new InvalidOperationException("A coin of the maker is not confirmed, is spent or cannot be checked.");
 
-			// The taker pays the mining fee of matched Taproot inputs only, and of up to 3 of a maker.
-			if (!input.IsMatched || !origin.Outputs[(int)outpoint.N].ScriptPubKey.IsScriptType(ScriptType.Taproot) || inputs.Any(x => x.Outpoint == outpoint))
+			// The sizes that the mining fees are made of are those of Taproot. A coin that enters the pool has no match yet,
+			// and the coins of the other kinds of offers have one: they are what fills the taker's matching inputs.
+			if (!origin.Outputs[(int)outpoint.N].ScriptPubKey.IsScriptType(ScriptType.Taproot)
+				|| (offer.Kind != OfferKind.Entry && !input.IsMatched))
 			{
-				throw new InvalidOperationException("A coin of the maker is not a matched Taproot coin.");
+				throw new InvalidOperationException(offer.Kind == OfferKind.Entry
+					? "The coin of the maker is not a Taproot coin."
+					: "A coin of the maker is not a matched Taproot coin.");
 			}
 
 			inputs.Add(input);
 			origins[outpoint.Hash] = origin;
 		}
 
-		if (inputs.Count is 0 or > MakerLiquidity.MaxMatchedInputs || inputs.Sum(x => x.Amount) < amount)
+		if (inputs.Count != Settlement.InputCount(offer.Kind))
 		{
-			throw new InvalidOperationException("The maker does not bring what it was asked for.");
+			throw new InvalidOperationException("The maker does not bring what its kind of offer says.");
 		}
 
-		return new MakerAnswer(offer, amount, CoinjoinMessages.GetString(answer, "session"), [.. inputs], origins, scripts);
+		var scripts = CoinjoinMessages.GetArray(answer, "scripts")
+			.Select(x => Script.FromHex(x!.GetValue<string>()))
+			.ToList();
+		Money inputSum = inputs.Sum(x => x.Amount);
+		Money? payment = null;
+		Money listed;
+
+		if (offer.Kind == OfferKind.Exit)
+		{
+			var paymentItem = answer["payment"] as JsonObject ?? throw new InvalidOperationException("The maker does not tell the payment of its Exit offer.");
+			payment = Money.Satoshis(CoinjoinMessages.GetLong(paymentItem, "amount"));
+			if (payment < Settlement.MinOutput || payment > inputSum - Settlement.MinOutput)
+			{
+				throw new InvalidOperationException("The payment of the maker does not fit its coin.");
+			}
+
+			// The outputs of the maker in their order: the payment, then the change.
+			scripts.Insert(0, CoinjoinMessages.GetScript(paymentItem, "script"));
+			listed = Money.Max(payment, inputSum - payment);
+		}
+		else
+		{
+			listed = inputSum;
+		}
+
+		if (listed != offer.Value)
+		{
+			throw new InvalidOperationException("The maker does not stand by its offer.");
+		}
+
+		if (scripts.Count < Settlement.MaxOutputCount(offer.Kind) || scripts.Distinct().Count() != scripts.Count || scripts.Any(x => !x.IsScriptType(ScriptType.Taproot)))
+		{
+			throw new InvalidOperationException("The maker did not give the addresses its kind of offer needs.");
+		}
+
+		return new MakerAnswer(offer, session, [.. inputs], origins, [.. scripts], payment);
+	}
+
+	/// <summary>Tells a maker that it is not needed. Whether it hears that or not, its coins are free again after a while.</summary>
+	private void Release(MakerAnswer maker) => _ = CancelAsync(maker.Offer.Endpoint, maker.Session);
+
+	private async Task CancelAsync(string endpoint, string session)
+	{
+		try
+		{
+			using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+			await transport.SendAsync(endpoint, new JsonObject { ["method"] = "cancel", ["session"] = session }, timeoutCts.Token).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			Logger.LogDebug($"A maker could not be told that it is not needed: {ex.Message}");
+		}
 	}
 
 	private async Task<Dictionary<int, WitScript>> SignAsync(MakerAnswer maker, Transaction transaction, IEnumerable<Transaction> origins, CancellationToken cancellationToken)

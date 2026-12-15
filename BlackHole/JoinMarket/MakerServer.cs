@@ -17,7 +17,7 @@ namespace BlackHole.JoinMarket;
 /// </remarks>
 public class MakerServer : BackgroundService
 {
-	public const int ProtocolVersion = 1;
+	public const int ProtocolVersion = 2;
 
 	/// <summary>A request carries the coinjoin and the transactions that created its inputs, which can be large coinjoins themselves.</summary>
 	private const int MaxRequestSize = 16_000_000;

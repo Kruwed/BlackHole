@@ -417,7 +417,7 @@ public class Global
 	/// <summary>The onion service of a maker listens on this port.</summary>
 	private const int MakerOnionPort = 5222;
 
-	/// <summary>The market of makers and takers: the order book that is read from the Nostr relays, and the offer of this wallet.</summary>
+	/// <summary>The market of makers and takers: the order book that is read from the Nostr relays, and the offers of this wallet.</summary>
 	private void RegisterMarketComponents()
 	{
 		var relays = Config.MarketRelayUris
@@ -453,20 +453,20 @@ public class Global
 				"Taker");
 		}
 
-		// The order book is read again when the offer of this wallet changes, so that the owner sees it there.
-		MakerOffer? listedOffer = null;
+		// The order book is read again when the offers of this wallet change, so that the owner sees them there.
+		IReadOnlyList<MakerOffer>? listedOffers = null;
 		EventBus
 			.Subscribe<MakerStatusChanged>(e =>
 			{
-				if (e.Status.Offer != listedOffer)
+				if (!MakerStatus.SameOffers(e.Status.Offers, listedOffers))
 				{
-					listedOffer = e.Status.Offer;
+					listedOffers = e.Status.Offers;
 					HostedServices.GetOrDefault<OfferBook>()?.TriggerRound();
 				}
 			})
 			.DisposeUsing(_disposables);
 
-		// The offer of a wallet is listed when the wallet is open, and it follows the coins of the wallet:
+		// The offers of a wallet are listed when the wallet is open, and they follow the coins of the wallet:
 		// a coin is spent, a coin is confirmed, the points of a coin become known.
 		void UpdateOffer() => HostedServices.GetOrDefault<MakerService>()?.TriggerRound();
 		EventBus.Subscribe<WalletLoaded>(_ => UpdateOffer()).DisposeUsing(_disposables);

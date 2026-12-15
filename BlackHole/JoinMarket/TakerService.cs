@@ -8,7 +8,7 @@ using BlackHole.Wallets;
 
 namespace BlackHole.JoinMarket;
 
-/// <summary>The taker side of a wallet: makes a coinjoin with the makers the owner chose and broadcasts it.</summary>
+/// <summary>The taker side of a wallet: makes a coinjoin with offers of makers and broadcasts it.</summary>
 public class TakerService(IMakerTransport transport, IMakerInputVerifier inputVerifier, TransactionBroadcaster broadcaster, Network network) : BackgroundService
 {
 	/// <summary>A coinjoin with makers confirms within about this many blocks unless the owner says otherwise.</summary>
@@ -18,7 +18,8 @@ public class TakerService(IMakerTransport transport, IMakerInputVerifier inputVe
 
 	/// <summary>Makes the coinjoin and broadcasts it. The coins of the taker are kept from other uses meanwhile.</summary>
 	/// <exception cref="InvalidOperationException">There is no coinjoin. The message tells why.</exception>
-	public async Task<TakerResult> TakeAsync(Wallet wallet, IReadOnlyList<SmartCoin> coins, IReadOnlyList<MakerOffer> offers, FeeRate feeRate, CancellationToken cancellationToken)
+	/// <param name="dropCostly">See <see cref="TakerClient.CreateCoinjoinAsync"/>.</param>
+	public async Task<TakerResult> TakeAsync(Wallet wallet, IReadOnlyList<SmartCoin> coins, IReadOnlyList<MakerOffer> offers, FeeRate feeRate, bool dropCostly, CancellationToken cancellationToken)
 	{
 		if (wallet.KeyChain is null)
 		{
@@ -38,10 +39,10 @@ public class TakerService(IMakerTransport transport, IMakerInputVerifier inputVe
 		try
 		{
 			var client = new TakerClient(transport, inputVerifier, network, RandomnessProviders.Secure);
-			var result = await client.CreateCoinjoinAsync(new MarketWallet(wallet), coins, offers, feeRate, cancellationToken).ConfigureAwait(false);
+			var result = await client.CreateCoinjoinAsync(new MarketWallet(wallet), coins, offers, feeRate, dropCostly, cancellationToken).ConfigureAwait(false);
 
 			await broadcaster.SendTransactionAsync(new SmartTransaction(result.Transaction, Height.Mempool), cancellationToken).ConfigureAwait(false);
-			Logger.LogInfo($"Coinjoin {result.Transaction.GetHash()} with {result.Plan.Participants.Count - 1} maker(s) was broadcast. It is worth {AnonymityPoints.ToDisplayString(result.Plan.Points)} anonymity points.");
+			Logger.LogInfo($"Coinjoin {result.Transaction.GetHash()} with {result.Plan.Participants.Count - 1} maker(s) was broadcast. Its coins carry up to {AnonymityPoints.ToDisplayString(result.Plan.Participants.SelectMany(x => x.Outputs).Max(x => x.Points))} anonymity points.");
 			return result;
 		}
 		finally

@@ -270,19 +270,21 @@ public class Wallet : BackgroundService
 		{
 			try
 			{
-				var points = KeyManager.GetTransactionPoints(coin.TransactionId);
-				if (points is null)
+				// What is kept for a transaction is the limit that its inputs set. What a coin carries within that limit
+				// follows from the outputs of the transaction.
+				var maximumScore = KeyManager.GetTransactionPoints(coin.TransactionId);
+				if (maximumScore is null)
 				{
-					points = await resolver.TryGetTransactionPointsAsync(coin.Transaction, cancellationToken).ConfigureAwait(false);
-					if (points is null)
+					maximumScore = await resolver.TryGetMaximumScoreAsync(coin.Transaction, cancellationToken).ConfigureAwait(false);
+					if (maximumScore is null)
 					{
 						continue;
 					}
 
-					KeyManager.AddTransactionPoints(coin.TransactionId, points.Value);
+					KeyManager.AddTransactionPoints(coin.TransactionId, maximumScore.Value);
 				}
 
-				coin.AnonymityPoints = AnonymityPoints.CoinPoints(points.Value, AnonymityPoints.OutputScore(coin.Transaction.Transaction, coin.Index));
+				coin.AnonymityPoints = AnonymityPoints.CoinPoints(maximumScore.Value, coin.Transaction.Transaction, coin.Index);
 				isAnyUpdated = true;
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)

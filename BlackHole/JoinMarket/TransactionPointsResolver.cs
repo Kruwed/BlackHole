@@ -4,28 +4,31 @@ using BlackHole.Blockchain.Transactions;
 namespace BlackHole.JoinMarket;
 
 /// <summary>
-/// Finds the point value of a transaction. The scores of the inputs come from the transactions that created them,
-/// which mostly belong to other people, so they are asked from the Bitcoin full node.
+/// Finds the most a coin of a transaction can carry: what its inputs count together. The scores of the inputs come from
+/// the transactions that created them, which mostly belong to other people, so they are asked from the Bitcoin full node.
 /// </summary>
 public class TransactionPointsResolver(IRPCClient rpcClient, ITransactionStore transactionStore)
 {
 	/// <summary>Half of the default work queue of the node.</summary>
 	private const int BatchSize = 8;
 
-	/// <returns>The point value, or <c>null</c> when the node cannot give all the origin transactions (yet).</returns>
-	public async Task<decimal?> TryGetTransactionPointsAsync(SmartTransaction transaction, CancellationToken cancellationToken)
+	/// <returns>
+	/// See <see cref="AnonymityPoints.MaximumScore(Transaction, IReadOnlyDictionary{uint256, Transaction})"/>,
+	/// or <c>null</c> when the node cannot give all the origin transactions (yet).
+	/// </returns>
+	public async Task<decimal?> TryGetMaximumScoreAsync(SmartTransaction transaction, CancellationToken cancellationToken)
 	{
 		var tx = transaction.Transaction;
 		if (tx.IsCoinBase || AnonymityPoints.OutputScores(tx).Sum() == 0)
 		{
-			// The lower sum is zero whatever the inputs are.
+			// No output has a match, so none carries points whatever the inputs are.
 			return 0;
 		}
 
 		try
 		{
 			var origins = await GetOriginTransactionsAsync(transaction, cancellationToken).ConfigureAwait(false);
-			return origins is null ? null : AnonymityPoints.TransactionPoints(tx, origins);
+			return origins is null ? null : AnonymityPoints.MaximumScore(tx, origins);
 		}
 		catch (OperationCanceledException)
 		{

@@ -2,30 +2,107 @@ using BlackHole.Blockchain.TransactionOutputs;
 
 namespace BlackHole.JoinMarket;
 
-/// <summary>Which coins a maker offers.</summary>
+/// <summary>An offer of this wallet: the coins it is made of.</summary>
+/// <param name="Id">The name of the offer among the offers of the wallet.</param>
+/// <param name="Value">What the offer is listed for, see <see cref="MakerOffer"/>.</param>
+/// <param name="Payment">The payment of an Exit offer.</param>
+public record OwnOffer(string Id, OfferKind Kind, SmartCoin[] Coins, Money Value, ExitPayment? Payment = null);
+
+/// <summary>Which coins a maker offers, and in which kind of offer.</summary>
 public static class MakerLiquidity
 {
-	/// <summary>A taker pays the mining fee for up to this many matched inputs of a maker.</summary>
-	public const int MaxMatchedInputs = 3;
-
 	/// <summary>
-	/// The 3 largest matched coins that come from different transactions. A coin is matched when its amount had a match
-	/// in the transaction that created it, whatever that transaction is worth. Its points must be known:
-	/// they are what the maker is paid for.
+	/// The offers of a wallet, at most one of every kind, so that a listing links only a few coins of the wallet to each other:
+	/// <list type="bullet">
+	/// <item>Exit, if the owner asked for a payment: the smallest matched coin that pays for it, or the coin the payment is tied to.</item>
+	/// <item>Split: the largest matched coin that is left.</item>
+	/// <item>Merge: the two smallest matched coins that are left.</item>
+	/// <item>Entry: the largest coin without a match.</item>
+	/// </list>
 	/// </summary>
-	public static SmartCoin[] SelectCoins(IEnumerable<SmartCoin> coins) =>
-		coins
-			.Where(coin => coin.Confirmed && coin.IsAvailable() && !coin.IsBanned && IsMatched(coin) && coin.AnonymityPoints is not null)
-			.GroupBy(coin => coin.TransactionId)
-			.Select(sameTransaction => sameTransaction.MaxBy(coin => coin.Amount)!)
+	public static IReadOnlyList<OwnOffer> SelectOffers(IEnumerable<SmartCoin> coins, MakerSettings settings, Network network)
+	{
+		var minimum = MinCoinValue(settings);
+		var offerable = coins
+			.Where(coin => IsOfferable(coin) && coin.Amount >= minimum)
 			.OrderByDescending(coin => coin.Amount)
 			.ThenBy(coin => coin.Outpoint.ToString(), StringComparer.Ordinal)
-			.Take(MaxMatchedInputs)
 			.ToArray();
+		var matched = offerable.Where(IsMatched).ToList();
+		var offers = new List<OwnOffer>();
 
-	public static Money MaxAmount(IEnumerable<SmartCoin> coins) =>
-		SelectCoins(coins).Sum(coin => coin.Amount);
+		if (settings.Payment is { } payment && TryGetPaymentScript(payment, network) is not null && payment.Amount >= Settlement.MinOutput)
+		{
+			// The change must stay an output after the mining fee and the payment for points are taken from it.
+			// A payment that was signed into a coinjoin once is made from the coin of that coinjoin and no other.
+			var needed = payment.Amount + minimum;
+			var chosen = payment.Coin is { } bound
+				? matched.FirstOrDefault(coin => coin.Outpoint == bound && coin.Amount >= needed)
+				: matched.LastOrDefault(coin => coin.Amount >= needed);
+			if (chosen is { } coin)
+			{
+				matched.Remove(coin);
+				offers.Add(new OwnOffer("exit", OfferKind.Exit, [coin], Money.Max(payment.Amount, coin.Amount - payment.Amount), payment));
+			}
+		}
 
+		if (settings.OfferSplit && matched.Count > 0)
+		{
+			var coin = matched[0];
+			matched.RemoveAt(0);
+			offers.Add(new OwnOffer("split", OfferKind.Split, [coin], coin.Amount));
+		}
+
+		if (settings.OfferMerge && matched.Count >= 2)
+		{
+			SmartCoin[] pair = [matched[^1], matched[^2]];
+			matched.RemoveRange(matched.Count - 2, 2);
+			offers.Add(new OwnOffer("merge", OfferKind.Merge, pair, pair.Sum(x => x.Amount)));
+		}
+
+		if (settings.OfferEntry && offerable.FirstOrDefault(coin => !IsMatched(coin)) is { } unmatched)
+		{
+			offers.Add(new OwnOffer("entry", OfferKind.Entry, [unmatched], unmatched.Amount));
+		}
+
+		return offers;
+	}
+
+	/// <summary>
+	/// A coin can go into an offer: it is confirmed, free, a Taproot coin, and the wallet knows the points it carries,
+	/// because they are what the maker is paid for.
+	/// </summary>
+	public static bool IsOfferable(SmartCoin coin) =>
+		coin.Confirmed
+		&& coin.IsAvailable()
+		&& !coin.IsBanned
+		&& coin.AnonymityPoints is not null
+		&& coin.ScriptPubKey.IsScriptType(ScriptType.Taproot);
+
+	/// <summary>A coin is matched when its amount had a match in the transaction that created it, whatever points it carries.</summary>
 	public static bool IsMatched(SmartCoin coin) =>
 		AnonymityPoints.OutputScore(coin.Transaction.Transaction, coin.Index) > 0;
+
+	/// <summary>
+	/// A smaller coin is not offered: what the maker may have to pay from it, its part of the mining fee at its highest
+	/// fee rate and the most points it can gain at its buying rate, could leave no output.
+	/// </summary>
+	public static Money MinCoinValue(MakerSettings settings) =>
+		Settlement.MinOutput
+		+ Settlement.Fee(Settlement.InputVBytes, new FeeRate(settings.MaxFeeRate))
+		+ (settings.BuyRate * AnonymityPoints.MaxScore);
+
+	/// <summary>The script a payment goes to, <c>null</c> if the address is not a Taproot address of the network.</summary>
+	public static Script? TryGetPaymentScript(ExitPayment payment, Network network)
+	{
+		try
+		{
+			var script = BitcoinAddress.Create(payment.Address.Trim(), network).ScriptPubKey;
+			return script.IsScriptType(ScriptType.Taproot) ? script : null;
+		}
+		catch (FormatException)
+		{
+			return null;
+		}
+	}
 }

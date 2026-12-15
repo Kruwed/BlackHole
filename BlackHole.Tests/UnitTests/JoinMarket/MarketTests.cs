@@ -22,57 +22,97 @@ public class MarketTests
 	private const string Onion = "pg6mmjiyjmcrsslvykfwnntlaru7p5svn6y2ymmju6nubxndf4pscryd.onion:5222";
 
 	[Fact]
-	public async Task OfferSurvivesTheBoardAsync()
+	public async Task ListingSurvivesTheBoardAsync()
 	{
 		using var key = NewKey();
-		var offer = NewOffer(key, Network.Main);
-		var signed = await offer.ToNostrEvent().ComputeIdAndSignAsync(key);
+		var offers = NewOffers(key, Network.Main);
+		var signed = await MakerOffer.ToNostrEvent(offers).ComputeIdAndSignAsync(key);
 
 		Assert.True(MakerOffer.TryFromNostrEvent(signed, Network.Main, out var read));
-		Assert.Equal(offer, read);
+		Assert.Equal(offers, read);
+		Assert.Equal([OfferKind.Entry, OfferKind.Exit, OfferKind.Merge, OfferKind.Split], read.Select(x => x.Kind));
 
-		// An offer of another network is not an offer here.
+		// Only the offers where the maker pays a part of the mining fee have a highest fee rate.
+		Assert.Equal([100m, 100m, null, null], read.Select(x => x.MaxFeeRate));
+		Assert.All(read, x => Assert.Equal(2m, x.MinFeeRate));
+		Assert.True(read[0].AcceptsFeeRate(new FeeRate(100m)));
+		Assert.False(read[0].AcceptsFeeRate(new FeeRate(101m)));
+		Assert.False(read[0].AcceptsFeeRate(new FeeRate(1.9m)));
+		Assert.True(read[3].AcceptsFeeRate(new FeeRate(5000m)));
+
+		// A listing of another network is no listing here.
 		Assert.False(MakerOffer.TryFromNostrEvent(signed, Network.RegTest, out _));
 
-		// Whoever changes an offer on the way breaks its signature.
-		signed.Tags.First(x => x.TagIdentifier == "sellrate").Data[0] = "1";
+		// Whoever changes a listing on the way breaks its signature.
+		signed.Tags.First(x => x.TagIdentifier == "offer").Data[3] = "1";
 		Assert.False(MakerOffer.TryFromNostrEvent(signed, Network.Main, out _));
 	}
 
 	[Fact]
-	public async Task OfferIsCheckedAsync()
+	public async Task ListingIsCheckedAsync()
 	{
 		using var key = NewKey();
+		var offers = NewOffers(key, Network.Main);
+		var split = offers[3];
+		var entry = offers[0];
 
-		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { MaxAmount = Money.Zero }, key));
-		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { Endpoint = "example.com:5222" }, key));
-		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { Endpoint = "127.0.0.1:5222" }, key));
-		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { Endpoint = "short.onion:5222" }, key));
-		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { Endpoint = Onion[..^5] }, key));
-		Assert.True(await IsAcceptedAsync(NewOffer(key, Network.RegTest) with { Endpoint = "127.0.0.1:5222" }, key));
-		Assert.True(await IsAcceptedAsync(NewOffer(key, Network.Main) with { FidelityBond = "reserved" }, key));
+		Assert.True(await IsAcceptedAsync([split]));
+		Assert.True(await IsAcceptedAsync([split with { FidelityBond = "reserved" }]));
+		Assert.True(await IsAcceptedAsync([.. NewOffers(key, Network.RegTest).Select(x => x with { Endpoint = "127.0.0.1:5222" })]));
 
-		// The lowest mining fee rate of the maker is part of the offer.
-		var withFeeRate = NewOffer(key, Network.Main) with { MinFeeRate = 2.5m };
-		Assert.True(MakerOffer.TryFromNostrEvent(await withFeeRate.ToNostrEvent().ComputeIdAndSignAsync(key), Network.Main, out var readFeeRate));
-		Assert.Equal(2.5m, readFeeRate.MinFeeRate);
-		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { MinFeeRate = 0.5m }, key));
-		Assert.False(await IsAcceptedAsync(NewOffer(key, Network.Main) with { MinFeeRate = 10_001m }, key));
-		var withoutFeeRate = NewOffer(key, Network.Main).ToNostrEvent();
+		Assert.False(await IsAcceptedAsync([split with { Value = Money.Satoshis(329) }]));
+		Assert.False(await IsAcceptedAsync([split with { Endpoint = "example.com:5222" }]));
+		Assert.False(await IsAcceptedAsync([split with { Endpoint = "127.0.0.1:5222" }]));
+		Assert.False(await IsAcceptedAsync([split with { Endpoint = "short.onion:5222" }]));
+		Assert.False(await IsAcceptedAsync([split with { Endpoint = Onion[..^5] }]));
+		Assert.False(await IsAcceptedAsync([split with { OfferId = "Not An Id" }]));
+		Assert.False(await IsAcceptedAsync([split with { OfferId = "" }]));
+
+		// Two offers of one listing with the same name.
+		Assert.False(await IsAcceptedAsync([split, split with { Value = Money.Coins(2) }]));
+		Assert.True(await IsAcceptedAsync([split, split with { OfferId = "split2", Value = Money.Coins(2) }]));
+
+		// More offers than a listing may have.
+		Assert.False(await IsAcceptedAsync([.. Enumerable.Range(0, MakerOffer.MaxOffersPerMaker + 1).Select(i => split with { OfferId = $"split{i}" })]));
+
+		// The lowest mining fee rate is part of a listing, within what is possible.
+		Assert.False(await IsAcceptedAsync([split with { MinFeeRate = 0.5m }]));
+		Assert.False(await IsAcceptedAsync([split with { MinFeeRate = 10_001m }]));
+		Assert.False(await IsAcceptedAsync([entry with { MinFeeRate = 20m, MaxFeeRate = 10m }]));
+
+		// A maker that pays a part of the mining fee tells the highest rate it accepts. One that has no price
+		// for points it loses does not name one.
+		Assert.False(await IsAcceptedAsync([entry with { MaxFeeRate = null }]));
+		Assert.False(await IsAcceptedAsync([entry with { SellRate = Money.Satoshis(1) }]));
+
+		var withoutFeeRate = MakerOffer.ToNostrEvent([split]);
 		withoutFeeRate.Tags.RemoveAll(x => x.TagIdentifier == "minfeerate");
 		Assert.False(MakerOffer.TryFromNostrEvent(await withoutFeeRate.ComputeIdAndSignAsync(key), Network.Main, out _));
 
-		// Another kind of event with the same tags is not an offer.
-		var note = NewOffer(key, Network.Main).ToNostrEvent();
+		var withoutOffers = MakerOffer.ToNostrEvent([split]);
+		withoutOffers.Tags.RemoveAll(x => x.TagIdentifier == "offer");
+		Assert.False(MakerOffer.TryFromNostrEvent(await withoutOffers.ComputeIdAndSignAsync(key), Network.Main, out _));
+
+		var unknownKind = MakerOffer.ToNostrEvent([split]);
+		unknownKind.Tags.First(x => x.TagIdentifier == "offer").Data[1] = "swap";
+		Assert.False(MakerOffer.TryFromNostrEvent(await unknownKind.ComputeIdAndSignAsync(key), Network.Main, out _));
+
+		// The listing of the protocol with one kind of offer is not a listing of this one.
+		var olderProtocol = MakerOffer.ToNostrEvent([split]);
+		olderProtocol.Tags.First(x => x.TagIdentifier == "type").Data[0] = "joinmarket-ap";
+		Assert.False(MakerOffer.TryFromNostrEvent(await olderProtocol.ComputeIdAndSignAsync(key), Network.Main, out _));
+
+		// Another kind of event with the same tags is not a listing.
+		var note = MakerOffer.ToNostrEvent([split]);
 		note.Kind = 1;
 		Assert.False(MakerOffer.TryFromNostrEvent(await note.ComputeIdAndSignAsync(key), Network.Main, out _));
 
-		static async Task<bool> IsAcceptedAsync(MakerOffer offer, ECPrivKey key) =>
-			MakerOffer.TryFromNostrEvent(await offer.ToNostrEvent().ComputeIdAndSignAsync(key), offer.Network, out _);
+		async Task<bool> IsAcceptedAsync(MakerOffer[] listing) =>
+			MakerOffer.TryFromNostrEvent(await MakerOffer.ToNostrEvent(listing).ComputeIdAndSignAsync(key), listing[0].Network, out _);
 	}
 
 	[Fact]
-	public async Task OfferBookKeepsTheNewestOfferOfEveryMakerAsync()
+	public async Task OfferBookKeepsTheNewestListingOfEveryMakerAsync()
 	{
 		var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
 		using var key1 = NewKey();
@@ -80,62 +120,115 @@ public class MarketTests
 		using var key3 = NewKey();
 		using var key4 = NewKey();
 
-		var old = NewOffer(key1, Network.Main) with { CreatedAt = now.AddMinutes(-20), MaxAmount = Money.Coins(9) };
-		var newest = NewOffer(key1, Network.Main) with { CreatedAt = now.AddMinutes(-1), MaxAmount = Money.Coins(1) };
-		var larger = NewOffer(key2, Network.Main) with { CreatedAt = now.AddMinutes(-5), MaxAmount = Money.Coins(2) };
-		var expired = NewOffer(key3, Network.Main) with { CreatedAt = now.AddMinutes(-31) };
-		var fromTheFuture = NewOffer(key4, Network.Main) with { CreatedAt = now.AddMinutes(6) };
+		MakerOffer[] At(ECPrivKey key, int minutesAgo, params (OfferKind Kind, decimal Btc)[] offers) =>
+			[.. offers.Select(x => NewOffer(key, Network.Main, x.Kind, x.Btc) with { CreatedAt = now.AddMinutes(-minutesAgo) })];
+
+		var old = At(key1, 20, (OfferKind.Split, 9m), (OfferKind.Entry, 4m));
+		var newest = At(key1, 1, (OfferKind.Split, 1m));
+		var other = At(key2, 5, (OfferKind.Split, 2m), (OfferKind.Entry, 0.5m), (OfferKind.Merge, 3m));
+		var expired = At(key3, 31, (OfferKind.Split, 7m));
+		var fromTheFuture = At(key4, -6, (OfferKind.Split, 8m));
 
 		var events = new List<NostrEvent>();
-		foreach (var (offer, key) in new[] { (old, key1), (newest, key1), (larger, key2), (expired, key3), (fromTheFuture, key4) })
+		foreach (var (listing, key) in new[] { (old, key1), (newest, key1), (other, key2), (expired, key3), (fromTheFuture, key4) })
 		{
-			events.Add(await offer.ToNostrEvent().ComputeIdAndSignAsync(key));
+			events.Add(await MakerOffer.ToNostrEvent(listing).ComputeIdAndSignAsync(key));
 		}
 
+		// One kind after the other, the largest value first. The old listing of the first maker is gone as a whole.
 		var offers = OfferBook.Read(events, Network.Main, now);
-		Assert.Equal([larger, newest], offers);
+		Assert.Equal([other[1], other[2], other[0], newest[0]], offers);
 	}
 
 	[Fact]
-	public void MakerOffersItsThreeLargestMatchedCoinsFromDifferentTransactions()
+	public void WalletOffersOneCoinOfEveryKind()
 	{
-		// Matched coins of the same transaction: only the largest one counts.
-		var first = Coins(100, [5m, 5m, 5m, 3m, 3m, 0.9m], own: [0, 3, 5]);
+		var settings = MakerSettings.Default with { Enabled = true, OfferMerge = true };
+		var payTo = NewAddress(Network.RegTest);
 
-		// A coin matched as a pair is matched too.
-		var second = Coins(100, [2m, 2m, 7m], own: [0, 2]);
-		var third = Coins(100, [1m, 1m, 1m], own: [1]);
-		var fourth = Coins(100, [0.5m, 0.5m, 0.5m], own: [2]);
+		// Coins without a match, and matched coins of four transactions, one of them as a pair.
+		var unmatched = Coins(100, [0.8m, 0.3m, 0.1m], own: [0, 1]);
+		var five = Coins(100, [5m, 5m, 5m], own: [0]);
+		var three = Coins(100, [3m, 3m, 0.7m], own: [1]);
+		var two = Coins(100, [2m, 2m, 2m, 2m], own: [3]);
+		var one = Coins(100, [1m, 1m, 1m], own: [2]);
 
-		// Not confirmed yet.
+		// Not confirmed yet, the points not known yet, already in a coinjoin, and too small to pay its fees and points.
 		var pending = Coins(null, [8m, 8m, 8m], own: [0]);
+		var unknown = Coins(100, [7m, 7m, 7m], own: [0]);
+		unknown[0].AnonymityPoints = null;
+		var busy = Coins(100, [6m, 6m, 6m], own: [0]);
+		busy[0].CoinJoinInProgress = true;
+		var tiny = Coins(100, [0.0004m, 0.0004m], own: [0]);
 
-		var all = first.Concat(second).Concat(third).Concat(fourth).Concat(pending).ToArray();
-		var selected = MakerLiquidity.SelectCoins(all);
+		SmartCoin[] all = [.. unmatched, .. five, .. three, .. two, .. one, .. pending, .. unknown, .. busy, .. tiny];
 
-		Assert.Equal([first[0], second[0], third[0]], selected);
-		Assert.Equal(Money.Coins(8m), MakerLiquidity.MaxAmount(all));
+		// Split: the largest matched coin. Merge: the two smallest. Entry: the largest coin without a match.
+		var offers = MakerLiquidity.SelectOffers(all, settings, Network.RegTest);
+		Assert.Equal(["split", "merge", "entry"], offers.Select(x => x.Id));
+		Assert.Equal([five[0]], offers[0].Coins);
+		Assert.Equal(Money.Coins(5m), offers[0].Value);
+		Assert.Equal([one[0], two[0]], offers[1].Coins);
+		Assert.Equal(Money.Coins(3m), offers[1].Value);
+		Assert.Equal([unmatched[0]], offers[2].Coins);
+		Assert.Equal(Money.Coins(0.8m), offers[2].Value);
 
-		// A coin that is in a coinjoin already is not offered. The next matched coin of its transaction takes its place.
-		first[0].CoinJoinInProgress = true;
-		Assert.Equal([first[1], second[0], third[0]], MakerLiquidity.SelectCoins(all));
+		// Exit: the smallest matched coin that pays for the payment. It is listed by the larger of payment and change.
+		var withPayment = settings with { Payment = new ExitPayment(payTo, Money.Coins(1.2m)) };
+		offers = MakerLiquidity.SelectOffers(all, withPayment, Network.RegTest);
+		Assert.Equal(["exit", "split", "merge", "entry"], offers.Select(x => x.Id));
+		Assert.Equal([two[0]], offers[0].Coins);
+		Assert.Equal(Money.Coins(1.2m), offers[0].Value);
+		Assert.Equal(withPayment.Payment, offers[0].Payment);
+		Assert.Equal([one[0], three[0]], offers[2].Coins);
 
-		Assert.Equal(Money.Zero, MakerLiquidity.MaxAmount(Coins(100, [4m, 1m], own: [0, 1])));
+		offers = MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(payTo, Money.Coins(0.3m)) }, Network.RegTest);
+		Assert.Equal([one[0]], offers[0].Coins);
+		Assert.Equal(Money.Coins(0.7m), offers[0].Value);
+
+		// A payment that the wallet signed into a coinjoin once is made from the coin of that coinjoin and no other:
+		// not from a smaller one that would do, and not at all while that coin is not free.
+		var signedWith = new ExitPayment(payTo, Money.Coins(0.3m), three[0].Outpoint);
+		offers = MakerLiquidity.SelectOffers(all, settings with { Payment = signedWith }, Network.RegTest);
+		Assert.Equal((OfferKind.Exit, Money.Coins(2.7m)), (offers[0].Kind, offers[0].Value));
+		Assert.Equal([three[0]], offers[0].Coins);
+		Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = signedWith with { Coin = busy[0].Outpoint } }, Network.RegTest), x => x.Kind == OfferKind.Exit);
+		Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = signedWith with { Coin = new OutPoint(uint256.One, 0) } }, Network.RegTest), x => x.Kind == OfferKind.Exit);
+
+		// A payment that no coin can make, or that does not go to a Taproot address, is not offered.
+		Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(payTo, Money.Coins(5m)) }, Network.RegTest), x => x.Kind == OfferKind.Exit);
+		using var segwitKey = new Key();
+		var segwit = segwitKey.GetAddress(ScriptPubKeyType.Segwit, Network.RegTest).ToString();
+		Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(segwit, Money.Coins(0.3m)) }, Network.RegTest), x => x.Kind == OfferKind.Exit);
+		Assert.DoesNotContain(MakerLiquidity.SelectOffers(all, settings with { Payment = new ExitPayment(NewAddress(Network.Main), Money.Coins(0.3m)) }, Network.RegTest), x => x.Kind == OfferKind.Exit);
+
+		// The owner decides which kinds are listed. Merge is off unless asked for.
+		Assert.Equal(["split", "entry"], MakerLiquidity.SelectOffers(all, MakerSettings.Default, Network.RegTest).Select(x => x.Id));
+		Assert.Equal(["merge"], MakerLiquidity.SelectOffers(all, settings with { OfferEntry = false, OfferSplit = false }, Network.RegTest).Select(x => x.Id));
+		Assert.Equal([one[0], two[0]], MakerLiquidity.SelectOffers(all, settings with { OfferEntry = false, OfferSplit = false }, Network.RegTest)[0].Coins);
+		Assert.Empty(MakerLiquidity.SelectOffers(all, settings with { OfferEntry = false, OfferSplit = false, OfferMerge = false }, Network.RegTest));
+
+		// One matched coin is not enough for a Merge offer.
+		Assert.Equal(["split"], MakerLiquidity.SelectOffers(five, settings, Network.RegTest).Select(x => x.Id));
+		Assert.Empty(MakerLiquidity.SelectOffers(tiny, settings, Network.RegTest));
 	}
 
 	[Fact]
-	public async Task MakerListsItsOfferAndAnswersTakersAsync()
+	public async Task MakerListsItsOffersAndAnswersTakersAsync()
 	{
 		var board = new FakeBoard();
 		var eventBus = new EventBus();
-		var settings = new MakerSettings(Enabled: true, BuyRate: Money.Satoshis(40), SellRate: Money.Satoshis(90));
-		var coins = Coins(100, [5m, 5m, 5m], own: [0]);
+		var wallet = new FakeWallet
+		{
+			MakerSettings = new MakerSettings(Enabled: true, BuyRate: Money.Satoshis(40), SellRate: Money.Satoshis(90), MinFeeRate: 2m, MaxFeeRate: 30m),
+			Coins = [.. Coins(100, [5m, 5m, 5m], own: [0]), .. Coins(100, [0.4m, 0.1m], own: [0])]
+		};
 		int? serverPort = null;
 
 		using var maker = new MakerService(
 			board,
 			Network.RegTest,
-			() => new FakeWallet(settings, coins),
+			() => wallet,
 			(port, _) =>
 			{
 				serverPort = port;
@@ -153,43 +246,132 @@ public class MarketTests
 			await maker.TriggerAndWaitRoundAsync(cts.Token);
 			Assert.Equal(MakerState.Listed, maker.Status.State);
 
+			// An Entry offer for the coin without a match and a Split offer for the matched one.
 			await book.TriggerAndWaitRoundAsync(cts.Token);
-			var offer = Assert.Single(book.Offers);
-			Assert.Equal(maker.MakerId, offer.MakerId);
-			Assert.Equal($"127.0.0.1:{serverPort}", offer.Endpoint);
-			Assert.Equal(Money.Satoshis(40), offer.BuyRate);
-			Assert.Equal(Money.Satoshis(90), offer.SellRate);
-			Assert.Equal(Money.Coins(5), offer.MaxAmount);
+			Assert.Equal(2, book.Offers.Length);
+			var entry = book.Offers[0];
+			var split = book.Offers[1];
+			Assert.All(book.Offers, x => Assert.Equal(maker.MakerId, x.MakerId));
+			Assert.All(book.Offers, x => Assert.Equal($"127.0.0.1:{serverPort}", x.Endpoint));
+			Assert.All(book.Offers, x => Assert.Equal(Money.Satoshis(40), x.BuyRate));
+			Assert.All(book.Offers, x => Assert.Equal(2m, x.MinFeeRate));
 
-			// The address in the offer leads to the maker that signed it.
+			Assert.Equal((OfferKind.Entry, Money.Coins(0.4m), Money.Zero, 30m), (entry.Kind, entry.Value, entry.SellRate, entry.MaxFeeRate));
+			Assert.Equal((OfferKind.Split, Money.Coins(5m), Money.Satoshis(90), null), (split.Kind, split.Value, split.SellRate, split.MaxFeeRate));
+			Assert.Equal($"{maker.MakerId}:split", split.Key);
+			Assert.True(MakerStatus.SameOffers([.. maker.Status.Offers!.OrderBy(x => x.Kind)], book.Offers));
+
+			// The address in the listing leads to the maker that signed it.
 			using var http = new HttpClient();
 			using var hello = new StringContent("""{"method":"hello"}""", Encoding.UTF8, "application/json");
-			using var response = await http.PostAsync($"http://{offer.Endpoint}/", hello, cts.Token);
+			using var response = await http.PostAsync($"http://{split.Endpoint}/", hello, cts.Token);
 			var answer = JsonNode.Parse(await response.Content.ReadAsStringAsync(cts.Token))!;
 			Assert.True(response.IsSuccessStatusCode);
 			Assert.Equal(maker.MakerId, answer["makerId"]!.GetValue<string>());
 			Assert.Equal(MakerServer.ProtocolVersion, answer["version"]!.GetValue<int>());
 
 			using var unknown = new StringContent("""{"method":"nonsense"}""", Encoding.UTF8, "application/json");
-			using var refused = await http.PostAsync($"http://{offer.Endpoint}/", unknown, cts.Token);
+			using var refused = await http.PostAsync($"http://{split.Endpoint}/", unknown, cts.Token);
 			Assert.Equal(System.Net.HttpStatusCode.BadRequest, refused.StatusCode);
 
-			// The owner turns the offer off: the board is asked to forget it.
-			settings = settings with { Enabled = false };
+			// The owner changes what is offered: the listing follows.
+			wallet.MakerSettings = wallet.MakerSettings with { OfferEntry = false, SellRate = Money.Satoshis(95) };
+			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			await book.TriggerAndWaitRoundAsync(cts.Token);
+			Assert.Equal((OfferKind.Split, Money.Satoshis(95)), (Assert.Single(book.Offers).Kind, book.Offers[0].SellRate));
+
+			// The owner turns the offers off: the board is asked to forget them.
+			wallet.MakerSettings = wallet.MakerSettings with { Enabled = false };
 			await maker.TriggerAndWaitRoundAsync(cts.Token);
 			Assert.Equal(MakerState.Off, maker.Status.State);
 			await book.TriggerAndWaitRoundAsync(cts.Token);
 			Assert.Empty(book.Offers);
 
-			// Without a matched coin there is nothing to offer.
-			settings = settings with { Enabled = true };
-			coins = Coins(100, [5m, 4m], own: [0]);
+			// Without a coin for a kind that is turned on there is nothing to offer.
+			wallet.MakerSettings = wallet.MakerSettings with { Enabled = true };
+			wallet.Coins = Coins(100, [5m, 4m], own: [0]);
 			await maker.TriggerAndWaitRoundAsync(cts.Token);
-			Assert.Equal(MakerState.NoMatchedCoins, maker.Status.State);
+			Assert.Equal(MakerState.NothingToOffer, maker.Status.State);
+
+			// A wallet that is locked cannot sign for takers, so it lists nothing.
+			wallet.Coins = Coins(100, [5m, 5m], own: [0]);
+			wallet.CanSign = false;
+			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			Assert.Equal(MakerState.Locked, maker.Status.State);
 		}
 		finally
 		{
 			await book.StopAsync(CancellationToken.None);
+			await maker.StopAsync(CancellationToken.None);
+		}
+	}
+
+	[Fact]
+	public async Task PaymentStaysWithItsCoinUntilTheCoinIsSpentAsync()
+	{
+		var board = new FakeBoard();
+		var eventBus = new EventBus();
+		using var payeeKey = new Key();
+		var payee = payeeKey.GetAddress(ScriptPubKeyType.TaprootBIP86, Network.RegTest);
+		var small = Coins(100, [1m, 1m, 1m], own: [0])[0];
+		var large = Coins(100, [5m, 5m, 5m], own: [0])[0];
+
+		// The wallet signed a coinjoin that makes the payment from its large coin. Whether that coinjoin ever arrives
+		// is not known.
+		var wallet = new FakeWallet
+		{
+			MakerSettings = MakerSettings.Default with
+			{
+				Enabled = true,
+				OfferEntry = false,
+				OfferSplit = false,
+				Payment = new ExitPayment(payee.ToString(), Money.Coins(0.3m), large.Outpoint)
+			},
+			Coins = [small, large]
+		};
+
+		using var maker = new MakerService(board, Network.RegTest, () => wallet, (port, _) => Task.FromResult<string?>($"127.0.0.1:{port}"), eventBus, TimeSpan.FromHours(1));
+		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+		await maker.StartAsync(cts.Token);
+		try
+		{
+			// The payment is still asked for, with the same coin: a second coinjoin for it cannot be valid with the first.
+			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			Assert.Equal((OfferKind.Exit, Money.Coins(4.7m)), (Assert.Single(maker.Status.Offers!).Kind, maker.Status.Offers![0].Value));
+
+			// While the coin waits for a coinjoin, the payment is not offered with another coin.
+			large.CoinJoinInProgress = true;
+			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			Assert.Equal(MakerState.NothingToOffer, maker.Status.State);
+			Assert.Equal(large.Outpoint, wallet.MakerSettings.Payment!.Coin);
+			large.CoinJoinInProgress = false;
+
+			// The coin is spent by a transaction that does not make the payment: no coinjoin that was signed can make it
+			// any more, so any coin may make it now.
+			var elsewhere = Network.RegTest.CreateTransaction();
+			elsewhere.Inputs.Add(large.Outpoint);
+			elsewhere.Outputs.Add(Money.Coins(4.9m), payee.ScriptPubKey);
+			wallet.Spenders[large.Outpoint] = elsewhere;
+			wallet.Coins = [small];
+			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			Assert.Equal(new ExitPayment(payee.ToString(), Money.Coins(0.3m)), wallet.MakerSettings.Payment);
+			Assert.Equal((OfferKind.Exit, Money.Coins(0.7m)), (Assert.Single(maker.Status.Offers!).Kind, maker.Status.Offers![0].Value));
+
+			// A coinjoin with the small coin is signed, and this one arrives: the payment is made and not asked for again.
+			wallet.MakerSettings = wallet.MakerSettings with { Payment = wallet.MakerSettings.Payment! with { Coin = small.Outpoint } };
+			var coinjoin = Network.RegTest.CreateTransaction();
+			coinjoin.Inputs.Add(small.Outpoint);
+			coinjoin.Outputs.Add(Money.Coins(0.3m), payee.ScriptPubKey);
+			using var changeKey = new Key();
+			coinjoin.Outputs.Add(Money.Coins(0.69m), changeKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86));
+			wallet.Spenders[small.Outpoint] = coinjoin;
+			wallet.Coins = [];
+			await maker.TriggerAndWaitRoundAsync(cts.Token);
+			Assert.Null(wallet.MakerSettings.Payment);
+			Assert.Equal(MakerState.NothingToOffer, maker.Status.State);
+		}
+		finally
+		{
 			await maker.StopAsync(CancellationToken.None);
 		}
 	}
@@ -200,15 +382,36 @@ public class MarketTests
 		return ECPrivKey.Create(key.ToBytes());
 	}
 
-	private static MakerOffer NewOffer(ECPrivKey key, Network network) =>
+	private static string NewAddress(Network network)
+	{
+		using var key = new Key();
+		return key.GetAddress(ScriptPubKeyType.TaprootBIP86, network).ToString();
+	}
+
+	/// <summary>A listing with one offer of every kind.</summary>
+	private static MakerOffer[] NewOffers(ECPrivKey key, Network network) =>
+	[
+		NewOffer(key, network, OfferKind.Entry, 0.4m),
+		NewOffer(key, network, OfferKind.Exit, 0.7m),
+		NewOffer(key, network, OfferKind.Merge, 1.5m),
+		NewOffer(key, network, OfferKind.Split, 1m)
+	];
+
+	private static MakerOffer NewOffer(ECPrivKey key, Network network, OfferKind kind, decimal btc) =>
 		new(
 			key.CreateXOnlyPubKey().ToHex(),
 			network,
 			Onion,
+			MakerOffer.KindName(kind),
+			kind,
+			Money.Coins(btc),
 			BuyRate: Money.Satoshis(50),
-			SellRate: Money.Satoshis(120),
-			MaxAmount: Money.Coins(1.5m),
-			CreatedAt: DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+			SellRate: Settlement.HasSellRate(kind) ? Money.Satoshis(120) : Money.Zero,
+			CreatedAt: DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
+		{
+			MinFeeRate = 2m,
+			MaxFeeRate = Settlement.PaysMiningFee(kind) ? 100m : null
+		};
 
 	private static long _counter = 5000;
 
@@ -227,11 +430,22 @@ public class MarketTests
 		return own.Select(index => new SmartCoin(stx, (uint)index, null!) { AnonymityPoints = 0 }).ToArray();
 	}
 
-	private class FakeWallet(MakerSettings settings, SmartCoin[] coins) : IMarketWallet
+	private class FakeWallet : IMarketWallet
 	{
-		public MakerSettings MakerSettings => settings;
-		public IEnumerable<SmartCoin> Coins => coins;
-		public bool CanSign => true;
+		public MakerSettings MakerSettings { get; set; } = MakerSettings.Default;
+		public IEnumerable<SmartCoin> Coins { get; set; } = [];
+		public bool CanSign { get; set; } = true;
+		public Dictionary<OutPoint, Transaction> Spenders { get; } = [];
+
+		public void ReplacePayment(ExitPayment current, ExitPayment? replacement)
+		{
+			if (MakerSettings.Payment == current)
+			{
+				MakerSettings = MakerSettings with { Payment = replacement };
+			}
+		}
+
+		public Transaction? GetSpendingTransaction(OutPoint coin) => Spenders.GetValueOrDefault(coin);
 		public Script[] GetOutputScripts(int count) => throw new NotSupportedException();
 		public IReadOnlyDictionary<int, WitScript> Sign(Transaction transaction, IReadOnlyList<TxOut> spentOutputs) => throw new NotSupportedException();
 	}

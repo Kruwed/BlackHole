@@ -16,28 +16,35 @@ public enum MakerState
 	/// <summary>The wallet is locked. A maker signs the coinjoins of takers, so it lists nothing until it can.</summary>
 	Locked,
 
-	/// <summary>The wallet has no matched coin to offer.</summary>
-	NoMatchedCoins,
+	/// <summary>The wallet has no coin for any of the kinds of offers its owner turned on.</summary>
+	NothingToOffer,
 
 	/// <summary>Takers cannot reach this computer: an onion service needs Tor.</summary>
 	NotReachable,
 
-	/// <summary>The offer is listed.</summary>
+	/// <summary>The offers are listed.</summary>
 	Listed,
 
-	/// <summary>The offer could not be listed. It is tried again.</summary>
+	/// <summary>The offers could not be listed. It is tried again.</summary>
 	Failed
 }
 
-public record MakerStatus(MakerState State, MakerOffer? Offer = null, string? Error = null);
+/// <param name="Offers">What is listed, when the state says so.</param>
+public record MakerStatus(MakerState State, IReadOnlyList<MakerOffer>? Offers = null, string? Error = null)
+{
+	/// <summary>Two listings say the same, whenever they were made.</summary>
+	public static bool SameOffers(IReadOnlyList<MakerOffer>? one, IReadOnlyList<MakerOffer>? other) =>
+		(one ?? []).Select(x => x with { CreatedAt = default }).SequenceEqual((other ?? []).Select(x => x with { CreatedAt = default }));
+}
 
 /// <summary>
-/// The maker side of a wallet: keeps the offer of the wallet listed while its owner wants that, and answers the takers.
+/// The maker side of a wallet: keeps the offers of the wallet listed while its owner wants that, and answers the takers.
 /// </summary>
 /// <remarks>
 /// The name of the maker and its onion service are new every time the application starts, so that the offers of two days
-/// cannot be linked by them. A fidelity bond, which makes a name costly and lasting, will be added later, and so will
-/// the proof of a taker that it owns coins (PoDLE): the place for both is the answer to a request.
+/// cannot be linked by them. The offers of one listing are linked to each other, which is why a wallet lists at most one
+/// of every kind. A fidelity bond, which makes a name costly and lasting, will be added later, and so will the proof
+/// of a taker that it owns coins (PoDLE): the place for both is the answer to a request.
 /// </remarks>
 public class MakerService : PeriodicRunner
 {
@@ -100,6 +107,11 @@ public class MakerService : PeriodicRunner
 			ReleaseExpiredSession();
 		}
 
+		if (_getWallet() is { } openWallet)
+		{
+			SettlePayment(openWallet);
+		}
+
 		if (_getWallet() is not { MakerSettings: { Enabled: true } settings, Coins: var coins, CanSign: var canSign })
 		{
 			await RemoveListingAsync(cancellationToken).ConfigureAwait(false);
@@ -112,11 +124,11 @@ public class MakerService : PeriodicRunner
 			return new MakerStatus(MakerState.Locked);
 		}
 
-		var maxAmount = MakerLiquidity.MaxAmount(coins);
-		if (maxAmount == Money.Zero)
+		var ownOffers = MakerLiquidity.SelectOffers(coins, settings, _network);
+		if (ownOffers.Count == 0)
 		{
 			await RemoveListingAsync(cancellationToken).ConfigureAwait(false);
-			return new MakerStatus(MakerState.NoMatchedCoins);
+			return new MakerStatus(MakerState.NothingToOffer);
 		}
 
 		if (_endpoint is null)
@@ -134,28 +146,65 @@ public class MakerService : PeriodicRunner
 			}
 		}
 
-		// An offer that says the same as the listed one stays until it is time to list it again.
-		if (Status is { State: MakerState.Listed, Offer: { } listed }
+		var now = Truncate(DateTimeOffset.UtcNow);
+		var offers = ownOffers.Select(x => ToListedOffer(x, settings, _endpoint, now)).ToArray();
+
+		// A listing that says the same as the listed one stays until it is time to list it again.
+		if (Status is { State: MakerState.Listed, Offers: { Count: > 0 } listed }
 			&& _listedEvent is not null
-			&& listed.Endpoint == _endpoint && listed.BuyRate == settings.BuyRate && listed.SellRate == settings.SellRate && listed.MaxAmount == maxAmount
-			&& listed.MinFeeRate == settings.MinFeeRate
-			&& DateTimeOffset.UtcNow - listed.CreatedAt < DefaultPeriod)
+			&& MakerStatus.SameOffers(listed, offers)
+			&& now - listed[0].CreatedAt < DefaultPeriod)
 		{
 			return Status;
 		}
 
-		var offer = new MakerOffer(MakerId, _network, _endpoint, settings.BuyRate, settings.SellRate, maxAmount, Truncate(DateTimeOffset.UtcNow))
-		{
-			MinFeeRate = settings.MinFeeRate
-		};
-		var signedEvent = await offer.ToNostrEvent().ComputeIdAndSignAsync(_key).ConfigureAwait(false);
+		var signedEvent = await MakerOffer.ToNostrEvent(offers).ComputeIdAndSignAsync(_key).ConfigureAwait(false);
 		await _board.PublishAsync(signedEvent, cancellationToken).ConfigureAwait(false);
 		_listedEvent = signedEvent;
 
-		return new MakerStatus(MakerState.Listed, offer);
+		return new MakerStatus(MakerState.Listed, offers);
 	}
 
-	/// <summary>Asks the board to forget the offer. An offer that stays listed anyway expires by itself.</summary>
+	/// <summary>
+	/// A payment that was signed into a coinjoin is tied to the coin of that coinjoin. When the coin is spent, the payment
+	/// is either made, and the owner does not ask for it any more, or the coin went elsewhere and no coinjoin that was
+	/// signed can make the payment any more: then any coin can make it again.
+	/// </summary>
+	private void SettlePayment(IMarketWallet wallet)
+	{
+		if (wallet.MakerSettings.Payment is not { Coin: { } coin } payment || wallet.GetSpendingTransaction(coin) is not { } spender)
+		{
+			return;
+		}
+
+		var script = MakerLiquidity.TryGetPaymentScript(payment, _network);
+		var isMade = spender.Outputs.Any(x => x.ScriptPubKey == script && x.Value == payment.Amount);
+		wallet.ReplacePayment(payment, isMade ? null : payment with { Coin = null });
+
+		if (isMade)
+		{
+			Logger.LogInfo($"The payment of {payment.Amount.Satoshi} sats of the Exit offer was made in the transaction {spender.GetHash()}.");
+		}
+	}
+
+	/// <summary>An offer of the wallet as it is listed: with the prices and the fee rates of the wallet.</summary>
+	private MakerOffer ToListedOffer(OwnOffer offer, MakerSettings settings, string endpoint, DateTimeOffset createdAt) =>
+		new(
+			MakerId,
+			_network,
+			endpoint,
+			offer.Id,
+			offer.Kind,
+			offer.Value,
+			settings.BuyRate,
+			Settlement.HasSellRate(offer.Kind) ? settings.SellRate : Money.Zero,
+			createdAt)
+		{
+			MinFeeRate = settings.MinFeeRate,
+			MaxFeeRate = Settlement.PaysMiningFee(offer.Kind) ? settings.MaxFeeRate : null
+		};
+
+	/// <summary>Asks the board to forget the offers. A listing that stays anyway expires by itself.</summary>
 	private async Task RemoveListingAsync(CancellationToken cancellationToken)
 	{
 		if (_listedEvent is not { } listed)
@@ -185,7 +234,7 @@ public class MakerService : PeriodicRunner
 		}
 		catch (Exception ex) when (ex is not OperationCanceledException)
 		{
-			Logger.LogDebug($"The offer could not be removed from the board: {ex.Message}");
+			Logger.LogDebug($"The offers could not be removed from the board: {ex.Message}");
 		}
 	}
 
@@ -201,6 +250,7 @@ public class MakerService : PeriodicRunner
 			},
 			"fill" => Fill(request),
 			"sign" => Sign(request),
+			"cancel" => Cancel(request),
 			_ => throw new NotSupportedException($"The method '{method}' is not known.")
 		});
 
@@ -213,22 +263,30 @@ public class MakerService : PeriodicRunner
 	private readonly Lock _sessionLock = new();
 	private Session? _session;
 
-	/// <summary>The coinjoin of one taker that the maker takes part in. A maker serves one taker at a time.</summary>
+	/// <summary>
+	/// The coinjoin of one taker that the maker takes part in, with one of its offers. A maker serves one taker at a time,
+	/// so two of its offers never meet in one coinjoin, where they would pass for a match of each other.
+	/// </summary>
 	private sealed record Session(
 		string Id,
+		OfferKind Kind,
 		SmartCoin[] Coins,
 		CoinjoinInput[] Inputs,
 		HashSet<Script> Scripts,
-		Money ValueTarget,
+		ExitPayment? PaymentRequest,
+		TxOut? Payment,
 		MakerSettings Rates,
 		FeeRate FeeRate)
 	{
 		public DateTimeOffset Expiry { get; set; }
+
+		/// <summary>The maker signed a coinjoin for this session. It signs only one.</summary>
+		public bool IsSigned { get; set; }
 	}
 
 	/// <summary>
-	/// A taker asks the maker to join its coinjoin with a value target. The maker answers with the coins it brings,
-	/// the transactions that created them and addresses for its outputs, and keeps the coins for this taker for a while.
+	/// A taker takes an offer. The maker answers with the coins of the offer, the transactions that created them and
+	/// addresses for its outputs, and keeps the coins for this taker for a while.
 	/// </summary>
 	/// <remarks>
 	/// A taker learns the coins of the maker here without paying anything. In JoinMarket a taker must first commit to a coin
@@ -242,18 +300,17 @@ public class MakerService : PeriodicRunner
 			throw new InvalidOperationException("The maker takes no requests now.");
 		}
 
-		var amount = Money.Satoshis(CoinjoinMessages.GetLong(request, "amount"));
+		var offerId = CoinjoinMessages.GetString(request, "offer");
+		var kind = CoinjoinMessages.GetKind(request);
+		var value = CoinjoinMessages.GetLong(request, "value");
 		var feeRate = CoinjoinMessages.GetFeeRate(request);
-		var outputCount = (int)CoinjoinMessages.GetLong(request, "outputs");
-		if (amount < Settlement.MinOutput || outputCount is < 1 or > CoinjoinMessages.MaxOutputsPerParticipant)
-		{
-			throw new InvalidOperationException("The request is out of range.");
-		}
 
 		// The coins of the maker wait with the coinjoin until it confirms: it joins none that pays the miners too little.
-		if (feeRate.SatoshiPerByte < settings.MinFeeRate)
+		// Where the maker pays a part of the mining fee itself, the taker must not be able to make that part as large as it likes.
+		if (!settings.AcceptsFeeRate(kind, feeRate))
 		{
-			throw new InvalidOperationException($"The maker joins no coinjoin below {settings.MinFeeRate.ToString(System.Globalization.CultureInfo.InvariantCulture)} sat/vB.");
+			var limit = feeRate.SatoshiPerByte < settings.MinFeeRate ? $"below {FeeRateText(settings.MinFeeRate)}" : $"above {FeeRateText(settings.MaxFeeRate)}";
+			throw new InvalidOperationException($"The maker joins no coinjoin {limit} sat/vB with this offer.");
 		}
 
 		lock (_sessionLock)
@@ -264,22 +321,37 @@ public class MakerService : PeriodicRunner
 				throw new InvalidOperationException("The maker is busy with another taker.");
 			}
 
-			var coins = SelectCoins(MakerLiquidity.SelectCoins(wallet.Coins).Where(x => x.AnonymityPoints is not null).ToArray(), amount)
-				?? throw new InvalidOperationException("The maker cannot bring that much.");
+			// The offer as the taker read it must be what the wallet offers now.
+			var offer = MakerLiquidity.SelectOffers(wallet.Coins, settings, _network)
+				.FirstOrDefault(x => x.Id == offerId && x.Kind == kind && x.Value.Satoshi == value)
+				?? throw new InvalidOperationException("The offer is not listed any more.");
+
+			TxOut? payment = null;
+			if (offer.Payment is { } paymentRequest)
+			{
+				var paymentScript = MakerLiquidity.TryGetPaymentScript(paymentRequest, _network)
+					?? throw new InvalidOperationException("The payment cannot be made.");
+				payment = new TxOut(paymentRequest.Amount, paymentScript);
+			}
+
+			// The taker makes up to 2 outputs of an Entry or Split offer. The others have one output for the wallet.
+			var scripts = wallet.GetOutputScripts(Settlement.IsFlexible(kind) ? 2 : 1);
 
 			var session = new Session(
 				Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
-				coins,
-				[.. coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputScore(x.Transaction.Transaction, x.Index), x.AnonymityPoints!.Value))],
-				[.. wallet.GetOutputScripts(outputCount)],
-				amount,
+				kind,
+				offer.Coins,
+				[.. offer.Coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputScore(x.Transaction.Transaction, x.Index), x.AnonymityPoints!.Value))],
+				[.. scripts],
+				offer.Payment,
+				payment,
 				settings,
 				feeRate)
 			{
 				Expiry = DateTimeOffset.UtcNow + SessionLifetime
 			};
 
-			foreach (var coin in coins)
+			foreach (var coin in session.Coins)
 			{
 				coin.CoinJoinInProgress = true;
 			}
@@ -291,15 +363,24 @@ public class MakerService : PeriodicRunner
 			{
 				["session"] = session.Id,
 				["makerId"] = MakerId,
+				["offer"] = offer.Id,
+				["kind"] = MakerOffer.KindName(kind),
 				["buyRate"] = settings.BuyRate.Satoshi,
-				["sellRate"] = settings.SellRate.Satoshi,
-				["inputs"] = new JsonArray([.. coins.Select(x => new JsonObject
+				["sellRate"] = Settlement.HasSellRate(kind) ? settings.SellRate.Satoshi : 0,
+				["inputs"] = new JsonArray([.. session.Coins.Select(x => new JsonObject
 				{
 					["txid"] = x.TransactionId.ToString(),
 					["index"] = x.Index,
 					["origin"] = x.Transaction.Transaction.ToHex()
 				})]),
-				["scripts"] = new JsonArray([.. session.Scripts.Select(x => (JsonNode)x.ToHex())]),
+				["scripts"] = new JsonArray([.. scripts.Select(x => (JsonNode)x.ToHex())]),
+				["payment"] = payment is null
+					? null
+					: new JsonObject
+					{
+						["script"] = payment.ScriptPubKey.ToHex(),
+						["amount"] = payment.Value.Satoshi
+					},
 				["bond"] = null // Reserved for the proof of a fidelity bond.
 			};
 		}
@@ -313,7 +394,7 @@ public class MakerService : PeriodicRunner
 		lock (_sessionLock)
 		{
 			ReleaseExpiredSession();
-			if (_session is not { } session || session.Id != CoinjoinMessages.GetString(request, "session"))
+			if (_session is not { IsSigned: false } session || session.Id != CoinjoinMessages.GetString(request, "session"))
 			{
 				throw new InvalidOperationException("The session is not known or it is over.");
 			}
@@ -323,8 +404,8 @@ public class MakerService : PeriodicRunner
 			var walletScripts = wallet.Coins.Select(x => x.ScriptPubKey).ToHashSet();
 
 			var entitlement = CoinjoinTransaction.VerifyAsMaker(
-				transaction, origins, session.Inputs, session.Scripts, walletScripts.Contains,
-				session.ValueTarget, session.Rates.BuyRate, session.Rates.SellRate, session.FeeRate);
+				transaction, origins, session.Kind, session.Inputs, session.Scripts, session.Payment, walletScripts.Contains,
+				session.Rates.BuyRate, session.Rates.SellRate, session.FeeRate);
 
 			var spentOutputs = CoinjoinTransaction.GetSpentOutputs(transaction, origins);
 			var ownOutpoints = session.Inputs.Select(x => x.Outpoint).ToHashSet();
@@ -336,9 +417,21 @@ public class MakerService : PeriodicRunner
 				throw new InvalidOperationException("The maker could not sign its inputs.");
 			}
 
+			session.IsSigned = true;
 			session.Expiry = DateTimeOffset.UtcNow + SignedSessionLifetime;
 			_ = ReleaseLaterAsync(session);
-			Logger.LogInfo($"Signed {witnesses.Length} input(s) of the coinjoin {transaction.GetHash()} of a taker. The outputs of this wallet are owed {entitlement.Satoshi} sats.");
+
+			// The taker can broadcast the coinjoin at any time, or never. From now on the payment is offered only
+			// with this coin, so that whatever else is signed for it cannot be valid together with this coinjoin.
+			if (session.PaymentRequest is { } paid)
+			{
+				wallet.ReplacePayment(paid, paid with { Coin = session.Coins[0].Outpoint });
+			}
+
+			// What was signed away is not offered any more.
+			TriggerRound();
+
+			Logger.LogInfo($"Signed {witnesses.Length} input(s) of the coinjoin {transaction.GetHash()} of a taker for the {session.Kind} offer. The outputs of this wallet are owed {entitlement.Satoshi} sats.");
 
 			return new JsonObject
 			{
@@ -351,22 +444,24 @@ public class MakerService : PeriodicRunner
 		}
 	}
 
-	/// <summary>The fewest sats of the offered coins that reach the amount, so that as little as possible is left without a match.</summary>
-	private static SmartCoin[]? SelectCoins(SmartCoin[] offered, Money amount)
+	/// <summary>The taker does not need the maker after all: the coins are free again at once.</summary>
+	private JsonObject Cancel(JsonObject request)
 	{
-		SmartCoin[]? best = null;
-		for (var mask = 1; mask < 1 << offered.Length; mask++)
+		lock (_sessionLock)
 		{
-			var subset = offered.Where((_, i) => (mask & (1 << i)) != 0).ToArray();
-			Money sum = subset.Sum(x => x.Amount);
-			if (sum >= amount && (best is null || sum < (Money)best.Sum(x => x.Amount)))
+			if (_session is { IsSigned: false } session && session.Id == CoinjoinMessages.GetString(request, "session"))
 			{
-				best = subset;
+				session.Expiry = DateTimeOffset.MinValue;
+				ReleaseExpiredSession();
+				TriggerRound();
 			}
 		}
 
-		return best;
+		return [];
 	}
+
+	private static string FeeRateText(decimal feeRate) =>
+		feeRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
 	private async Task ReleaseLaterAsync(Session session)
 	{

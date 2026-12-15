@@ -513,7 +513,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		return ListOffers();
 	}
 
-	/// <summary>What the wallet offers as a maker, and whether the offer is listed.</summary>
+	/// <summary>What the wallet offers as a maker, and whether its offers are listed.</summary>
 	[JsonRpcMethod("getmakerstatus")]
 	public JsonRpcResult GetMakerStatus()
 	{
@@ -530,26 +530,46 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			["buyRate"] = settings.BuyRate.Satoshi,
 			["sellRate"] = settings.SellRate.Satoshi,
 			["minFeeRate"] = settings.MinFeeRate,
+			["maxFeeRate"] = settings.MaxFeeRate,
+			["offerEntry"] = settings.OfferEntry,
+			["offerSplit"] = settings.OfferSplit,
+			["offerMerge"] = settings.OfferMerge,
+			["payment"] = settings.Payment is { } payment
+				? new JsonRpcResult { ["address"] = payment.Address, ["amount"] = payment.Amount.Satoshi, ["signedWithCoin"] = payment.Coin?.ToString() }
+				: null,
 			["state"] = status.State.ToString(),
 			["error"] = status.Error,
 			["makerId"] = makerService.MakerId,
-			["offer"] = status.Offer is { } offer ? OfferToJson(offer) : null,
-			["coins"] = MakerLiquidity.SelectCoins(activeWallet.Coins).Select(x => new JsonRpcResult
+			["listed"] = (status.Offers ?? []).Select(OfferToJson).ToImmutableArray(),
+			["offers"] = MakerLiquidity.SelectOffers(activeWallet.Coins, settings, Global.Network).Select(x => new JsonRpcResult
 			{
-				["txid"] = x.TransactionId.ToString(),
-				["index"] = x.Index,
-				["amount"] = x.Amount.Satoshi,
-				["anonymityPoints"] = x.AnonymityPoints
+				["id"] = x.Id,
+				["kind"] = MakerOffer.KindName(x.Kind),
+				["value"] = x.Value.Satoshi,
+				["coins"] = x.Coins.Select(coin => new JsonRpcResult
+				{
+					["txid"] = coin.TransactionId.ToString(),
+					["index"] = coin.Index,
+					["amount"] = coin.Amount.Satoshi,
+					["anonymityPoints"] = coin.AnonymityPoints
+				}).ToImmutableArray()
 			}).ToImmutableArray()
 		};
 	}
 
 	/// <summary>
-	/// Turns the offer of the wallet on or off and sets its two prices, in sats for one anonymity point,
-	/// and the lowest mining fee rate of a coinjoin it joins, in sats for a virtual byte.
+	/// Turns the offers of the wallet on or off and sets its two prices, in sats for one anonymity point,
+	/// and the lowest and the highest mining fee rate of a coinjoin it joins, in sats for a virtual byte.
+	/// The highest rate applies to the offers where the wallet pays a part of the mining fee (Entry and Exit).
 	/// </summary>
 	[JsonRpcMethod("setmakersettings")]
-	public async Task<JsonRpcResult> SetMakerSettingsAsync(bool enabled, long buyRate, long sellRate, decimal minFeeRate = MakerSettings.DefaultMinFeeRate, string password = "")
+	public async Task<JsonRpcResult> SetMakerSettingsAsync(
+		bool enabled,
+		long buyRate,
+		long sellRate,
+		decimal minFeeRate = MakerSettings.DefaultMinFeeRate,
+		decimal maxFeeRate = MakerSettings.DefaultMaxFeeRate,
+		string password = "")
 	{
 		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
 		AssertWalletIsLoaded();
@@ -565,13 +585,69 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			throw new ArgumentException("A rate cannot be negative.");
 		}
 
-		if (!MakerSettings.IsValidMinFeeRate(minFeeRate))
+		if (!MakerSettings.IsValidFeeRateRange(minFeeRate, maxFeeRate))
 		{
-			throw new ArgumentException($"The lowest mining fee rate is between {MakerSettings.DefaultMinFeeRate} and {MakerSettings.MaxFeeRate} sat/vB.");
+			throw new ArgumentException($"The mining fee rates are between {MakerSettings.DefaultMinFeeRate} and {MakerSettings.HighestFeeRate} sat/vB, the lowest not above the highest.");
 		}
 
+		var settings = activeWallet.KeyManager.GetMakerSettings() with
+		{
+			Enabled = enabled,
+			BuyRate = Money.Satoshis(buyRate),
+			SellRate = Money.Satoshis(sellRate),
+			MinFeeRate = minFeeRate,
+			MaxFeeRate = maxFeeRate
+		};
+		return await ApplyMakerSettingsAsync(activeWallet, settings).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// Which kinds of offers the wallet lists by itself: Entry (its largest coin without a match), Split (its largest
+	/// matched coin) and Merge (its two smallest matched coins).
+	/// </summary>
+	[JsonRpcMethod("setmakeroffers")]
+	public async Task<JsonRpcResult> SetMakerOffersAsync(bool entry, bool split, bool merge)
+	{
+		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
+		AssertWalletIsLoaded();
+
+		var settings = activeWallet.KeyManager.GetMakerSettings() with { OfferEntry = entry, OfferSplit = split, OfferMerge = merge };
+		return await ApplyMakerSettingsAsync(activeWallet, settings).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// The payment of an Exit offer: the wallet lists a matched coin that pays the amount to the address inside the coinjoin
+	/// of a taker. An empty address or an amount of 0 takes the payment back.
+	/// </summary>
+	/// <param name="amount">In sats.</param>
+	[JsonRpcMethod("setmakerpayment")]
+	public async Task<JsonRpcResult> SetMakerPaymentAsync(string address = "", long amount = 0)
+	{
+		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
+		AssertWalletIsLoaded();
+
+		ExitPayment? payment = null;
+		if (!string.IsNullOrWhiteSpace(address) && amount > 0)
+		{
+			payment = new ExitPayment(address.Trim(), Money.Satoshis(amount));
+			if (MakerLiquidity.TryGetPaymentScript(payment, Global.Network) is null)
+			{
+				throw new ArgumentException("The payment of an Exit offer goes to a Taproot address of this network.");
+			}
+
+			if (payment.Amount < Settlement.MinOutput)
+			{
+				throw new ArgumentException($"The smallest payment is {Settlement.MinOutput.Satoshi} sats.");
+			}
+		}
+
+		return await ApplyMakerSettingsAsync(activeWallet, activeWallet.KeyManager.GetMakerSettings() with { Payment = payment }).ConfigureAwait(false);
+	}
+
+	private async Task<JsonRpcResult> ApplyMakerSettingsAsync(Wallet wallet, MakerSettings settings)
+	{
 		var makerService = GetMakerService();
-		activeWallet.KeyManager.SetMakerSettings(new MakerSettings(enabled, Money.Satoshis(buyRate), Money.Satoshis(sellRate), minFeeRate));
+		wallet.KeyManager.SetMakerSettings(settings);
 		try
 		{
 			await makerService.TriggerAndWaitRoundAsync(TimeSpan.FromSeconds(90)).ConfigureAwait(false);
@@ -585,13 +661,17 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 	}
 
 	/// <summary>
-	/// Makes a coinjoin as a taker with makers of the order book and broadcasts it.
+	/// Makes a coinjoin as a taker with offers of the order book and broadcasts it.
 	/// </summary>
 	/// <param name="coins">The coins of the wallet that go into the coinjoin.</param>
-	/// <param name="makerIds">The makers to ask. Empty: all the makers of the order book.</param>
+	/// <param name="offers">
+	/// The offers to take, each named by "makerId:offerId" as listoffers tells it. All of them are in the coinjoin
+	/// unless a maker cannot be served. Empty: the wallet chooses among all the listed offers, and leaves out those
+	/// without which the coinjoin is worth more to it.
+	/// </param>
 	/// <param name="feeRate">Sats for a virtual byte. 0: what the node estimates for a confirmation within about an hour.</param>
 	[JsonRpcMethod("takeoffers")]
-	public async Task<JsonRpcResult> TakeOffersAsync(OutPoint[] coins, string[] makerIds, decimal feeRate = 0, string password = "")
+	public async Task<JsonRpcResult> TakeOffersAsync(OutPoint[] coins, string[] offers, decimal feeRate = 0, string password = "")
 	{
 		var activeWallet = Guard.NotNull(nameof(ActiveWallet), ActiveWallet);
 		AssertWalletIsLoaded();
@@ -619,28 +699,50 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			// The relays did not answer in time. The offers that are known are tried.
 		}
 
-		var offers = offerBook.Offers
-			.Where(x => x.MakerId != ownId && (makerIds.Length == 0 || makerIds.Contains(x.MakerId)))
-			.ToArray();
+		var listed = offerBook.Offers.Where(x => x.MakerId != ownId).ToArray();
+		var chosen = offers.Length == 0 ? listed : listed.Where(x => offers.Contains(x.Key)).ToArray();
+		if (offers.Length > 0 && chosen.Length != offers.Distinct().Count())
+		{
+			throw new ArgumentException("An offer is not listed (any more).");
+		}
+
 		var effectiveFeeRate = feeRate > 0
 			? new FeeRate(feeRate)
 			: activeWallet.FeeRateEstimations?.GetFeeRate(TakerService.DefaultConfirmationTarget)
 				?? throw new InvalidOperationException("The fee rate is not known yet.");
 
-		var result = await takerService.TakeAsync(activeWallet, selectedCoins, offers, effectiveFeeRate, CancellationToken.None).ConfigureAwait(false);
-		var taker = result.Plan.Participants.Single(x => x.Participant.IsTaker);
+		var result = await takerService.TakeAsync(activeWallet, selectedCoins, chosen, effectiveFeeRate, dropCostly: offers.Length == 0, CancellationToken.None).ConfigureAwait(false);
 
 		return new JsonRpcResult
 		{
 			["txid"] = result.Transaction.GetHash().ToString(),
-			["anonymityPoints"] = result.Plan.Points,
 			["makers"] = result.Plan.Participants.Count - 1,
+			["matchingInputs"] = result.Plan.MaximumScore,
 			["miningFee"] = result.Plan.MiningFee.Satoshi,
 			["balance"] = result.Plan.TakerBalance.Satoshi,
-			["outputs"] = taker.Outputs.Select(x => x.Satoshi).ToArray(),
-			["failedMakers"] = result.FailedMakers
+			["anonymityPoints"] = result.Plan.Taker.ReceivedPoints,
+			["outputs"] = OutputsToJson(result.Plan.Taker),
+			["offers"] = result.Plan.Makers.Select(x => new JsonRpcResult
+			{
+				["offer"] = x.Participant.Id,
+				["kind"] = MakerOffer.KindName(x.Participant.Kind!.Value),
+				["pointsBefore"] = x.ContributedPoints,
+				["pointsAfter"] = x.ReceivedPoints,
+				["pointsPayment"] = x.PointsPayment.Satoshi,
+				["miningFeePaidByTaker"] = (CoinjoinPlanner.DirectCost(x, effectiveFeeRate) - x.PointsPayment).Satoshi,
+				["outputs"] = OutputsToJson(x)
+			}).ToImmutableArray(),
+			["leftOut"] = result.LeftOut
 		};
 	}
+
+	private static ImmutableArray<JsonRpcResult> OutputsToJson(ParticipantPlan participant) =>
+		participant.Outputs.Select(x => new JsonRpcResult
+		{
+			["amount"] = x.Amount.Satoshi,
+			["anonymityPoints"] = x.Points,
+			["private"] = x.IsPrivate
+		}).ToImmutableArray();
 
 	private MakerService GetMakerService() =>
 		Global.HostedServices.GetOrDefault<MakerService>()
@@ -649,12 +751,15 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 	private static JsonRpcResult OfferToJson(MakerOffer offer) =>
 		new()
 		{
+			["offer"] = offer.Key,
 			["makerId"] = offer.MakerId,
-			["endpoint"] = offer.Endpoint,
+			["kind"] = MakerOffer.KindName(offer.Kind),
+			["value"] = offer.Value.Satoshi,
 			["buyRate"] = offer.BuyRate.Satoshi,
-			["sellRate"] = offer.SellRate.Satoshi,
-			["maxAmount"] = offer.MaxAmount.Satoshi,
+			["sellRate"] = Settlement.HasSellRate(offer.Kind) ? offer.SellRate.Satoshi : null,
 			["minFeeRate"] = offer.MinFeeRate,
+			["maxFeeRate"] = offer.MaxFeeRate,
+			["endpoint"] = offer.Endpoint,
 			["createdAt"] = offer.CreatedAt.ToUnixTimeSeconds()
 		};
 

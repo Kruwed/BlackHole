@@ -92,7 +92,19 @@ public static partial class Encode
 			("Enabled", Bool(settings.Enabled)),
 			("BuyRate", MoneySatoshis(settings.BuyRate)),
 			("SellRate", MoneySatoshis(settings.SellRate)),
-			("MinFeeRate", Decimal(settings.MinFeeRate))
+			("MinFeeRate", Decimal(settings.MinFeeRate)),
+			("MaxFeeRate", Decimal(settings.MaxFeeRate)),
+			("OfferEntry", Bool(settings.OfferEntry)),
+			("OfferSplit", Bool(settings.OfferSplit)),
+			("OfferMerge", Bool(settings.OfferMerge)),
+			("Payment", Optional(settings.Payment, ExitPayment))
+		]);
+
+	public static JsonNode ExitPayment(JoinMarket.ExitPayment payment) =>
+		Object([
+			("Address", String(payment.Address)),
+			("Amount", MoneySatoshis(payment.Amount)),
+			("Coin", Optional(payment.Coin, Outpoint))
 		]);
 
 	public static JsonNode ClientPrison(IEnumerable<PrisonedCoinRecord> p) =>
@@ -168,6 +180,18 @@ public static partial class Decode
 			get.Required("Enabled", Bool),
 			get.Required("BuyRate", MoneySatoshis),
 			get.Required("SellRate", MoneySatoshis),
-			get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.DefaultMinFeeRate)
+			get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.DefaultMinFeeRate),
+			get.Optional("MaxFeeRate", Decimal, JoinMarket.MakerSettings.DefaultMaxFeeRate),
+			get.Optional("OfferEntry", Bool, true),
+			get.Optional("OfferSplit", Bool, true),
+			get.Optional("OfferMerge", Bool, false),
+			get.Optional("Payment", ExitPayment)
+		));
+
+	public static Decoder<JoinMarket.ExitPayment> ExitPayment =>
+		Object(get => new JoinMarket.ExitPayment(
+			get.Required("Address", String),
+			get.Required("Amount", MoneySatoshis),
+			get.Optional("Coin", OutPoint)
 		));
 }

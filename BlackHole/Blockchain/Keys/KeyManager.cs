@@ -97,7 +97,10 @@ public class KeyManager
 
 	private Dictionary<uint256, CoinjoinCosts> CoinjoinCosts { get; init; } = new();
 
-	/// <summary>The anonymity point values of the transactions that created the coins of the wallet. They never change, so they are asked from the node once.</summary>
+	/// <summary>
+	/// For the transactions that created the coins of the wallet: the most anonymity points a coin of the transaction can carry,
+	/// which is what its inputs count. It never changes, so it is asked from the node once.
+	/// </summary>
 	private Dictionary<uint256, decimal> TransactionPoints { get; init; } = new();
 
 	public string? FilePath { get; private set; }

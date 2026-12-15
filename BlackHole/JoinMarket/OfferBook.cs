@@ -28,29 +28,32 @@ public class OfferBook(IOfferBoard board, Network network, EventBus eventBus, Ti
 	}
 
 	/// <summary>
-	/// Keeps what is a valid offer for this network and still fresh, the newest one of every maker, the largest first.
+	/// Keeps the listings that are valid for this network and still fresh, the newest one of every maker, and gives
+	/// their offers: one kind after the other, the largest value first.
 	/// </summary>
 	public static ImmutableArray<MakerOffer> Read(IEnumerable<NostrEvent> events, Network network, DateTimeOffset now)
 	{
-		var newestByMaker = new Dictionary<string, MakerOffer>();
+		var newestByMaker = new Dictionary<string, MakerOffer[]>();
 
 		foreach (var nostrEvent in events)
 		{
-			if (!MakerOffer.TryFromNostrEvent(nostrEvent, network, out var offer)
-				|| offer.IsExpired(now)
-				|| offer.CreatedAt - now > MaxClockDifference)
+			if (!MakerOffer.TryFromNostrEvent(nostrEvent, network, out var offers)
+				|| offers[0].IsExpired(now)
+				|| offers[0].CreatedAt - now > MaxClockDifference)
 			{
 				continue;
 			}
 
-			if (!newestByMaker.TryGetValue(offer.MakerId, out var known) || known.CreatedAt < offer.CreatedAt)
+			if (!newestByMaker.TryGetValue(offers[0].MakerId, out var known) || known[0].CreatedAt < offers[0].CreatedAt)
 			{
-				newestByMaker[offer.MakerId] = offer;
+				newestByMaker[offers[0].MakerId] = offers;
 			}
 		}
 
 		return [.. newestByMaker.Values
-			.OrderByDescending(x => x.MaxAmount)
-			.ThenBy(x => x.MakerId, StringComparer.Ordinal)];
+			.SelectMany(x => x)
+			.OrderBy(x => x.Kind)
+			.ThenByDescending(x => x.Value)
+			.ThenBy(x => x.Key, StringComparer.Ordinal)];
 	}
 }

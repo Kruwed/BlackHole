@@ -1,24 +1,68 @@
 namespace BlackHole.JoinMarket;
 
+/// <summary>The four kinds of offers a maker can list. The kind tells what the maker brings, what it accepts and who pays which mining fee.</summary>
+public enum OfferKind
+{
+	/// <summary>
+	/// One coin that has no match yet enters the pool. The maker pays the mining fee of its input and accepts up to 2 outputs
+	/// that the taker makes. It pays for the points it gains.
+	/// </summary>
+	Entry,
+
+	/// <summary>
+	/// One matched coin leaves the pool as a payment and its change. The maker decides both amounts and pays the mining fee
+	/// of one output. It pays for the points it gains.
+	/// </summary>
+	Exit,
+
+	/// <summary>
+	/// Two matched coins become one output. The taker pays all the mining fees. The maker pays for points it gains
+	/// and is paid for points it loses.
+	/// </summary>
+	Merge,
+
+	/// <summary>
+	/// One matched coin becomes up to 2 outputs that the taker makes. The taker pays all the mining fees. The maker pays
+	/// for points it gains and is paid for points it loses.
+	/// </summary>
+	Split
+}
+
 /// <summary>An input of a coinjoin as the taker and its owner see it.</summary>
 /// <param name="Score">What the input counts in the coinjoin: 1 if it had a match in its origin transaction, also as one of a pair, else 0.</param>
-/// <param name="Points">The anonymity points the coin carries: the point value of its origin transaction if it is matched there, else 0.</param>
+/// <param name="Points">The anonymity points the coin carries from its origin transaction.</param>
 public record CoinjoinInput(OutPoint Outpoint, Money Amount, decimal Score, decimal Points)
 {
 	public bool IsMatched => Score > 0;
 }
 
+/// <summary>An output of a coinjoin as its owner sees it.</summary>
+/// <param name="Points">The anonymity points the output carries in the coinjoin.</param>
+/// <param name="IsPrivate">An output of somebody else has exactly its value. An output that is not private is a change output.</param>
+public record CoinjoinOutput(Money Amount, decimal Points, bool IsPrivate);
+
 /// <summary>
 /// Who owes what in a coinjoin of a taker with makers. The taker and every maker compute this by themselves
 /// and must arrive at the same sats, so everything here is exact arithmetic with fixed rounding.
 /// </summary>
+/// <remarks>
+/// The mining fee the taker pays for a maker, in virtual bytes (a Taproot input has 57.5, an output 43):
+/// <list type="bullet">
+/// <item>Entry: 43 for one private output, 86 for two, 143.5 for a private output and a change output. The maker pays the 57.5 of its input, and gets them back when it is left with a change output.</item>
+/// <item>Exit: 100.5 for two private outputs, 143.5 for a private output and a change output. The maker pays the 43 of one output, and gets them back when one of its outputs is not private.</item>
+/// <item>Merge: 158 for the two inputs and the one output, which must be private.</item>
+/// <item>Split: 100.5 for one private output, 143.5 for two, 201 for a private output and a change output: 57.5 of that are a penalty that goes to the maker.</item>
+/// </list>
+/// </remarks>
 public static class Settlement
 {
-	/// <summary>The sizes of a Taproot input and output and of what a transaction has besides them, in virtual bytes.</summary>
+	/// <summary>The sizes of a Taproot input and output in virtual bytes.</summary>
 	public const decimal InputVBytes = 57.5m;
 
 	public const decimal OutputVBytes = 43m;
-	public const decimal OverheadVBytes = 10.5m;
+
+	/// <summary>Bitcoin nodes do not relay a larger transaction.</summary>
+	public const int MaxStandardVBytes = 100_000;
 
 	/// <summary>
 	/// A smaller Taproot output is not relayed, so less than this cannot be paid out.
@@ -29,70 +73,139 @@ public static class Settlement
 	public static Money Fee(decimal virtualBytes, FeeRate feeRate) =>
 		Money.Satoshis(Math.Ceiling(virtualBytes * feeRate.SatoshiPerByte));
 
-	/// <summary>What a maker gets from the taker for an output without a match: enough to enter the pool again.</summary>
-	public static Money UnmatchedOutputCompensation(FeeRate feeRate) => Fee(InputVBytes, feeRate);
-
-	/// <summary>
-	/// The points a maker comes with: the points of its coins, weighted by what every coin contributes to the value target
-	/// of the taker. The coins with the least points are counted first, so what a maker brings beyond the target
-	/// is taken from its best coins and does not count.
-	/// </summary>
-	public static decimal OriginPoints(IEnumerable<CoinjoinInput> inputs, Money valueTarget)
-	{
-		if (valueTarget <= Money.Zero)
-		{
-			return 0;
-		}
-
-		var remaining = valueTarget.Satoshi;
-		decimal weighted = 0;
-		foreach (var input in inputs.OrderBy(x => x.Points).ThenBy(x => x.Outpoint.ToString(), StringComparer.Ordinal))
-		{
-			var counted = Math.Min(remaining, input.Amount.Satoshi);
-			weighted += counted * input.Points;
-			remaining -= counted;
-			if (remaining == 0)
-			{
-				break;
-			}
-		}
-
-		return weighted / valueTarget.Satoshi;
-	}
-
-	/// <summary>
-	/// The payment for the points a maker swaps. Positive: the maker earns, its coins lose points and it asked a price for that.
-	/// Negative: the maker pays for the points its coins gain. Rounded down to the whole sat.
-	/// </summary>
-	public static Money PointsPayment(decimal originPoints, decimal newPoints, Money buyRate, Money sellRate) =>
-		originPoints > newPoints
-			? Money.Satoshis(Math.Floor((originPoints - newPoints) * sellRate.Satoshi))
-			: -Money.Satoshis(Math.Floor((newPoints - originPoints) * buyRate.Satoshi));
-
-	/// <summary>
-	/// What the outputs of a maker must add up to: its inputs, less the mining fee of the unmatched inputs it added,
-	/// plus the compensation for every unmatched output it is given, plus or minus the payment for points.
-	/// </summary>
-	/// <param name="newPoints">The point value of the coinjoin.</param>
-	/// <param name="unmatchedOutputs">How many outputs of the maker have no match in the coinjoin.</param>
-	public static Money MakerEntitlement(
-		IReadOnlyCollection<CoinjoinInput> inputs,
-		Money valueTarget,
-		Money buyRate,
-		Money sellRate,
-		decimal newPoints,
-		int unmatchedOutputs,
-		FeeRate feeRate)
-	{
-		var unmatchedInputs = inputs.Count(x => !x.IsMatched);
-
-		return inputs.Sum(x => x.Amount)
-			- Fee(unmatchedInputs * InputVBytes, feeRate)
-			+ (unmatchedOutputs * UnmatchedOutputCompensation(feeRate))
-			+ PointsPayment(OriginPoints(inputs, valueTarget), newPoints, buyRate, sellRate);
-	}
+	/// <summary>The size of a transaction of Taproot inputs and outputs.</summary>
+	public static decimal TransactionVBytes(int inputCount, int outputCount) =>
+		// Version and lock time, the marker of witness data, and how many inputs and outputs follow.
+		8.5m + CountSize(inputCount) + CountSize(outputCount) + (inputCount * InputVBytes) + (outputCount * OutputVBytes);
 
 	/// <summary>The mining fee of a transaction of Taproot inputs and outputs.</summary>
 	public static Money TransactionFee(int inputCount, int outputCount, FeeRate feeRate) =>
-		Fee(OverheadVBytes + (inputCount * InputVBytes) + (outputCount * OutputVBytes), feeRate);
+		Fee(TransactionVBytes(inputCount, outputCount), feeRate);
+
+	private static int CountSize(int count) => count < 253 ? 1 : 3;
+
+	/// <summary>A maker of this kind pays a part of the mining fee, so the fee rate of the coinjoin costs it sats.</summary>
+	public static bool PaysMiningFee(OfferKind kind) => kind is OfferKind.Entry or OfferKind.Exit;
+
+	/// <summary>A maker of this kind asks a price for the points it loses. The others only pay for the points they gain.</summary>
+	public static bool HasSellRate(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Split;
+
+	public static int InputCount(OfferKind kind) => kind == OfferKind.Merge ? 2 : 1;
+
+	public static int MinOutputCount(OfferKind kind) => kind == OfferKind.Exit ? 2 : 1;
+
+	public static int MaxOutputCount(OfferKind kind) => kind == OfferKind.Merge ? 1 : 2;
+
+	/// <summary>The taker makes the outputs of this kind of maker as it likes. The others decide their amounts themselves.</summary>
+	public static bool IsFlexible(OfferKind kind) => kind is OfferKind.Entry or OfferKind.Split;
+
+	/// <summary>The virtual bytes of mining fee that the maker pays itself.</summary>
+	/// <param name="allPrivate">Every output of the maker is private.</param>
+	public static decimal MakerVBytes(OfferKind kind, bool allPrivate) =>
+		(kind, allPrivate) switch
+		{
+			(OfferKind.Entry, true) => InputVBytes,
+			(OfferKind.Exit, true) => OutputVBytes,
+			_ => 0m
+		};
+
+	/// <summary>The virtual bytes worth of sats that the taker pays to the maker for leaving it with a change output.</summary>
+	public static decimal PenaltyVBytes(OfferKind kind, bool allPrivate) =>
+		kind == OfferKind.Split && !allPrivate ? InputVBytes : 0m;
+
+	/// <summary>The virtual bytes of mining fee that the taker pays for a maker, the penalty included.</summary>
+	public static decimal TakerVBytes(OfferKind kind, int outputCount, bool allPrivate) =>
+		(InputCount(kind) * InputVBytes) + (outputCount * OutputVBytes) - MakerVBytes(kind, allPrivate) + PenaltyVBytes(kind, allPrivate);
+
+	/// <summary>
+	/// The points of several coins as one number: every coin counts by its value. A coin of 0.6 BTC with 10 points
+	/// and one of 0.4 BTC with 50 points make 26 points across the balance.
+	/// </summary>
+	public static decimal WeightedPoints(IEnumerable<(Money Amount, decimal Points)> coins)
+	{
+		decimal weighted = 0;
+		long total = 0;
+		foreach (var (amount, points) in coins)
+		{
+			weighted += amount.Satoshi * points;
+			total += amount.Satoshi;
+		}
+
+		return total == 0 ? 0 : weighted / total;
+	}
+
+	/// <summary>The points a participant brings into the coinjoin, across the value of its inputs.</summary>
+	public static decimal ContributedPoints(IEnumerable<CoinjoinInput> inputs) =>
+		WeightedPoints(inputs.Select(x => (x.Amount, x.Points)));
+
+	/// <summary>The points a participant leaves the coinjoin with, across the value of its outputs.</summary>
+	public static decimal ReceivedPoints(IEnumerable<CoinjoinOutput> outputs) =>
+		WeightedPoints(outputs.Select(x => (x.Amount, x.Points)));
+
+	/// <summary>
+	/// The payment for the points a maker swaps. Negative: the maker pays its buying rate for the points it gains.
+	/// Positive: the maker earns its selling rate for the points it loses, if its kind of offer has one.
+	/// Rounded down to the whole sat.
+	/// </summary>
+	public static Money PointsPayment(OfferKind kind, decimal contributed, decimal received, Money buyRate, Money sellRate)
+	{
+		if (received > contributed)
+		{
+			return -Money.Satoshis(Math.Floor((received - contributed) * buyRate.Satoshi));
+		}
+
+		return HasSellRate(kind)
+			? Money.Satoshis(Math.Floor((contributed - received) * sellRate.Satoshi))
+			: Money.Zero;
+	}
+
+	/// <summary>
+	/// What the outputs of a maker must add up to: its inputs, less its part of the mining fee, plus the penalty for a change
+	/// output, plus or minus the payment for points.
+	/// </summary>
+	public static Money MakerEntitlement(
+		OfferKind kind,
+		IReadOnlyCollection<CoinjoinInput> inputs,
+		IReadOnlyCollection<CoinjoinOutput> outputs,
+		Money buyRate,
+		Money sellRate,
+		FeeRate feeRate)
+	{
+		var allPrivate = outputs.All(x => x.IsPrivate);
+
+		return inputs.Sum(x => x.Amount)
+			- Fee(MakerVBytes(kind, allPrivate), feeRate)
+			+ Fee(PenaltyVBytes(kind, allPrivate), feeRate)
+			+ PointsPayment(kind, ContributedPoints(inputs), ReceivedPoints(outputs), buyRate, sellRate);
+	}
+
+	/// <summary>
+	/// The outputs of one participant as the rules see them: the points each carries and whether it is private.
+	/// </summary>
+	/// <param name="ownAmounts">The outputs of the participant.</param>
+	/// <param name="allAmounts">All the outputs of the coinjoin, those of the participant included.</param>
+	/// <param name="maximumScore">The most an output of the coinjoin can carry, see <see cref="AnonymityPoints.MaximumScore(IEnumerable{decimal})"/>.</param>
+	public static CoinjoinOutput[] DescribeOutputs(IReadOnlyList<Money> ownAmounts, IReadOnlyList<Money> allAmounts, decimal maximumScore)
+	{
+		var all = Count(allAmounts);
+		var own = Count(ownAmounts);
+
+		return ownAmounts
+			.Select(amount => new CoinjoinOutput(
+				amount,
+				Math.Min(maximumScore, AnonymityPoints.GroupScore(all.GetValueOrDefault(amount.Satoshi))),
+				IsPrivate: all.GetValueOrDefault(amount.Satoshi) > own[amount.Satoshi]))
+			.ToArray();
+
+		static Dictionary<long, int> Count(IReadOnlyList<Money> amounts)
+		{
+			var counts = new Dictionary<long, int>();
+			foreach (var amount in amounts)
+			{
+				counts[amount.Satoshi] = counts.GetValueOrDefault(amount.Satoshi) + 1;
+			}
+
+			return counts;
+		}
+	}
 }

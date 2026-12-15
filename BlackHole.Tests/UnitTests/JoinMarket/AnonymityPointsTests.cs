@@ -24,7 +24,51 @@ public class AnonymityPointsTests
 		Assert.Equal([0m], AnonymityPoints.OutputScores(Tx([], 7)));
 	}
 
-	/// <summary>The coinjoin of a taker and two makers that defines the scoring.</summary>
+	[Fact]
+	public void ACoinCarriesTheMatchesOfItsOwnAmount()
+	{
+		// 4 outputs of one value, a pair, and two outputs without a match.
+		Money[] values = [.. new[] { 5, 5, 5, 5, 3, 3, 2, 1 }.Select(x => Money.Coins(x))];
+		Assert.Equal([4m, 4m, 4m, 4m, 1m, 1m, 0m, 0m], AnonymityPoints.GroupScores(values));
+
+		// With enough matched inputs every coin carries what its own amount is worth: the pair two halves, which is 1.
+		Assert.Equal([4m, 4m, 4m, 4m, 1m, 1m, 0m, 0m], AnonymityPoints.OutputPoints(values, maximumScore: 10));
+
+		// The matched inputs of the transaction are the limit for every coin of it.
+		Assert.Equal([2m, 2m, 2m, 2m, 1m, 1m, 0m, 0m], AnonymityPoints.OutputPoints(values, maximumScore: 2));
+		Assert.Equal([0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m], AnonymityPoints.OutputPoints(values, maximumScore: 0));
+	}
+
+	/// <summary>
+	/// A maker that receives 0.6 BTC with 10 matches and 0.4 BTC with 50 matches gained 26 points across its balance.
+	/// </summary>
+	[Fact]
+	public void TwoOutputsOfOneTransactionCarryDifferentPoints()
+	{
+		var values = Enumerable.Repeat(Money.Coins(0.6m), 10).Concat(Enumerable.Repeat(Money.Coins(0.4m), 50)).ToArray();
+		var points = AnonymityPoints.OutputPoints(values, maximumScore: 60);
+		Assert.Equal(10m, points[0]);
+		Assert.Equal(50m, points[^1]);
+		Assert.Equal(26m, Settlement.WeightedPoints([(values[0], points[0]), (values[^1], points[^1])]));
+	}
+
+	[Fact]
+	public void NoCoinCarriesMoreThanTheLargestRelayedTransactionCanGive()
+	{
+		// 696 inputs with two outputs each is the most that fits into the 100,000 virtual bytes that nodes relay.
+		Assert.True(Settlement.TransactionVBytes(696, 1392) <= Settlement.MaxStandardVBytes);
+		Assert.True(Settlement.TransactionVBytes(697, 1394) > Settlement.MaxStandardVBytes);
+
+		Assert.Equal(696m, AnonymityPoints.MaximumScore(Enumerable.Repeat(1m, 696)));
+		Assert.Equal(696m, AnonymityPoints.MaximumScore(Enumerable.Repeat(1m, 5000)));
+		Assert.Equal(695m, AnonymityPoints.MaximumScore(Enumerable.Repeat(1m, 695)));
+
+		// A transaction that only a miner can make, with 800 equal outputs from 800 matched inputs.
+		var values = Enumerable.Repeat(Money.Coins(1), 800).ToArray();
+		Assert.All(AnonymityPoints.OutputPoints(values, AnonymityPoints.MaximumScore(Enumerable.Repeat(1m, 800))), x => Assert.Equal(696m, x));
+	}
+
+	/// <summary>The coinjoin of a taker and two makers that the scoring was first defined with.</summary>
 	[Fact]
 	public void TakerWithTwoMakersExample()
 	{
@@ -62,13 +106,15 @@ public class AnonymityPointsTests
 		Assert.Equal(2m, inputScores.Sum());
 		Assert.Equal(4m, outputScores.Sum());
 
-		var points = AnonymityPoints.TransactionPoints(coinjoin, origins);
-		Assert.Equal(2m, points);
+		// The two matched inputs are the limit of every coin of the coinjoin.
+		var maximumScore = AnonymityPoints.MaximumScore(coinjoin, origins);
+		Assert.Equal(2m, maximumScore);
 
-		// A matched output carries the whole value, also an output of a pair. The change carries nothing.
-		Assert.Equal(2m, AnonymityPoints.CoinPoints(points, outputScores[0]));
-		Assert.Equal(2m, AnonymityPoints.CoinPoints(points, outputScores[3]));
-		Assert.Equal(0m, AnonymityPoints.CoinPoints(points, outputScores[5]));
+		// The three equal outputs have 3 matches and carry 2, the limit. The outputs of the pair are worth 1 together
+		// and carry that. The change carries nothing.
+		Assert.Equal(2m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 0));
+		Assert.Equal(1m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 3));
+		Assert.Equal(0m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 5));
 	}
 
 	[Fact]
@@ -79,13 +125,15 @@ public class AnonymityPointsTests
 		var origins = new Dictionary<uint256, Transaction> { [payment.GetHash()] = payment };
 		var pair = Tx([new(payment, 0), new(payment, 1)], 1.4m, 1.4m);
 		Assert.Equal([0.5m, 0.5m], AnonymityPoints.OutputScores(pair));
-		Assert.Equal(0m, AnonymityPoints.TransactionPoints(pair, origins));
+		Assert.Equal(0m, AnonymityPoints.MaximumScore(pair, origins));
+		Assert.Equal(0m, AnonymityPoints.CoinPoints(0m, pair, 0));
 
 		// Remixed, each coin of the pair is a full point on the input side.
 		origins[pair.GetHash()] = pair;
 		var remix = Tx([new(pair, 0), new(pair, 1)], 0.9m, 0.9m, 0.9m);
 		Assert.Equal(1m, AnonymityPoints.InputScore(pair, 0));
-		Assert.Equal(2m, AnonymityPoints.TransactionPoints(remix, origins));
+		Assert.Equal(2m, AnonymityPoints.MaximumScore(remix, origins));
+		Assert.Equal(2m, AnonymityPoints.CoinPoints(2m, remix, 0));
 	}
 
 	[Fact]
@@ -95,11 +143,13 @@ public class AnonymityPointsTests
 		var payment = Tx([], 1, 2, 3);
 		var origins = new Dictionary<uint256, Transaction> { [payment.GetHash()] = payment };
 		var first = Tx([new(payment, 0), new(payment, 1), new(payment, 2)], 1, 1, 1);
-		Assert.Equal(0m, AnonymityPoints.TransactionPoints(first, origins));
+		Assert.Equal(0m, AnonymityPoints.MaximumScore(first, origins));
+		Assert.Equal(0m, AnonymityPoints.CoinPoints(0m, first, 0));
 
 		origins[first.GetHash()] = first;
 		var second = Tx([new(first, 0), new(first, 1), new(first, 2)], 0.5m, 0.5m, 0.5m, 0.5m, 0.5m);
-		Assert.Equal(3m, AnonymityPoints.TransactionPoints(second, origins));
+		Assert.Equal(3m, AnonymityPoints.MaximumScore(second, origins));
+		Assert.Equal(3m, AnonymityPoints.CoinPoints(3m, second, 0));
 	}
 
 	[Fact]
@@ -139,24 +189,24 @@ public class AnonymityPointsTests
 		var resolver = new TransactionPointsResolver(rpc, store);
 
 		var confirmed = new SmartTransaction(coinjoin, new Height.ChainHeight(101), blockHash);
-		Assert.Equal(2m, await resolver.TryGetTransactionPointsAsync(confirmed, CancellationToken.None));
+		Assert.Equal(2m, await resolver.TryGetMaximumScoreAsync(confirmed, CancellationToken.None));
 
-		// A transaction without matched outputs is worth nothing, and the node is not asked.
+		// No coin of a transaction without matched outputs carries points, and the node is not asked.
 		var plain = new SmartTransaction(Tx([new(foreign, 0)], 0.4m, 0.5m), Height.Mempool);
-		Assert.Equal(0m, await new TransactionPointsResolver(new MockRpcClient(), store).TryGetTransactionPointsAsync(plain, CancellationToken.None));
+		Assert.Equal(0m, await new TransactionPointsResolver(new MockRpcClient(), store).TryGetMaximumScoreAsync(plain, CancellationToken.None));
 
 		// The node does not know the origin of an unconfirmed transaction: the points stay unknown.
 		var unknownRpc = new MockRpcClient { OnGetRawTransactionAsync = (_, _) => Task.FromResult<Transaction>(null!) };
 		var unconfirmed = new SmartTransaction(coinjoin, Height.Mempool);
-		Assert.Null(await new TransactionPointsResolver(unknownRpc, store).TryGetTransactionPointsAsync(unconfirmed, CancellationToken.None));
+		Assert.Null(await new TransactionPointsResolver(unknownRpc, store).TryGetMaximumScoreAsync(unconfirmed, CancellationToken.None));
 
 		// A node that answers with another transaction is not believed.
 		var lyingRpc = new MockRpcClient { OnGetRawTransactionAsync = (_, _) => Task.FromResult(own) };
-		Assert.Null(await new TransactionPointsResolver(lyingRpc, store).TryGetTransactionPointsAsync(unconfirmed, CancellationToken.None));
+		Assert.Null(await new TransactionPointsResolver(lyingRpc, store).TryGetMaximumScoreAsync(unconfirmed, CancellationToken.None));
 
 		// From the mempool the origin is found by its id alone.
 		var mempoolRpc = new MockRpcClient { OnGetRawTransactionAsync = (_, _) => Task.FromResult(foreign) };
-		Assert.Equal(2m, await new TransactionPointsResolver(mempoolRpc, store).TryGetTransactionPointsAsync(unconfirmed, CancellationToken.None));
+		Assert.Equal(2m, await new TransactionPointsResolver(mempoolRpc, store).TryGetMaximumScoreAsync(unconfirmed, CancellationToken.None));
 	}
 
 	private static Transaction Tx(OutPoint[] inputs, params decimal[] outputsBtc) =>

@@ -14,6 +14,15 @@ public interface IMarketWallet
 	/// <summary>The wallet is unlocked: it can sign.</summary>
 	bool CanSign { get; }
 
+	/// <summary>
+	/// Puts another payment, or none, in the place of the payment the owner asks for. Nothing happens if the owner
+	/// asks for something else by now.
+	/// </summary>
+	void ReplacePayment(ExitPayment current, ExitPayment? replacement);
+
+	/// <summary>The transaction that spent a coin of the wallet, <c>null</c> if the coin is not spent or not known.</summary>
+	Transaction? GetSpendingTransaction(OutPoint coin);
+
 	/// <summary>Scripts of addresses that were never handed out before.</summary>
 	Script[] GetOutputScripts(int count);
 
@@ -30,6 +39,18 @@ public class MarketWallet(Wallet wallet) : IMarketWallet
 	public IEnumerable<SmartCoin> Coins => wallet.Coins;
 
 	public bool CanSign => wallet.KeyChain is not null;
+
+	public void ReplacePayment(ExitPayment current, ExitPayment? replacement)
+	{
+		var settings = wallet.KeyManager.GetMakerSettings();
+		if (settings.Payment == current)
+		{
+			wallet.KeyManager.SetMakerSettings(settings with { Payment = replacement });
+		}
+	}
+
+	public Transaction? GetSpendingTransaction(OutPoint coin) =>
+		wallet.GetAllCoins().FirstOrDefault(x => x.Outpoint == coin)?.SpenderTransaction?.Transaction;
 
 	public Script[] GetOutputScripts(int count) =>
 		wallet.DestinationProvider.GetNextDestinations(count).Select(x => x.ScriptPubKey).ToArray();
