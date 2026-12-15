@@ -32,10 +32,10 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 	/// <summary>The wallet lists its offers.</summary>
 	[AutoNotify] private bool _isMakerEnabled;
 
-	/// <summary>Sats the wallet pays for a point it gains, as typed.</summary>
+	/// <summary>Virtual bytes of mining fee the wallet pays for a point it gains, as typed.</summary>
 	[AutoNotify] private string _buyRate;
 
-	/// <summary>Sats the wallet asks for a point it loses, as typed.</summary>
+	/// <summary>Virtual bytes of mining fee the wallet asks for a point it loses, as typed.</summary>
 	[AutoNotify] private string _sellRate;
 
 	/// <summary>The mining fee rate the wallet posts with its offers, in sats for a virtual byte, as typed.</summary>
@@ -104,8 +104,8 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 
 		var settings = wallet.KeyManager.GetMakerSettings();
 		_isMakerEnabled = settings.Enabled;
-		_buyRate = settings.BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture);
-		_sellRate = settings.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture);
+		_buyRate = CoinjoinMessages.RateToString(settings.BuyRate);
+		_sellRate = CoinjoinMessages.RateToString(settings.SellRate);
 		_makerFeeRate = settings.FeeRate.ToString(CultureInfo.InvariantCulture);
 		_offerEntry = settings.OfferEntry;
 		_offerSplit = settings.OfferSplit;
@@ -277,7 +277,7 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 
 		if (!TryParseRate(BuyRate, out var buyRate) || !TryParseRate(SellRate, out var sellRate))
 		{
-			MakerStatus = "A rate is a whole number of sats.";
+			MakerStatus = $"A price for points is a number from 0 to {MakerSettings.HighestRate:N0} vB, with up to 3 decimals.";
 			return;
 		}
 
@@ -354,16 +354,11 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 			? CoinjoinMessages.FeeRateToString(estimated)
 			: "";
 
-	private static bool TryParseRate(string text, out Money rate)
+	private static bool TryParseRate(string text, out decimal rate)
 	{
-		rate = Money.Zero;
-		if (long.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var satoshis) && satoshis <= 100_000_000)
-		{
-			rate = Money.Satoshis(satoshis);
-			return true;
-		}
-
-		return false;
+		var parsed = CoinjoinMessages.TryParseRate(text.Trim());
+		rate = parsed ?? 0;
+		return parsed is not null;
 	}
 
 	private void UpdateMaker(MakerStatus status)
@@ -374,8 +369,8 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 		if (!_isEdited)
 		{
 			IsMakerEnabled = settings.Enabled;
-			BuyRate = settings.BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture);
-			SellRate = settings.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture);
+			BuyRate = CoinjoinMessages.RateToString(settings.BuyRate);
+			SellRate = CoinjoinMessages.RateToString(settings.SellRate);
 			MakerFeeRate = settings.FeeRate.ToString(CultureInfo.InvariantCulture);
 			OfferEntry = settings.OfferEntry;
 			OfferSplit = settings.OfferSplit;

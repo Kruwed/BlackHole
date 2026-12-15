@@ -527,8 +527,8 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		return new JsonRpcResult
 		{
 			["enabled"] = settings.Enabled,
-			["buyRate"] = settings.BuyRate.Satoshi,
-			["sellRate"] = settings.SellRate.Satoshi,
+			["buyRate"] = settings.BuyRate,
+			["sellRate"] = settings.SellRate,
 			["feeRate"] = settings.FeeRate,
 			["offerEntry"] = settings.OfferEntry,
 			["offerSplit"] = settings.OfferSplit,
@@ -557,16 +557,17 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 	}
 
 	/// <summary>
-	/// Turns the offers of the wallet on or off and sets its two prices, in sats for one anonymity point,
-	/// and the mining fee rate it posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin that pays
-	/// the miners less. In a coinjoin that pays more it still pays this rate for its own part of the mining fee
-	/// (Entry and Exit offers), and the taker pays the difference.
+	/// Turns the offers of the wallet on or off and sets its two prices, in virtual bytes of mining fee for one anonymity
+	/// point, and the mining fee rate it posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin
+	/// that pays the miners less. In a coinjoin that pays more it still pays this rate for its own part of the mining fee
+	/// (Entry and Exit offers), and the taker pays the difference. The two prices are counted at this rate as well:
+	/// a buying rate of 0.061 at a fee rate of 2 is 0.122 sats for a point.
 	/// </summary>
 	[JsonRpcMethod("setmakersettings")]
 	public async Task<JsonRpcResult> SetMakerSettingsAsync(
 		bool enabled,
-		long buyRate,
-		long sellRate,
+		decimal buyRate,
+		decimal sellRate,
 		decimal feeRate = MakerSettings.DefaultFeeRate,
 		string password = "")
 	{
@@ -579,9 +580,9 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			AssertWalletIsLoggedIn(activeWallet, password);
 		}
 
-		if (buyRate < 0 || sellRate < 0)
+		if (!MakerSettings.IsValidRate(buyRate) || !MakerSettings.IsValidRate(sellRate))
 		{
-			throw new ArgumentException("A rate cannot be negative.");
+			throw new ArgumentException($"A price for points is between 0 and {MakerSettings.HighestRate} vB for a point, with up to 3 decimals.");
 		}
 
 		if (!MakerSettings.IsValidFeeRate(feeRate))
@@ -592,8 +593,8 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		var settings = activeWallet.KeyManager.GetMakerSettings() with
 		{
 			Enabled = enabled,
-			BuyRate = Money.Satoshis(buyRate),
-			SellRate = Money.Satoshis(sellRate),
+			BuyRate = buyRate,
+			SellRate = sellRate,
 			FeeRate = feeRate
 		};
 		return await ApplyMakerSettingsAsync(activeWallet, settings).ConfigureAwait(false);
@@ -766,8 +767,8 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 			["makerId"] = offer.MakerId,
 			["kind"] = MakerOffer.KindName(offer.Kind),
 			["value"] = offer.Value.Satoshi,
-			["buyRate"] = offer.BuyRate.Satoshi,
-			["sellRate"] = Settlement.HasSellRate(offer.Kind) ? offer.SellRate.Satoshi : null,
+			["buyRate"] = offer.BuyRate,
+			["sellRate"] = Settlement.HasSellRate(offer.Kind) ? offer.SellRate : null,
 			["feeRate"] = offer.FeeRate.SatoshiPerByte,
 			["endpoint"] = offer.Endpoint,
 			["createdAt"] = offer.CreatedAt.ToUnixTimeSeconds()

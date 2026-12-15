@@ -20,6 +20,13 @@ public class TakerMakerCoinjoinTests
 {
 	private static readonly FeeRate FeeRate = new(2m);
 
+	/// <summary>
+	/// What the wallets here pay and ask for a point unless a test says otherwise: 50 and 100 virtual bytes, which is
+	/// many times what a point costs to make. So the points decide what the taker plans, and not the mining fees.
+	/// In sats that is 50 and 100 for a wallet that posts 1 sat/vB, and more for one that posts more.
+	/// </summary>
+	private static readonly MakerSettings Settings = MakerSettings.Default with { BuyRate = 50m, SellRate = 100m };
+
 	[Fact]
 	public async Task TakerAndOneMakerOfEveryKindAsync()
 	{
@@ -28,8 +35,8 @@ public class TakerMakerCoinjoinTests
 		var eventBus = new EventBus();
 		// The coinjoin will pay 2 sat/vB. The Entry maker posts 1.5 sat/vB with its offer, the Exit maker 2,
 		// the Merge maker 1 and the Split maker 1.25.
-		var onlyEntry = MakerSettings.Default with { Enabled = true, OfferSplit = false, FeeRate = 1.5m };
-		var onlySplit = MakerSettings.Default with { Enabled = true, OfferEntry = false, FeeRate = 1.25m };
+		var onlyEntry = Settings with { Enabled = true, OfferSplit = false, FeeRate = 1.5m };
+		var onlySplit = Settings with { Enabled = true, OfferEntry = false, FeeRate = 1.25m };
 
 		// A coin without a match that enters the pool.
 		var entryWallet = new KeyWallet(onlyEntry);
@@ -48,7 +55,7 @@ public class TakerMakerCoinjoinTests
 		var splitWallet = new KeyWallet(onlySplit);
 		splitWallet.AddCoin(0.9m, matches: 7, points: 8);
 
-		var takerWallet = new KeyWallet(MakerSettings.Default);
+		var takerWallet = new KeyWallet(Settings);
 		var takerCoins = new[] { takerWallet.AddCoin(3m, matches: 1, points: 1), takerWallet.AddCoin(0.7m, matches: 0, points: 0) };
 
 		KeyWallet[] makerWallets = [entryWallet, exitWallet, mergeWallet, splitWallet];
@@ -157,13 +164,13 @@ public class TakerMakerCoinjoinTests
 		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
 		var board = new MemoryBoard();
 		var eventBus = new EventBus();
-		var onlySplit = MakerSettings.Default with { Enabled = true, OfferEntry = false };
+		var onlySplit = Settings with { Enabled = true, OfferEntry = false };
 
-		// A maker with an ordinary coin, one whose coin comes from 600 matches and that asks 1,000 sats for a point,
-		// and one that posted 5 sat/vB with its offer. The coinjoin will pay 2.
+		// A maker with an ordinary coin, one whose coin comes from 600 matches and that asks 1,000 vB for a point,
+		// which is 1,000 sats at the 1 sat/vB it posts, and one that posted 5 sat/vB with its offer. The coinjoin will pay 2.
 		var cheapWallet = new KeyWallet(onlySplit);
 		cheapWallet.AddCoin(1m, matches: 2, points: 1);
-		var dearWallet = new KeyWallet(onlySplit with { SellRate = Money.Satoshis(1000) });
+		var dearWallet = new KeyWallet(onlySplit with { SellRate = 1000m });
 		dearWallet.AddCoin(1m, matches: 2, points: 600);
 		var highWallet = new KeyWallet(onlySplit with { FeeRate = 5m });
 		highWallet.AddCoin(0.5m, matches: 2, points: 1);
@@ -173,7 +180,7 @@ public class TakerMakerCoinjoinTests
 		mergeWallet.AddCoin(3m, matches: 2, points: 1);
 		mergeWallet.AddCoin(2m, matches: 2, points: 1);
 
-		var takerWallet = new KeyWallet(MakerSettings.Default);
+		var takerWallet = new KeyWallet(Settings);
 		var takerCoins = new[] { takerWallet.AddCoin(1m, matches: 2, points: 1), takerWallet.AddCoin(0.01m, matches: 0, points: 0) };
 
 		KeyWallet[] makerWallets = [cheapWallet, dearWallet, highWallet, mergeWallet];
@@ -263,11 +270,11 @@ public class TakerMakerCoinjoinTests
 		var eventBus = new EventBus();
 
 		// An Entry maker that posted 1 sat/vB, an Exit maker that posted 3, and a Split maker that posted 4.
-		var entryWallet = new KeyWallet(MakerSettings.Default with { Enabled = true, OfferSplit = false, FeeRate = 1m });
+		var entryWallet = new KeyWallet(Settings with { Enabled = true, OfferSplit = false, FeeRate = 1m });
 		entryWallet.AddCoin(0.25m, matches: 0, points: 0);
 		using var payeeKey = new Key();
 		var payee = payeeKey.GetAddress(ScriptPubKeyType.TaprootBIP86, Network.RegTest);
-		var exitWallet = new KeyWallet(MakerSettings.Default with
+		var exitWallet = new KeyWallet(Settings with
 		{
 			Enabled = true,
 			OfferEntry = false,
@@ -276,10 +283,10 @@ public class TakerMakerCoinjoinTests
 			Payment = new ExitPayment(payee.ToString(), Money.Coins(0.11m))
 		});
 		exitWallet.AddCoin(0.4m, matches: 2, points: 2);
-		var splitWallet = new KeyWallet(MakerSettings.Default with { Enabled = true, OfferEntry = false, FeeRate = 4m });
+		var splitWallet = new KeyWallet(Settings with { Enabled = true, OfferEntry = false, FeeRate = 4m });
 		splitWallet.AddCoin(0.9m, matches: 7, points: 8);
 
-		var takerWallet = new KeyWallet(MakerSettings.Default);
+		var takerWallet = new KeyWallet(Settings);
 		var takerCoins = new[] { takerWallet.AddCoin(3m, matches: 1, points: 1), takerWallet.AddCoin(0.7m, matches: 0, points: 0) };
 
 		KeyWallet[] makerWallets = [entryWallet, exitWallet, splitWallet];
@@ -371,12 +378,12 @@ public class TakerMakerCoinjoinTests
 		var eventBus = new EventBus();
 
 		// An Entry maker that posted 0.1 sat/vB, the lowest there is, and a Split maker that posted 0.101.
-		var entryWallet = new KeyWallet(MakerSettings.Default with { Enabled = true, OfferSplit = false, FeeRate = 0.1m });
+		var entryWallet = new KeyWallet(Settings with { Enabled = true, OfferSplit = false, FeeRate = 0.1m });
 		entryWallet.AddCoin(0.25m, matches: 0, points: 0);
-		var splitWallet = new KeyWallet(MakerSettings.Default with { Enabled = true, OfferEntry = false, FeeRate = 0.101m });
+		var splitWallet = new KeyWallet(Settings with { Enabled = true, OfferEntry = false, FeeRate = 0.101m });
 		splitWallet.AddCoin(0.9m, matches: 7, points: 8);
 
-		var takerWallet = new KeyWallet(MakerSettings.Default);
+		var takerWallet = new KeyWallet(Settings);
 		var takerCoins = new[] { takerWallet.AddCoin(3m, matches: 1, points: 1) };
 
 		KeyWallet[] makerWallets = [entryWallet, splitWallet];
@@ -437,11 +444,92 @@ public class TakerMakerCoinjoinTests
 		}
 	}
 
+	/// <summary>
+	/// Makers name their prices for points in virtual bytes of mining fee. Two makers with the same coin and the same
+	/// rates that posted different fee rates pay different sats for the same points: each its rate at its own fee rate,
+	/// whatever the coinjoin pays.
+	/// </summary>
+	[Fact]
+	public async Task MakersPayForPointsAtTheFeeRateTheyPostedAsync()
+	{
+		using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+		var board = new MemoryBoard();
+		var eventBus = new EventBus();
+
+		// Two Split makers, each with a matched coin of 1 BTC that carries 1 point, that pay 2.5 vB for a point.
+		// One posted 1 sat/vB with its offer, the other 3.
+		var rates = MakerSettings.Default with { Enabled = true, OfferEntry = false, BuyRate = 2.5m, SellRate = 4m };
+		var lowWallet = new KeyWallet(rates with { FeeRate = 1m });
+		lowWallet.AddCoin(1m, matches: 2, points: 1);
+		var highWallet = new KeyWallet(rates with { FeeRate = 3m });
+		highWallet.AddCoin(1m, matches: 2, points: 1);
+
+		var takerWallet = new KeyWallet(Settings);
+		var takerCoins = new[] { takerWallet.AddCoin(1m, matches: 2, points: 1), takerWallet.AddCoin(0.01m, matches: 0, points: 0) };
+
+		KeyWallet[] makerWallets = [lowWallet, highWallet];
+		var makers = makerWallets.Select(x => NewMaker(board, x, eventBus)).ToArray();
+		using var book = new OfferBook(board, Network.RegTest, eventBus, TimeSpan.FromHours(1));
+		foreach (var maker in makers)
+		{
+			await maker.StartAsync(cts.Token);
+		}
+
+		await book.StartAsync(cts.Token);
+
+		try
+		{
+			foreach (var maker in makers)
+			{
+				await maker.FreshRoundAsync(cts.Token);
+			}
+
+			// The listings name the same two rates. In sats they are three times as much for the one as for the other.
+			await book.FreshRoundAsync(cts.Token);
+			Assert.All(book.Offers, x => Assert.Equal((2.5m, 4m), (x.BuyRate, x.SellRate)));
+			Assert.Equal([(1m, 2.5m, 4m), (3m, 7.5m, 12m)], book.Offers.OrderBy(x => x.FeeRate).Select(x => (x.FeeRate.SatoshiPerByte, x.BuyPrice, x.SellPrice)));
+
+			var verifier = new KnownCoinsVerifier(makerWallets.SelectMany(x => x.Coins));
+			var taker = new TakerClient(new HttpMakerTransport(() => new HttpClient()), verifier, Network.RegTest, RandomnessProviders.Secure);
+
+			// A coinjoin that pays 3 sat/vB. Three matched coins make three equal outputs: 3 points for each.
+			var result = await taker.CreateCoinjoinAsync(takerWallet, takerCoins, book.Offers, new FeeRate(3m), dropCostly: false, cts.Token);
+			var transaction = result.Transaction;
+			Assert.Empty(result.LeftOut);
+			Assert.Equal(3m, result.Plan.MaximumScore);
+			var low = result.Plan.Makers.Single(x => x.Participant.OfferFeeRate == new FeeRate(1m));
+			var high = result.Plan.Makers.Single(x => x.Participant.OfferFeeRate == new FeeRate(3m));
+			Assert.Equal((1m, 3m), (low.ContributedPoints, low.ReceivedPoints));
+			Assert.Equal((1m, 3m), (high.ContributedPoints, high.ReceivedPoints));
+
+			// 2 points at 2.5 vB are 5 vB: 5 sats at 1 sat/vB and 15 sats at 3.
+			Assert.Equal(Money.Satoshis(-5), low.PointsPayment);
+			Assert.Equal(Money.Satoshis(-15), high.PointsPayment);
+
+			// Both makers signed, so each arrived at the same sats by itself, from its own listing.
+			Assert.Equal(Money.Coins(1m) - Money.Satoshis(5) + CoinjoinPlanner.Penalty(low), low.Entitlement);
+			Assert.Equal(Money.Coins(1m) - Money.Satoshis(15) + CoinjoinPlanner.Penalty(high), high.Entitlement);
+			Money lowReceived = transaction.Outputs.Where(x => lowWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value);
+			Money highReceived = transaction.Outputs.Where(x => highWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value);
+			Assert.True(lowReceived >= low.Entitlement);
+			Assert.True(highReceived >= high.Entitlement);
+		}
+		finally
+		{
+			await book.StopAsync(CancellationToken.None);
+			foreach (var maker in makers)
+			{
+				await maker.StopAsync(CancellationToken.None);
+				maker.Dispose();
+			}
+		}
+	}
+
 	[Fact]
 	public void SplitMakerChecksWhatItSigns()
 	{
 		// A matched coin of 0.05 BTC with 4 points, and somebody else with a matched coin of 0.2 BTC.
-		var maker = new KeyWallet(MakerSettings.Default);
+		var maker = new KeyWallet(Settings);
 		var coin = maker.AddCoin(0.05m, matches: 2, points: 4);
 		var check = new MakerCheck(maker, OfferKind.Split, [coin], scriptCount: 3);
 
@@ -478,7 +566,7 @@ public class TakerMakerCoinjoinTests
 
 		// A maker that posted 5 sat/vB is paid 288 sats for its change output (287.5, rounded up), also in a coinjoin
 		// that pays more.
-		var other = new KeyWallet(MakerSettings.Default);
+		var other = new KeyWallet(Settings);
 		var posted5 = new MakerCheck(other, OfferKind.Split, [other.AddCoin(0.05m, matches: 2, points: 4)], scriptCount: 3, offerFeeRate: new FeeRate(5m));
 		Assert.Equal(Money.Satoshis(5_000_594), posted5.Verify([3_000_000, 2_000_594], others: [3_000_000], feeRate: new FeeRate(5m)));
 		Assert.Equal(Money.Satoshis(5_000_594), posted5.Verify([3_000_000, 2_000_594], others: [3_000_000], feeRate: new FeeRate(9m)));
@@ -495,7 +583,7 @@ public class TakerMakerCoinjoinTests
 	[Fact]
 	public void EntryMakerChecksWhatItSigns()
 	{
-		var maker = new KeyWallet(MakerSettings.Default);
+		var maker = new KeyWallet(Settings);
 		var coin = maker.AddCoin(0.05m, matches: 0, points: 0);
 		var check = new MakerCheck(maker, OfferKind.Entry, [coin], scriptCount: 2);
 
@@ -520,7 +608,7 @@ public class TakerMakerCoinjoinTests
 		Assert.Contains("lower fee rate", check.Refusal([5_000_000], others: [5_000_000], feeRate: new FeeRate(1.999m)));
 
 		// A maker that posted 3 sat/vB pays 172 sats for its 57.5 vB: the half sat is not paid.
-		var other = new KeyWallet(MakerSettings.Default);
+		var other = new KeyWallet(Settings);
 		var posted3 = new MakerCheck(other, OfferKind.Entry, [other.AddCoin(0.05m, matches: 0, points: 0)], scriptCount: 2, offerFeeRate: new FeeRate(3m));
 		Assert.Equal(Money.Satoshis(4_999_788), posted3.Verify([4_999_788], others: [4_999_788], feeRate: new FeeRate(3m)));
 		Assert.Equal(Money.Satoshis(4_999_788), posted3.Verify([4_999_788], others: [4_999_788], feeRate: new FeeRate(40m)));
@@ -532,7 +620,7 @@ public class TakerMakerCoinjoinTests
 	public void MergeMakerChecksWhatItSigns()
 	{
 		// 0.03 BTC with 10 points and 0.02 BTC with 50 points: 26 points across the balance.
-		var maker = new KeyWallet(MakerSettings.Default);
+		var maker = new KeyWallet(Settings);
 		var coins = new[] { maker.AddCoin(0.03m, matches: 2, points: 10), maker.AddCoin(0.02m, matches: 2, points: 50) };
 		var check = new MakerCheck(maker, OfferKind.Merge, coins, scriptCount: 2);
 
@@ -554,7 +642,7 @@ public class TakerMakerCoinjoinTests
 	public void ExitMakerChecksWhatItSigns()
 	{
 		// A matched coin of 0.05 BTC with 4 points pays 0.02 BTC.
-		var maker = new KeyWallet(MakerSettings.Default);
+		var maker = new KeyWallet(Settings);
 		var coin = maker.AddCoin(0.05m, matches: 2, points: 4);
 		using var payeeKey = new Key();
 		var payment = new TxOut(Money.Coins(0.02m), payeeKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86));
@@ -608,7 +696,7 @@ public class TakerMakerCoinjoinTests
 	private sealed class MakerCheck
 	{
 		private readonly KeyWallet _maker;
-		private readonly KeyWallet _other = new(MakerSettings.Default);
+		private readonly KeyWallet _other = new(Settings);
 		private readonly OfferKind _kind;
 		private readonly SmartCoin[] _coins;
 		private readonly SmartCoin _otherCoin;
@@ -678,7 +766,7 @@ public class TakerMakerCoinjoinTests
 
 			return CoinjoinTransaction.VerifyAsMaker(
 				tx, origins, _kind, ownInputs, _scripts.ToHashSet(), _payment, _maker.OwnsScript,
-				Money.Satoshis(40), Money.Satoshis(90), _offerFeeRate, feeRate);
+				buyPrice: 40m, sellPrice: 90m, _offerFeeRate, feeRate);
 		}
 
 		/// <summary>Why the maker does not sign.</summary>

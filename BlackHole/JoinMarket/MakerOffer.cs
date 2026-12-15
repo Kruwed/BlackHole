@@ -16,12 +16,16 @@ namespace BlackHole.JoinMarket;
 /// one output. Exit: the value of the payment or of the change, whichever is larger (the change before mining fees and
 /// the payment for points).
 /// </param>
-/// <param name="BuyRate">Sats the maker pays for every point it gains.</param>
-/// <param name="SellRate">Sats the maker asks for every point it loses. Only Merge and Split offers have it.</param>
+/// <param name="BuyRate">What the maker pays for every point it gains, in virtual bytes of mining fee at the fee rate of the offer.</param>
+/// <param name="SellRate">
+/// What the maker asks for every point it loses, in virtual bytes of mining fee at the fee rate of the offer.
+/// Only Merge and Split offers have it.
+/// </param>
 /// <param name="FeeRate">
 /// The mining fee rate of the offer. The maker joins no coinjoin that pays the miners less. Where the maker pays a part
 /// of the mining fee itself (Entry and Exit), it pays this rate for it, whatever higher rate the coinjoin pays.
-/// A Split maker is paid the penalty for a change output at this rate.
+/// A Split maker is paid the penalty for a change output at this rate. And the two prices for points are counted
+/// at this rate: a rate of 0.061 in an offer of 2 sat/vB is 0.122 sats for a point.
 /// </param>
 /// <param name="FidelityBond">Reserved for the proof of a fidelity bond, which makes names costly. Not used yet.</param>
 public record MakerOffer(
@@ -31,8 +35,8 @@ public record MakerOffer(
 	string OfferId,
 	OfferKind Kind,
 	Money Value,
-	Money BuyRate,
-	Money SellRate,
+	decimal BuyRate,
+	decimal SellRate,
 	FeeRate FeeRate,
 	DateTimeOffset CreatedAt,
 	string? FidelityBond = null)
@@ -40,8 +44,11 @@ public record MakerOffer(
 	/// <summary>A replaceable event: a relay keeps only the newest listing of a maker.</summary>
 	public const int NostrKind = 15751;
 
-	/// <summary>Tells these listings from the ones of the first protocol, which had one kind of offer.</summary>
-	public const string OfferType = "joinmarket-ap-2";
+	/// <summary>
+	/// Tells these listings from the ones of the first protocol, which had one kind of offer, and from those that named
+	/// their prices for points in sats: a wallet reads only what it understands.
+	/// </summary>
+	public const string OfferType = "joinmarket-ap-3";
 
 	public const int MaxOffersPerMaker = 16;
 
@@ -52,6 +59,12 @@ public record MakerOffer(
 	public string Key => $"{MakerId}:{OfferId}";
 
 	public bool IsExpired(DateTimeOffset now) => now - CreatedAt > Lifetime;
+
+	/// <summary>Sats the maker pays for a point it gains: its buying rate at the fee rate of the offer.</summary>
+	public decimal BuyPrice => Settlement.PointPrice(BuyRate, FeeRate);
+
+	/// <summary>Sats the maker asks for a point it loses: its selling rate at the fee rate of the offer.</summary>
+	public decimal SellPrice => Settlement.PointPrice(SellRate, FeeRate);
 
 	/// <summary>The maker joins a coinjoin that pays the miners this rate: it is not below the rate of the offer.</summary>
 	public bool AcceptsFeeRate(FeeRate feeRate) => feeRate >= FeeRate;
@@ -81,8 +94,8 @@ public record MakerOffer(
 				offer.OfferId,
 				KindName(offer.Kind),
 				offer.Value.Satoshi.ToString(CultureInfo.InvariantCulture),
-				offer.BuyRate.Satoshi.ToString(CultureInfo.InvariantCulture),
-				offer.SellRate.Satoshi.ToString(CultureInfo.InvariantCulture),
+				CoinjoinMessages.RateToString(offer.BuyRate),
+				CoinjoinMessages.RateToString(offer.SellRate),
 				CoinjoinMessages.FeeRateToString(offer.FeeRate)));
 		}
 
@@ -128,9 +141,9 @@ public record MakerOffer(
 					|| !TryGetKind(tag.Data[1], out var kind)
 					|| !TryGetAmount(tag.Data[2], out var value)
 					|| value < Settlement.MinOutput
-					|| !TryGetAmount(tag.Data[3], out var buyRate)
-					|| !TryGetAmount(tag.Data[4], out var sellRate)
-					|| (!Settlement.HasSellRate(kind) && sellRate != Money.Zero)
+					|| CoinjoinMessages.TryParseRate(tag.Data[3]) is not { } buyRate
+					|| CoinjoinMessages.TryParseRate(tag.Data[4]) is not { } sellRate
+					|| (!Settlement.HasSellRate(kind) && sellRate != 0)
 					|| !TryGetFeeRate(tag.Data[5], out var feeRate))
 				{
 					return false;

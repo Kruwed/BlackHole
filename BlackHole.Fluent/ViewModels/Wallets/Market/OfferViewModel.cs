@@ -26,8 +26,8 @@ public partial class OfferViewModel : ReactiveObject
 		};
 		Maker = isOwn ? "This wallet" : $"{offer.MakerId[..8]}…";
 		Value = new Amount(offer.Value);
-		BuyRate = $"{offer.BuyRate.Satoshi:N0} sats";
-		SellRate = Settlement.HasSellRate(offer.Kind) ? $"{offer.SellRate.Satoshi:N0} sats" : "–";
+		BuyRate = $"{CoinjoinMessages.RateToString(offer.BuyRate)} vB";
+		SellRate = Settlement.HasSellRate(offer.Kind) ? $"{CoinjoinMessages.RateToString(offer.SellRate)} vB" : "–";
 		FeeRate = $"{offer.FeeRate.SatoshiPerByte.ToString(CultureInfo.InvariantCulture)} sat/vB";
 
 		var age = now - offer.CreatedAt;
@@ -51,10 +51,10 @@ public partial class OfferViewModel : ReactiveObject
 	/// <summary>What the offer is for: the coin of the maker, or the output it wants.</summary>
 	public Amount Value { get; }
 
-	/// <summary>What the maker pays for a point it gains.</summary>
+	/// <summary>What the maker pays for a point it gains, in virtual bytes of mining fee at the fee rate of the offer.</summary>
 	public string BuyRate { get; }
 
-	/// <summary>What the maker asks for a point it loses.</summary>
+	/// <summary>What the maker asks for a point it loses, in virtual bytes of mining fee at the fee rate of the offer.</summary>
 	public string SellRate { get; }
 
 	/// <summary>The mining fee rate of the offer: the lowest that a coinjoin with this maker pays.</summary>

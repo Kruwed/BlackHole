@@ -177,15 +177,16 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 			throw new InvalidOperationException($"No maker joined: {string.Join("; ", leftOut.Values.Distinct())}");
 		}
 
-		// What a point of its own is worth to the taker is what its wallet pays and asks for a point as a maker.
+		// What a point of its own is worth to the taker is what its wallet pays and asks for a point as a maker:
+		// its two rates at the fee rate it posts with its own offers.
 		var takerRates = wallet.MakerSettings;
 		var taker = new CoinjoinParticipant(
 			TakerId,
 			Kind: null,
 			[.. coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputScore(x.Transaction.Transaction, x.Index), x.AnonymityPoints ?? 0))],
-			takerRates.BuyRate,
-			takerRates.SellRate);
-		var makers = answers.Select(x => new CoinjoinParticipant(x.Offer.Key, x.Offer.Kind, x.Inputs, x.Offer.BuyRate, x.Offer.SellRate, x.Payment, x.Offer.FeeRate));
+			takerRates.BuyPrice,
+			takerRates.SellPrice);
+		var makers = answers.Select(x => new CoinjoinParticipant(x.Offer.Key, x.Offer.Kind, x.Inputs, x.Offer.BuyPrice, x.Offer.SellPrice, x.Payment, x.Offer.FeeRate));
 
 		var plan = CoinjoinPlanner.PlanBest([taker, .. makers], feeRate, dropCostly, out var notPlanned);
 		foreach (var (key, isCostly) in notPlanned)
@@ -294,8 +295,8 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 		// the fee rate that are listed.
 		if (CoinjoinMessages.GetString(answer, "makerId") != offer.MakerId
 			|| CoinjoinMessages.GetKind(answer) != offer.Kind
-			|| CoinjoinMessages.GetLong(answer, "buyRate") != offer.BuyRate.Satoshi
-			|| CoinjoinMessages.GetLong(answer, "sellRate") != offer.SellRate.Satoshi
+			|| CoinjoinMessages.GetRate(answer, "buyRate") != offer.BuyRate
+			|| CoinjoinMessages.GetRate(answer, "sellRate") != offer.SellRate
 			|| CoinjoinMessages.GetFeeRate(answer) != offer.FeeRate)
 		{
 			throw new InvalidOperationException("The maker does not stand by its offer.");

@@ -17,7 +17,11 @@ namespace BlackHole.JoinMarket;
 /// </remarks>
 public class MakerServer : BackgroundService
 {
-	public const int ProtocolVersion = 2;
+	/// <summary>
+	/// The version of the requests and answers, the same number as in <see cref="MakerOffer.OfferType"/>:
+	/// 3 since makers name their prices for points in virtual bytes.
+	/// </summary>
+	public const int ProtocolVersion = 3;
 
 	/// <summary>A request carries the coinjoin and the transactions that created its inputs, which can be large coinjoins themselves.</summary>
 	private const int MaxRequestSize = 16_000_000;

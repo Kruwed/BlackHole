@@ -663,14 +663,17 @@ internal sealed class TestCoins
 	}
 
 	/// <summary>The taker values a point of its own at the default rates of a wallet.</summary>
+	/// <summary>A taker to whose wallet a point more is worth 50 sats and a point less costs 100.</summary>
 	public CoinjoinParticipant Taker(params CoinjoinInput[] inputs) =>
-		new("taker", Kind: null, inputs, MakerSettings.Default.BuyRate, MakerSettings.Default.SellRate);
+		new("taker", Kind: null, inputs, BuyPrice: 50, SellPrice: 100);
 
+	/// <param name="buy">Sats the maker pays for a point: its buying rate at the fee rate it posted.</param>
+	/// <param name="sell">Sats the maker asks for a point.</param>
 	public CoinjoinParticipant Maker(string id, OfferKind kind, long buy, long sell, params CoinjoinInput[] inputs) =>
-		new(id, kind, inputs, Money.Satoshis(buy), Money.Satoshis(sell), OfferFeeRate: PostedFeeRate);
+		new(id, kind, inputs, buy, sell, OfferFeeRate: PostedFeeRate);
 
 	public CoinjoinParticipant Maker(string id, OfferKind kind, long buy, long sell, decimal paymentBtc, params CoinjoinInput[] inputs) =>
-		new(id, kind, inputs, Money.Satoshis(buy), Money.Satoshis(sell), Money.Coins(paymentBtc), PostedFeeRate);
+		new(id, kind, inputs, buy, sell, Money.Coins(paymentBtc), PostedFeeRate);
 
 	/// <summary>
 	/// What must hold for every plan: nothing is lost, the outputs of the taker are all different, and every maker accepts
@@ -741,7 +744,7 @@ internal sealed class TestCoins
 
 			var entitlement = CoinjoinTransaction.VerifyAsMaker(
 				transaction, _origins, kind, participant.Inputs, ownScripts, payment, spentScripts.Contains,
-				participant.BuyRate, participant.SellRate, posted, feeRate);
+				participant.BuyPrice, participant.SellPrice, posted, feeRate);
 
 			Assert.Equal(entitlement, maker.Entitlement);
 

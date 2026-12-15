@@ -33,6 +33,24 @@ public static class CoinjoinMessages
 	public static string FeeRateToString(FeeRate feeRate) =>
 		feeRate.SatoshiPerByte.ToString(CultureInfo.InvariantCulture);
 
+	/// <summary>A price for points in a message, see <see cref="TryParseRate"/>.</summary>
+	public static decimal GetRate(JsonObject message, string name) =>
+		TryParseRate(GetString(message, name)) ?? throw new FormatException($"'{name}' is no price for points.");
+
+	/// <summary>
+	/// A price for points as it is written everywhere in this protocol: in virtual bytes of mining fee for a point,
+	/// as a decimal number.
+	/// </summary>
+	/// <returns><c>null</c> if the text is no price that an offer can name.</returns>
+	public static decimal? TryParseRate(string text) =>
+		decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate) && MakerSettings.IsValidRate(rate)
+			? rate
+			: null;
+
+	/// <summary>The price as it is, without zeros that say nothing. Nothing is rounded: a price that no offer can name stays one.</summary>
+	public static string RateToString(decimal rate) =>
+		rate.ToString("0.############################", CultureInfo.InvariantCulture);
+
 	public static JsonArray GetArray(JsonObject message, string name) =>
 		message[name] as JsonArray ?? throw new FormatException($"'{name}' is missing.");
 

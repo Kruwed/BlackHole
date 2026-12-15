@@ -55,8 +55,12 @@ public class MarketTests
 
 		// The fee rate is a part of the offer like its prices: name, kind, value, the two prices, the fee rate.
 		var offerTags = signed.Tags.Where(x => x.TagIdentifier == "offer").ToArray();
-		Assert.Equal(["exit", "exit", "70000000", "50", "0", "2.5"], offerTags[1].Data);
-		Assert.Equal(["split", "split", "100000000", "50", "120", "12.345"], offerTags[3].Data);
+		// The prices are virtual bytes of mining fee for a point, at the fee rate next to them.
+		Assert.Equal(["exit", "exit", "70000000", "0.061", "0", "2.5"], offerTags[1].Data);
+		Assert.Equal(["split", "split", "100000000", "0.061", "0.122", "12.345"], offerTags[3].Data);
+		Assert.Equal("joinmarket-ap-3", signed.Tags.Single(x => x.TagIdentifier == "type").Data[0]);
+		Assert.Equal((0.1525m, 0m), (read[1].BuyPrice, read[1].SellPrice));
+		Assert.Equal((0.753045m, 1.50609m), (read[3].BuyPrice, read[3].SellPrice));
 		Assert.DoesNotContain(signed.Tags, x => x.TagIdentifier is "minfeerate" or "maxfeerate");
 
 		// The maker joins a coinjoin that pays the fee rate of the offer or more, and none that pays less.
@@ -107,7 +111,20 @@ public class MarketTests
 		Assert.False(await IsAcceptedAsync([split with { FeeRate = new FeeRate(10_000.001m) }]));
 
 		// A maker that has no price for points it loses does not name one.
-		Assert.False(await IsAcceptedAsync([entry with { SellRate = Money.Satoshis(1) }]));
+		Assert.False(await IsAcceptedAsync([entry with { SellRate = 1m }]));
+
+		// A price is a number of virtual bytes from 0 up, with up to 3 decimals.
+		Assert.True(await IsAcceptedAsync([split with { BuyRate = 0m, SellRate = MakerSettings.HighestRate }]));
+		Assert.True(await IsAcceptedAsync([split with { BuyRate = 0.001m }]));
+		Assert.False(await IsAcceptedAsync([split with { BuyRate = 0.0001m }]));
+		Assert.False(await IsAcceptedAsync([split with { SellRate = MakerSettings.HighestRate + 0.001m }]));
+		Assert.False(await IsAcceptedAsync([split with { BuyRate = -1m }]));
+
+		// A listing of the protocol before, which named its prices in sats for a point: read as virtual bytes its numbers
+		// would be other prices, so it is no listing here.
+		var inSats = MakerOffer.ToNostrEvent([split]);
+		inSats.Tags.First(x => x.TagIdentifier == "type").Data[0] = "joinmarket-ap-2";
+		Assert.False(MakerOffer.TryFromNostrEvent(await inSats.ComputeIdAndSignAsync(key), Network.Main, out _));
 
 		// An offer without a fee rate, as listings were when a maker named one lowest rate for all its offers.
 		var withoutFeeRate = MakerOffer.ToNostrEvent([split]);
@@ -193,12 +210,15 @@ public class MarketTests
 		unknown[0].AnonymityPoints = null;
 		var busy = Coins(100, [6m, 6m, 6m], own: [0]);
 		busy[0].CoinJoinInProgress = true;
-		var tiny = Coins(100, [0.00035m, 0.00035m], own: [0]);
+		var tiny = Coins(100, [0.00000429m, 0.00000429m], own: [0]);
 
 		// The smallest coin that is offered leaves an output after the mining fee of an input at the fee rate the wallet
-		// posts (57.5 vB at 1 sat/vB) and the most points at its buying rate (696 at 50 sats).
-		Assert.Equal(Money.Satoshis(330 + 58 + 34_800), MakerLiquidity.MinCoinValue(settings));
-		Assert.Equal(Money.Satoshis(330 + 5750 + 34_800), MakerLiquidity.MinCoinValue(settings with { FeeRate = 100m }));
+		// posts (57.5 vB at 1 sat/vB) and the most points at its buying rate (696 at 0.061 vB are 42.456 vB).
+		// Both follow the fee rate the wallet posts.
+		Assert.Equal(Money.Satoshis(330 + 58 + 42), MakerLiquidity.MinCoinValue(settings));
+		Assert.Equal(Money.Satoshis(330 + 5750 + 4245), MakerLiquidity.MinCoinValue(settings with { FeeRate = 100m }));
+		Assert.Equal(Money.Satoshis(330 + 58 + 34_800), MakerLiquidity.MinCoinValue(settings with { BuyRate = 50m }));
+		Assert.Equal(Money.Satoshis(330 + 6 + 3480), MakerLiquidity.MinCoinValue(settings with { BuyRate = 50m, FeeRate = 0.1m }));
 
 		SmartCoin[] all = [.. unmatched, .. five, .. three, .. two, .. one, .. pending, .. unknown, .. busy, .. tiny];
 
@@ -259,7 +279,7 @@ public class MarketTests
 		var eventBus = new EventBus();
 		var wallet = new FakeWallet
 		{
-			MakerSettings = new MakerSettings(Enabled: true, BuyRate: Money.Satoshis(40), SellRate: Money.Satoshis(90), FeeRate: 2.5m),
+			MakerSettings = new MakerSettings(Enabled: true, BuyRate: 0.061m, SellRate: 0.122m, FeeRate: 2.5m),
 			Coins = [.. Coins(100, [5m, 5m, 5m], own: [0]), .. Coins(100, [0.4m, 0.1m], own: [0])]
 		};
 		int? serverPort = null;
@@ -292,11 +312,15 @@ public class MarketTests
 			var split = book.Offers[1];
 			Assert.All(book.Offers, x => Assert.Equal(maker.MakerId, x.MakerId));
 			Assert.All(book.Offers, x => Assert.Equal($"127.0.0.1:{serverPort}", x.Endpoint));
-			Assert.All(book.Offers, x => Assert.Equal(Money.Satoshis(40), x.BuyRate));
+			Assert.All(book.Offers, x => Assert.Equal(0.061m, x.BuyRate));
 			Assert.All(book.Offers, x => Assert.Equal(new FeeRate(2.5m), x.FeeRate));
 
-			Assert.Equal((OfferKind.Entry, Money.Coins(0.4m), Money.Zero), (entry.Kind, entry.Value, entry.SellRate));
-			Assert.Equal((OfferKind.Split, Money.Coins(5m), Money.Satoshis(90)), (split.Kind, split.Value, split.SellRate));
+			// In sats the prices are those rates at the fee rate of the offers.
+			Assert.All(book.Offers, x => Assert.Equal(0.1525m, x.BuyPrice));
+			Assert.Equal(0.305m, split.SellPrice);
+
+			Assert.Equal((OfferKind.Entry, Money.Coins(0.4m), 0m), (entry.Kind, entry.Value, entry.SellRate));
+			Assert.Equal((OfferKind.Split, Money.Coins(5m), 0.122m), (split.Kind, split.Value, split.SellRate));
 			Assert.Equal($"{maker.MakerId}:split", split.Key);
 			Assert.True(MakerStatus.SameOffers([.. maker.Status.Offers!.OrderBy(x => x.Kind)], book.Offers));
 
@@ -314,10 +338,10 @@ public class MarketTests
 			Assert.Equal(System.Net.HttpStatusCode.BadRequest, refused.StatusCode);
 
 			// The owner changes what is offered: the listing follows.
-			wallet.MakerSettings = wallet.MakerSettings with { OfferEntry = false, SellRate = Money.Satoshis(95) };
+			wallet.MakerSettings = wallet.MakerSettings with { OfferEntry = false, SellRate = 0.5m };
 			await maker.FreshRoundAsync(cts.Token);
 			await book.FreshRoundAsync(cts.Token);
-			Assert.Equal((OfferKind.Split, Money.Satoshis(95)), (Assert.Single(book.Offers).Kind, book.Offers[0].SellRate));
+			Assert.Equal((OfferKind.Split, 0.5m), (Assert.Single(book.Offers).Kind, book.Offers[0].SellRate));
 
 			// Another fee rate alone is another listing too.
 			wallet.MakerSettings = wallet.MakerSettings with { FeeRate = 4m };
@@ -374,8 +398,8 @@ public class MarketTests
 	{
 		var settings = new MakerSettings(
 			Enabled: true,
-			BuyRate: Money.Satoshis(40),
-			SellRate: Money.Satoshis(90),
+			BuyRate: 0.061m,
+			SellRate: 1.5m,
 			FeeRate: 2.5m,
 			OfferEntry: false,
 			OfferMerge: true,
@@ -383,6 +407,29 @@ public class MarketTests
 
 		var json = JsonEncoder.ToString(settings, Encode.MakerSettings);
 		Assert.Equal(settings, JsonDecoder.FromString(json, Decode.MakerSettings));
+
+		// The two prices are saved as what they are: virtual bytes for a point.
+		var saved = JsonNode.Parse(json)!.AsObject();
+		Assert.Equal(0.061m, saved["BuyRateVBytes"]!.GetValue<decimal>());
+		Assert.Equal(1.5m, saved["SellRateVBytes"]!.GetValue<decimal>());
+		Assert.False(saved.ContainsKey("BuyRate"));
+		Assert.False(saved.ContainsKey("SellRate"));
+
+		// A wallet that was saved when the prices were sats for a point: its numbers are not taken for virtual bytes.
+		// It pays and asks what a new wallet does, and keeps everything else.
+		var startsAgain = settings with { BuyRate = MakerSettings.DefaultBuyRate, SellRate = MakerSettings.DefaultSellRate };
+		var inSats = JsonNode.Parse(json)!.AsObject();
+		inSats.Remove("BuyRateVBytes");
+		inSats.Remove("SellRateVBytes");
+		inSats["BuyRate"] = 50;
+		inSats["SellRate"] = 100;
+		Assert.Equal(startsAgain, JsonDecoder.FromString(inSats.ToJsonString(), Decode.MakerSettings));
+
+		// A price that no offer can name, in a file that somebody changed by hand, is not taken over either.
+		var byHand = JsonNode.Parse(json)!.AsObject();
+		byHand["BuyRateVBytes"] = 0.0615m;
+		byHand["SellRateVBytes"] = -1m;
+		Assert.Equal(startsAgain, JsonDecoder.FromString(byHand.ToJsonString(), Decode.MakerSettings));
 
 		// A wallet that was saved when a maker named a lowest and a highest fee rate keeps the lowest as its fee rate.
 		var earlier = JsonNode.Parse(json)!.AsObject();
@@ -500,8 +547,8 @@ public class MarketTests
 			MakerOffer.KindName(kind),
 			kind,
 			Money.Coins(btc),
-			BuyRate: Money.Satoshis(50),
-			SellRate: Settlement.HasSellRate(kind) ? Money.Satoshis(120) : Money.Zero,
+			BuyRate: 0.061m,
+			SellRate: Settlement.HasSellRate(kind) ? 0.122m : 0m,
 			FeeRate: new FeeRate(2m),
 			CreatedAt: DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
 

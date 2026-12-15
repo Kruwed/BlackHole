@@ -1,19 +1,22 @@
 namespace BlackHole.JoinMarket;
 
 /// <param name="Kind">The kind of the offer of a maker, <c>null</c> for the taker.</param>
-/// <param name="BuyRate">A maker: what it pays for a point gained. The taker: what a point of its own is worth to it.</param>
-/// <param name="SellRate">A maker: what it asks for a point lost. The taker: what losing a point of its own costs it.</param>
+/// <param name="BuyPrice">
+/// Sats for a point. A maker: what it pays for a point gained, which is the buying rate of its offer at the fee rate
+/// of its offer, see <see cref="Settlement.PointPrice"/>. The taker: what a point of its own is worth to it.
+/// </param>
+/// <param name="SellPrice">Sats for a point. A maker: what it asks for a point lost. The taker: what losing a point of its own costs it.</param>
 /// <param name="Payment">Exit: the exact amount of the payment.</param>
 /// <param name="OfferFeeRate">
 /// A maker: the mining fee rate it posted with its offer. It is in no coinjoin that pays less, and it pays this rate
-/// for its own part of the mining fee. The taker has none.
+/// for its own part of the mining fee. Its two prices are counted at this rate already. The taker has none.
 /// </param>
 public record CoinjoinParticipant(
 	string Id,
 	OfferKind? Kind,
 	IReadOnlyList<CoinjoinInput> Inputs,
-	Money BuyRate,
-	Money SellRate,
+	decimal BuyPrice,
+	decimal SellPrice,
 	Money? Payment = null,
 	FeeRate? OfferFeeRate = null)
 {
@@ -63,13 +66,14 @@ public record CoinjoinPlan(
 /// <para>
 /// What a plan is worth to the taker: the sats it ends with (points that makers pay for on one side; mining fees, penalties
 /// for change outputs and points that makers are paid for on the other), plus the points its own coins gain or lose at the
-/// two rates of its own wallet, less the 57.5 virtual bytes it costs to bring a change output of its own into the pool again.
+/// two prices of its own wallet, less the 57.5 virtual bytes it costs to bring a change output of its own into the pool again.
 /// A plan in which an output of the taker has a match always goes before one in which none has.
 /// </para>
 /// <para>
 /// The taker decides the mining fee rate of the coinjoin. Every maker in it posted that rate or a lower one, and pays
 /// the rate it posted for its own part of the mining fee: the taker pays what is missing. The penalty for the change
-/// output of a Split maker is counted at the rate that maker posted too.
+/// output of a Split maker is counted at the rate that maker posted too, and so are the prices of every maker for points,
+/// which makers name in virtual bytes.
 /// </para>
 /// <para>
 /// How the amounts are found. Entry and Split makers take what the taker gives them: either their whole amount as one output,
@@ -289,15 +293,15 @@ public static class CoinjoinPlanner
 			// Makers that are alike in everything that decides what they are owed stand for the same amount:
 			// one of them is enough as an anchor.
 			var anchors = new List<Anchor> { new(-1, AnchorRole.TakerLevel) };
-			var alike = new HashSet<(AnchorRole, long, OfferKind, long, long, decimal, long)>();
+			var alike = new HashSet<(AnchorRole, long, OfferKind, decimal, decimal, decimal, long)>();
 			for (var k = 0; k < _makers.Length; k++)
 			{
 				var maker = _makers[k];
 				var kind = maker.Kind!.Value;
 				var contributed = Settlement.ContributedPoints(maker.Inputs);
 
-				// The fee rate a maker posted decides what it is owed where it pays a part of the mining fee itself
-				// or is paid a penalty.
+				// Besides the prices, the fee rate a maker posted decides what it is owed where it pays a part of
+				// the mining fee itself or is paid a penalty.
 				var ownFeeRate = Settlement.IsSettledAtOwnFeeRate(kind) ? maker.OfferFeeRate!.FeePerK.Satoshi : 0;
 
 				if (kind == OfferKind.Exit)
@@ -309,12 +313,12 @@ public static class CoinjoinPlanner
 						anchors.Add(new Anchor(k, AnchorRole.Payment));
 					}
 
-					if (alike.Add((AnchorRole.Change, _makerIn[k] - payment, kind, maker.BuyRate.Satoshi, 0, contributed, ownFeeRate)))
+					if (alike.Add((AnchorRole.Change, _makerIn[k] - payment, kind, maker.BuyPrice, 0, contributed, ownFeeRate)))
 					{
 						anchors.Add(new Anchor(k, AnchorRole.Change));
 					}
 				}
-				else if (alike.Add((AnchorRole.Whole, _makerIn[k], kind, maker.BuyRate.Satoshi, maker.SellRate.Satoshi, contributed, ownFeeRate)))
+				else if (alike.Add((AnchorRole.Whole, _makerIn[k], kind, maker.BuyPrice, maker.SellPrice, contributed, ownFeeRate)))
 				{
 					anchors.Add(new Anchor(k, AnchorRole.Whole));
 				}
@@ -443,7 +447,7 @@ public static class CoinjoinPlanner
 				{
 					var maker = _makers[k];
 					described[k] = Settlement.DescribeOutputs([.. makerOutputs[k].Select(Money.Satoshis)], all, _maximumScore);
-					owed[k] = Settlement.MakerEntitlement(maker.Kind!.Value, maker.Inputs, described[k], maker.BuyRate, maker.SellRate, maker.OfferFeeRate!).Satoshi;
+					owed[k] = Settlement.MakerEntitlement(maker.Kind!.Value, maker.Inputs, described[k], maker.BuyPrice, maker.SellPrice, maker.OfferFeeRate!).Satoshi;
 				}
 
 				var isLevelSettled = !usesTakerLevel || takerRest == takerLevel;
@@ -747,7 +751,7 @@ public static class CoinjoinPlanner
 
 		/// <summary>
 		/// A rough guess of what one more output of an amount is worth to the taker: the points it adds for everyone who has
-		/// that amount, at the rate that applies to each, a penalty that it saves, less the mining fee of the output.
+		/// that amount, at the price that applies to each, a penalty that it saves, less the mining fee of the output.
 		/// </summary>
 		private decimal EstimateJoin(long amount, Dictionary<long, List<int>> ownersByAmount, List<Unit> units)
 		{
@@ -766,10 +770,10 @@ public static class CoinjoinPlanner
 
 				// A maker that is still below where it came from is paid less for every point more, if it is paid at all.
 				// One that is above pays more.
-				var rate = received >= contributed
-					? maker.BuyRate.Satoshi
-					: Settlement.HasSellRate(maker.Kind!.Value) ? maker.SellRate.Satoshi : 0;
-				gain += rate * (after - before) * amount / total;
+				var price = received >= contributed
+					? maker.BuyPrice
+					: Settlement.HasSellRate(maker.Kind!.Value) ? maker.SellPrice : 0;
+				gain += price * (after - before) * amount / total;
 
 				if (owners.Count == 1 && own.All(x => x.Amount == amount || ownersByAmount[x.Amount].Count > 1))
 				{
@@ -781,7 +785,7 @@ public static class CoinjoinPlanner
 				}
 			}
 
-			gain += _taker.BuyRate.Satoshi * after * amount / _takerIn;
+			gain += _taker.BuyPrice * after * amount / _takerIn;
 			return gain - Settlement.Fee(Settlement.OutputVBytes, _feeRate).Satoshi;
 		}
 
@@ -822,7 +826,7 @@ public static class CoinjoinPlanner
 					Money.Satoshis(owed[k]),
 					contributed,
 					received,
-					Settlement.PointsPayment(kind, contributed, received, maker.BuyRate, maker.SellRate)));
+					Settlement.PointsPayment(kind, contributed, received, maker.BuyPrice, maker.SellPrice)));
 			}
 
 			var own = Settlement.DescribeOutputs([.. takerOutputs.Select(Money.Satoshis)], all, _maximumScore);
@@ -830,12 +834,12 @@ public static class CoinjoinPlanner
 			var ownReceived = Settlement.ReceivedPoints(own);
 			var balance = takerOutputs.Sum() - _takerIn;
 
-			// The points of the taker itself are worth to it what its wallet pays and asks for a point. A change output
+			// The points of the taker itself are worth to it what its wallet pays and asks for a point in sats. A change output
 			// of its own has to enter the pool again, which costs the mining fee of an input.
 			var objective = balance
 				+ (ownReceived >= ownContributed
-					? (ownReceived - ownContributed) * _taker.BuyRate.Satoshi
-					: -(ownContributed - ownReceived) * _taker.SellRate.Satoshi)
+					? (ownReceived - ownContributed) * _taker.BuyPrice
+					: -(ownContributed - ownReceived) * _taker.SellPrice)
 				- (own.All(x => x.IsPrivate) ? 0 : Settlement.Fee(Settlement.InputVBytes, _feeRate).Satoshi);
 
 			plans.Insert(0, new ParticipantPlan(_taker, own, Money.Satoshis(takerOutputs.Sum()), ownContributed, ownReceived, Money.Zero));

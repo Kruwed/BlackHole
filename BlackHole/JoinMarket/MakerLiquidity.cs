@@ -85,12 +85,12 @@ public static class MakerLiquidity
 
 	/// <summary>
 	/// A smaller coin is not offered: what the maker may have to pay from it, its part of the mining fee at the fee rate
-	/// it posts and the most points it can gain at its buying rate, could leave no output.
+	/// it posts and the most points it can gain at its buying price, could leave no output.
 	/// </summary>
 	public static Money MinCoinValue(MakerSettings settings) =>
 		Settlement.MinOutput
 		+ Settlement.Fee(Settlement.InputVBytes, new FeeRate(settings.FeeRate))
-		+ (settings.BuyRate * AnonymityPoints.MaxScore);
+		+ Settlement.PointsValue(AnonymityPoints.MaxScore, settings.BuyPrice);
 
 	/// <summary>The script a payment goes to, <c>null</c> if the address is not a Taproot address of the network.</summary>
 	public static Script? TryGetPaymentScript(ExitPayment payment, Network network)

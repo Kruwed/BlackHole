@@ -197,7 +197,7 @@ public class MakerService : PeriodicRunner
 			offer.Kind,
 			offer.Value,
 			settings.BuyRate,
-			Settlement.HasSellRate(offer.Kind) ? settings.SellRate : Money.Zero,
+			Settlement.HasSellRate(offer.Kind) ? settings.SellRate : 0,
 			new FeeRate(settings.FeeRate),
 			createdAt);
 
@@ -368,8 +368,8 @@ public class MakerService : PeriodicRunner
 				["makerId"] = MakerId,
 				["offer"] = offer.Id,
 				["kind"] = MakerOffer.KindName(kind),
-				["buyRate"] = settings.BuyRate.Satoshi,
-				["sellRate"] = Settlement.HasSellRate(kind) ? settings.SellRate.Satoshi : 0,
+				["buyRate"] = CoinjoinMessages.RateToString(settings.BuyRate),
+				["sellRate"] = CoinjoinMessages.RateToString(Settlement.HasSellRate(kind) ? settings.SellRate : 0),
 				["feeRate"] = CoinjoinMessages.FeeRateToString(offerFeeRate),
 				["inputs"] = new JsonArray([.. session.Coins.Select(x => new JsonObject
 				{
@@ -409,7 +409,10 @@ public class MakerService : PeriodicRunner
 
 			var entitlement = CoinjoinTransaction.VerifyAsMaker(
 				transaction, origins, session.Kind, session.Inputs, session.Scripts, session.Payment, walletScripts.Contains,
-				session.Rates.BuyRate, session.Rates.SellRate, session.OfferFeeRate, session.FeeRate);
+				Settlement.PointPrice(session.Rates.BuyRate, session.OfferFeeRate),
+				Settlement.PointPrice(session.Rates.SellRate, session.OfferFeeRate),
+				session.OfferFeeRate,
+				session.FeeRate);
 
 			var spentOutputs = CoinjoinTransaction.GetSpentOutputs(transaction, origins);
 			var ownOutpoints = session.Inputs.Select(x => x.Outpoint).ToHashSet();

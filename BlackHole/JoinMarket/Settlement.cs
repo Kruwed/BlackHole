@@ -58,6 +58,7 @@ public record CoinjoinOutput(Money Amount, decimal Points, bool IsPrivate);
 /// is the taker's. The penalty of a Split offer is counted at the rate that its maker posted as well. So what a maker
 /// is owed follows from its own listing alone, whatever the coinjoin pays and whatever the taker says about it, and
 /// the numbers above are what the taker pays when the coinjoin pays exactly the rate of the offer.
+/// The prices of a maker for points are named in virtual bytes for a point as well and are counted at the same rate.
 /// </remarks>
 public static class Settlement
 {
@@ -93,11 +94,21 @@ public static class Settlement
 	private static int CountSize(int count) => count < 253 ? 1 : 3;
 
 	/// <summary>
-	/// The fee rate that a maker of this kind posted decides what it is owed: an Entry or Exit maker pays a part of the
-	/// mining fee at that rate, a Split maker is paid the penalty for a change output at that rate. For a Merge maker
-	/// the rate only tells which coinjoins it joins.
+	/// Besides its prices for points, the fee rate that a maker of this kind posted decides what it is owed: an Entry
+	/// or Exit maker pays a part of the mining fee at that rate, a Split maker is paid the penalty for a change output
+	/// at that rate. For a Merge maker the rate tells which coinjoins it joins and what its prices are, nothing else.
 	/// </summary>
 	public static bool IsSettledAtOwnFeeRate(OfferKind kind) => kind != OfferKind.Merge;
+
+	/// <summary>
+	/// What a maker pays or asks for a point, in sats. A maker names its two rates in virtual bytes of mining fee for
+	/// a point, and they are counted at the fee rate that it posted with its offer, like its part of the mining fee
+	/// and the penalty. So the price of a point follows the fee rate by itself, and what a maker is owed still follows
+	/// from its own listing alone.
+	/// </summary>
+	/// <param name="rate">Virtual bytes for a point.</param>
+	/// <param name="offerFeeRate">The fee rate of the offer.</param>
+	public static decimal PointPrice(decimal rate, FeeRate offerFeeRate) => rate * offerFeeRate.SatoshiPerByte;
 
 	/// <summary>A maker of this kind asks a price for the points it loses. The others only pay for the points they gain.</summary>
 	public static bool HasSellRate(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Split;
@@ -187,20 +198,26 @@ public static class Settlement
 	public static decimal ReceivedPoints(IEnumerable<CoinjoinOutput> outputs) =>
 		WeightedPoints(outputs.Select(x => (x.Amount, x.Points)));
 
+	/// <summary>The sats for a number of points at a price. Rounded down to the whole sat.</summary>
+	/// <param name="price">Sats for a point, see <see cref="PointPrice"/>.</param>
+	public static Money PointsValue(decimal points, decimal price) => Money.Satoshis(Math.Floor(points * price));
+
 	/// <summary>
-	/// The payment for the points a maker swaps. Negative: the maker pays its buying rate for the points it gains.
-	/// Positive: the maker earns its selling rate for the points it loses, if its kind of offer has one.
+	/// The payment for the points a maker swaps. Negative: the maker pays its buying price for the points it gains.
+	/// Positive: the maker earns its selling price for the points it loses, if its kind of offer has one.
 	/// Rounded down to the whole sat.
 	/// </summary>
-	public static Money PointsPayment(OfferKind kind, decimal contributed, decimal received, Money buyRate, Money sellRate)
+	/// <param name="buyPrice">Sats the maker pays for a point gained, see <see cref="PointPrice"/>.</param>
+	/// <param name="sellPrice">Sats the maker asks for a point lost.</param>
+	public static Money PointsPayment(OfferKind kind, decimal contributed, decimal received, decimal buyPrice, decimal sellPrice)
 	{
 		if (received > contributed)
 		{
-			return -Money.Satoshis(Math.Floor((received - contributed) * buyRate.Satoshi));
+			return -PointsValue(received - contributed, buyPrice);
 		}
 
 		return HasSellRate(kind)
-			? Money.Satoshis(Math.Floor((contributed - received) * sellRate.Satoshi))
+			? PointsValue(contributed - received, sellPrice)
 			: Money.Zero;
 	}
 
@@ -209,13 +226,15 @@ public static class Settlement
 	/// output, both at the fee rate it posted, plus or minus the payment for points. The fee rate of the coinjoin
 	/// is no part of it.
 	/// </summary>
+	/// <param name="buyPrice">Sats the maker pays for a point gained: its buying rate at the fee rate it posted, see <see cref="PointPrice"/>.</param>
+	/// <param name="sellPrice">Sats the maker asks for a point lost: its selling rate at the fee rate it posted.</param>
 	/// <param name="offerFeeRate">The fee rate the maker posted with its offer.</param>
 	public static Money MakerEntitlement(
 		OfferKind kind,
 		IReadOnlyCollection<CoinjoinInput> inputs,
 		IReadOnlyCollection<CoinjoinOutput> outputs,
-		Money buyRate,
-		Money sellRate,
+		decimal buyPrice,
+		decimal sellPrice,
 		FeeRate offerFeeRate)
 	{
 		var allPrivate = outputs.All(x => x.IsPrivate);
@@ -223,7 +242,7 @@ public static class Settlement
 		return inputs.Sum(x => x.Amount)
 			- MakerFee(kind, allPrivate, offerFeeRate)
 			+ Penalty(kind, allPrivate, offerFeeRate)
-			+ PointsPayment(kind, ContributedPoints(inputs), ReceivedPoints(outputs), buyRate, sellRate);
+			+ PointsPayment(kind, ContributedPoints(inputs), ReceivedPoints(outputs), buyPrice, sellPrice);
 	}
 
 	/// <summary>

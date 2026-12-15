@@ -9,8 +9,14 @@ namespace BlackHole.Tests.UnitTests.JoinMarket;
 public class SettlementTests
 {
 	private static readonly FeeRate FeeRate = new(2m);
-	private static readonly Money Buy = Money.Satoshis(40);
-	private static readonly Money Sell = Money.Satoshis(90);
+
+	/// <summary>
+	/// What the maker of the examples pays and asks for a point: 20 and 45 virtual bytes, which are 40 and 90 sats
+	/// at the fee rate of 2 sat/vB.
+	/// </summary>
+	private static readonly decimal Buy = Settlement.PointPrice(20m, FeeRate);
+
+	private static readonly decimal Sell = Settlement.PointPrice(45m, FeeRate);
 
 	/// <summary>
 	/// What the taker pays for a maker, in virtual bytes of mining fee, when the coinjoin pays the fee rate of the offer.
@@ -280,6 +286,111 @@ public class SettlementTests
 		// Parts of a sat are not paid.
 		Assert.Equal(Money.Satoshis(-13), Settlement.PointsPayment(OfferKind.Split, 0m, 1m / 3, Buy, Sell));
 		Assert.Equal(Money.Satoshis(29), Settlement.PointsPayment(OfferKind.Split, 1m / 3, 0m, Buy, Sell));
+	}
+
+	/// <summary>
+	/// Makers name their prices in virtual bytes of mining fee for a point. A price is counted at the fee rate that
+	/// the maker posted with its offer, so it follows the fee rate by itself.
+	/// </summary>
+	[Theory]
+	[InlineData("0.061", "1", 696, 42)] // All the points a coinjoin can give cost less than the 43 vB of an output.
+	[InlineData("0.061", "0.1", 696, 4)]
+	[InlineData("0.061", "2", 696, 84)]
+	[InlineData("0.144", "1", 696, 100)]
+	[InlineData("0.144", "0.1", 696, 10)]
+	[InlineData("0.144", "2.5", 696, 250)]
+	[InlineData("20", "2", 26, 1040)] // The 26 points of the examples at 40 sats.
+	[InlineData("0.061", "1", 16, 0)] // Parts of a sat are not paid: these are 0.976 sats.
+	[InlineData("0.061", "1", 17, 1)]
+	[InlineData("0", "50", 696, 0)]
+	public void PriceOfPointsFollowsTheFeeRateOfTheOffer(string rate, string offerFeeRate, int points, long expectedSats)
+	{
+		var price = Settlement.PointPrice(decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture), FeeRateOf(offerFeeRate));
+
+		Assert.Equal(Money.Satoshis(expectedSats), Settlement.PointsValue(points, price));
+		Assert.Equal(Money.Satoshis(-expectedSats), Settlement.PointsPayment(OfferKind.Entry, contributed: 0, received: points, price, sellPrice: 0));
+		Assert.Equal(Money.Satoshis(expectedSats), Settlement.PointsPayment(OfferKind.Split, contributed: points, received: 0, buyPrice: 0, price));
+	}
+
+	/// <summary>
+	/// The same rates in offers of different fee rates: what a maker pays for points differs with the fee rate it posted,
+	/// like its part of the mining fee. What the coinjoin pays is no part of it.
+	/// </summary>
+	[Fact]
+	public void MakerThatPostsAHigherFeeRatePaysMoreForAPoint()
+	{
+		CoinjoinInput[] coin = [Input(1m, 0, matched: false)];
+		CoinjoinOutput[] outputs = [Output(1m, 100)];
+
+		Money Paid(decimal feeRate)
+		{
+			var posted = new FeeRate(feeRate);
+			return Money.Coins(1m) - Settlement.MakerEntitlement(
+				OfferKind.Entry, coin, outputs, Settlement.PointPrice(0.5m, posted), Settlement.PointPrice(1m, posted), posted);
+		}
+
+		// 100 points at 0.5 vB are 50 vB, and the input of the maker is 57.5 vB.
+		Assert.Equal(Money.Satoshis(57 + 50), Paid(1m));
+		Assert.Equal(Money.Satoshis(115 + 100), Paid(2m));
+		Assert.Equal(Money.Satoshis(5 + 5), Paid(0.1m));
+	}
+
+	/// <summary>
+	/// Why a wallet pays and asks what it does unless its owner says otherwise: no number of makers makes a point
+	/// worth faking, and a point that its owner made alone is not worth selling.
+	/// </summary>
+	[Fact]
+	public void DefaultRatesMakeNoPointWorthFaking()
+	{
+		// The cheapest a taker can add to a coinjoin is an output of its own, and every maker with its amount pays for
+		// the point it adds: at the most all the other outputs that count.
+		var payers = AnonymityPoints.MaxScore - 1;
+		Assert.True(payers * MakerSettings.DefaultBuyRate < Settlement.OutputVBytes);
+		Assert.False(payers * (MakerSettings.DefaultBuyRate + 0.001m) < Settlement.OutputVBytes);
+
+		// A coin that its owner gave points alone was an output first, and then an input and an output.
+		var aloneVBytes = Settlement.OutputVBytes + Settlement.InputVBytes + Settlement.OutputVBytes;
+		Assert.True(AnonymityPoints.MaxScore * MakerSettings.DefaultSellRate < aloneVBytes);
+		Assert.Equal(2 * MakerSettings.DefaultBuyRate, MakerSettings.DefaultSellRate);
+
+		Assert.Equal(MakerSettings.DefaultBuyRate, MakerSettings.Default.BuyRate);
+		Assert.Equal(MakerSettings.DefaultSellRate, MakerSettings.Default.SellRate);
+		Assert.True(MakerSettings.IsValidRate(MakerSettings.DefaultBuyRate));
+		Assert.True(MakerSettings.IsValidRate(MakerSettings.DefaultSellRate));
+
+		// In sats: at the fee rate the wallet posts.
+		Assert.Equal(0.061m, MakerSettings.Default.BuyPrice);
+		Assert.Equal(0.305m, (MakerSettings.Default with { FeeRate = 2.5m }).SellPrice);
+	}
+
+	/// <summary>A price for points is a number of virtual bytes from 0 up, with up to 3 decimals.</summary>
+	[Theory]
+	[InlineData("0", true)]
+	[InlineData("0.001", true)]
+	[InlineData("0.061", true)]
+	[InlineData("25", true)]
+	[InlineData("10000", true)]
+	[InlineData("0.0001", false)] // More than 3 decimals.
+	[InlineData("10000.001", false)]
+	[InlineData("-1", false)]
+	[InlineData("1e3", false)]
+	[InlineData("1,5", false)]
+	[InlineData(" 1", false)]
+	[InlineData("", false)]
+	public void RatesThatCanBePosted(string text, bool expected)
+	{
+		var rate = CoinjoinMessages.TryParseRate(text);
+
+		Assert.Equal(expected, rate is not null);
+		if (rate is { } valid)
+		{
+			Assert.True(MakerSettings.IsValidRate(valid));
+			Assert.Equal(text, CoinjoinMessages.RateToString(valid));
+		}
+
+		// Zeros that say nothing are not written.
+		Assert.Equal("0.061", CoinjoinMessages.RateToString(0.0610m));
+		Assert.Equal(0.061m, CoinjoinMessages.TryParseRate("0.0610"));
 	}
 
 	[Fact]

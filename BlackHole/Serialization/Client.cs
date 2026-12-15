@@ -90,8 +90,8 @@ public static partial class Encode
 	public static JsonNode MakerSettings(JoinMarket.MakerSettings settings) =>
 		Object([
 			("Enabled", Bool(settings.Enabled)),
-			("BuyRate", MoneySatoshis(settings.BuyRate)),
-			("SellRate", MoneySatoshis(settings.SellRate)),
+			("BuyRateVBytes", Decimal(settings.BuyRate)),
+			("SellRateVBytes", Decimal(settings.SellRate)),
 			("FeeRate", Decimal(settings.FeeRate)),
 			("OfferEntry", Bool(settings.OfferEntry)),
 			("OfferSplit", Bool(settings.OfferSplit)),
@@ -177,8 +177,10 @@ public static partial class Decode
 	public static Decoder<JoinMarket.MakerSettings> MakerSettings =>
 		Object(get => new JoinMarket.MakerSettings(
 			get.Required("Enabled", Bool),
-			get.Required("BuyRate", MoneySatoshis),
-			get.Required("SellRate", MoneySatoshis),
+			// A wallet that was saved when the two prices were sats for a point starts again from what a wallet pays
+			// and asks unless its owner says otherwise: the old numbers were in another unit.
+			ValidRate(get.Optional("BuyRateVBytes", Decimal, JoinMarket.MakerSettings.DefaultBuyRate), JoinMarket.MakerSettings.DefaultBuyRate),
+			ValidRate(get.Optional("SellRateVBytes", Decimal, JoinMarket.MakerSettings.DefaultSellRate), JoinMarket.MakerSettings.DefaultSellRate),
 			// A wallet that was saved when makers named a lowest and a highest fee rate keeps its lowest rate.
 			get.Optional("FeeRate", Decimal, get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.DefaultFeeRate)),
 			get.Optional("OfferEntry", Bool, true),
@@ -186,6 +188,10 @@ public static partial class Decode
 			get.Optional("OfferMerge", Bool, false),
 			get.Optional("Payment", ExitPayment)
 		));
+
+	/// <summary>A price for points that no offer can name, in a file that was changed by hand, is not taken over.</summary>
+	private static decimal ValidRate(decimal rate, decimal otherwise) =>
+		JoinMarket.MakerSettings.IsValidRate(rate) ? rate : otherwise;
 
 	public static Decoder<JoinMarket.ExitPayment> ExitPayment =>
 		Object(get => new JoinMarket.ExitPayment(
