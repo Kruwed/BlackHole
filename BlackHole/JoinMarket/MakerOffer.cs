@@ -12,20 +12,23 @@ namespace BlackHole.JoinMarket;
 /// <param name="Endpoint">The onion service of the maker, host and port.</param>
 /// <param name="OfferId">The name of the offer among the offers of its maker.</param>
 /// <param name="Value">
-/// Entry and Split: the value of the one coin the maker brings. Merge: the value of the two coins together, which become
-/// one output. Exit: the value of the payment or of the change, whichever is larger (the change before mining fees and
-/// the payment for points).
+/// Entry and Split: the value of the one coin the maker brings. Merge: the value of the larger of the two coins
+/// that become one output. Exit: the value of the larger of its two outputs, the payment or the change (the change
+/// before mining fees and the payment for points); a payment that is the whole coin is listed for the coin.
 /// </param>
-/// <param name="BuyRate">What the maker pays for every point it gains, in virtual bytes of mining fee at the fee rate of the offer.</param>
+/// <param name="BuyRate">
+/// What the maker pays for the first point that a coin gains, in virtual bytes of mining fee at the fee rate of the offer.
+/// Each further point of the coin costs less: the k-th a k-th of it, see <see cref="Settlement.PricedPoints(decimal)"/>.
+/// </param>
 /// <param name="SellRate">
-/// What the maker asks for every point it loses, in virtual bytes of mining fee at the fee rate of the offer.
-/// Only Merge and Split offers have it.
+/// What the maker asks for the first point of a coin that loses points, in virtual bytes of mining fee at the fee rate
+/// of the offer, on the same scale. Only Merge and Split offers have it.
 /// </param>
 /// <param name="FeeRate">
 /// The mining fee rate of the offer. The maker joins no coinjoin that pays the miners less. Where the maker pays a part
 /// of the mining fee itself (Entry and Exit), it pays this rate for it, whatever higher rate the coinjoin pays.
 /// A Split maker is paid the penalty for a change output at this rate. And the two prices for points are counted
-/// at this rate: a rate of 0.061 in an offer of 2 sat/vB is 0.122 sats for a point.
+/// at this rate: a rate of 7 in an offer of 2 sat/vB is 14 sats for the first point of a coin.
 /// </param>
 /// <param name="FidelityBond">Reserved for the proof of a fidelity bond, which makes names costly. Not used yet.</param>
 public record MakerOffer(
@@ -45,10 +48,11 @@ public record MakerOffer(
 	public const int NostrKind = 15751;
 
 	/// <summary>
-	/// Tells these listings from the ones of the first protocol, which had one kind of offer, and from those that named
-	/// their prices for points in sats: a wallet reads only what it understands.
+	/// Tells these listings from the ones of the first protocol, which had one kind of offer, and from those of earlier
+	/// rules of this one (prices in sats; one price for every point; other shares of the mining fee): a wallet reads
+	/// only the offers whose rules it applies.
 	/// </summary>
-	public const string OfferType = "joinmarket-ap-3";
+	public const string OfferType = "joinmarket-ap-4";
 
 	public const int MaxOffersPerMaker = 16;
 
@@ -60,10 +64,10 @@ public record MakerOffer(
 
 	public bool IsExpired(DateTimeOffset now) => now - CreatedAt > Lifetime;
 
-	/// <summary>Sats the maker pays for a point it gains: its buying rate at the fee rate of the offer.</summary>
+	/// <summary>Sats the maker pays for the first point that a coin gains: its buying rate at the fee rate of the offer.</summary>
 	public decimal BuyPrice => Settlement.PointPrice(BuyRate, FeeRate);
 
-	/// <summary>Sats the maker asks for a point it loses: its selling rate at the fee rate of the offer.</summary>
+	/// <summary>Sats the maker asks for the first point of a coin that loses points: its selling rate at the fee rate of the offer.</summary>
 	public decimal SellPrice => Settlement.PointPrice(SellRate, FeeRate);
 
 	/// <summary>The maker joins a coinjoin that pays the miners this rate: it is not below the rate of the offer.</summary>

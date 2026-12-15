@@ -2,11 +2,17 @@ namespace BlackHole.JoinMarket;
 
 /// <param name="Kind">The kind of the offer of a maker, <c>null</c> for the taker.</param>
 /// <param name="BuyPrice">
-/// Sats for a point. A maker: what it pays for a point gained, which is the buying rate of its offer at the fee rate
-/// of its offer, see <see cref="Settlement.PointPrice"/>. The taker: what a point of its own is worth to it.
+/// Sats for the first point of a coin; each further point costs less, see <see cref="Settlement.PricedPoints(decimal)"/>.
+/// A maker: what it pays for points gained, which is the buying rate of its offer at the fee rate of its offer,
+/// see <see cref="Settlement.PointPrice"/>. The taker: what points of its own are worth to it.
 /// </param>
-/// <param name="SellPrice">Sats for a point. A maker: what it asks for a point lost. The taker: what losing a point of its own costs it.</param>
-/// <param name="Payment">Exit: the exact amount of the payment.</param>
+/// <param name="SellPrice">
+/// Sats for the first point of a coin. A maker: what it asks for points lost. The taker: what losing points of its own costs it.
+/// </param>
+/// <param name="Payment">
+/// Exit: the exact amount of the payment. When it is exactly the amount of the coin, the payment takes the whole coin:
+/// it is the one output of the maker, and what the maker owes is taken from it.
+/// </param>
 /// <param name="OfferFeeRate">
 /// A maker: the mining fee rate it posted with its offer. It is in no coinjoin that pays less, and it pays this rate
 /// for its own part of the mining fee. Its two prices are counted at this rate already. The taker has none.
@@ -23,6 +29,10 @@ public record CoinjoinParticipant(
 	public bool IsTaker => Kind is null;
 
 	public Money InputSum => Inputs.Sum(x => x.Amount);
+
+	/// <summary>An Exit offer whose payment is the whole coin: the maker has the payment as its one output and no change.</summary>
+	public bool IsWholeCoinExit =>
+		Kind == OfferKind.Exit && Payment is { } payment && Settlement.ExitOutputCount(InputSum, payment) == 1;
 }
 
 /// <param name="Outputs">The outputs of the participant. Those of an Exit offer are the payment and then the change.</param>
@@ -66,7 +76,8 @@ public record CoinjoinPlan(
 /// <para>
 /// What a plan is worth to the taker: the sats it ends with (points that makers pay for on one side; mining fees, penalties
 /// for change outputs and points that makers are paid for on the other), plus the points its own coins gain or lose at the
-/// two prices of its own wallet, less the 57.5 virtual bytes it costs to bring a change output of its own into the pool again.
+/// two prices of its own wallet, on the same scale on which every further point of a coin counts less, less the 57.5 virtual
+/// bytes it costs to bring a change output of its own into the pool again.
 /// A plan in which an output of the taker has a match always goes before one in which none has.
 /// </para>
 /// <para>
@@ -78,7 +89,8 @@ public record CoinjoinPlan(
 /// <para>
 /// How the amounts are found. Entry and Split makers take what the taker gives them: either their whole amount as one output,
 /// or the amount of somebody else (an "anchor") and the rest as a second output. Merge and Exit makers bring their amounts
-/// with them. Amounts that are close enough are made equal: the taker adds the difference. The taker then gives itself
+/// with them: a Merge maker and an Exit maker whose payment is its whole coin have one output, which is what they are owed.
+/// Amounts that are close enough are made equal: the taker adds the difference. The taker then gives itself
 /// outputs of the amounts that still need a match, and of other amounts where that pays, and keeps the rest.
 /// Which participants are anchors is tried out. What everyone is owed depends on the matches, and the matches depend on the
 /// amounts, so every try is made with a guess and made again with what came out, until nothing changes.
@@ -198,7 +210,7 @@ public static class CoinjoinPlanner
 	/// <summary>The mining fee that a maker pays itself in a plan: its own part at the fee rate it posted.</summary>
 	public static Money MakerFee(ParticipantPlan maker) =>
 		maker.Participant is { Kind: { } kind, OfferFeeRate: { } offerFeeRate }
-			? Settlement.MakerFee(kind, maker.Outputs.All(x => x.IsPrivate), offerFeeRate)
+			? Settlement.MakerFee(kind, maker.Outputs.Count, maker.Outputs.All(x => x.IsPrivate), offerFeeRate)
 			: Money.Zero;
 
 	/// <summary>A maker is only in a coinjoin that pays the miners at least the fee rate it posted.</summary>
@@ -251,7 +263,10 @@ public static class CoinjoinPlanner
 		/// <summary>What the taker keeps after everything else.</summary>
 		TakerLevel,
 
-		/// <summary>The whole amount of an Entry or Split maker, or the output of a Merge maker.</summary>
+		/// <summary>
+		/// The whole amount of an Entry or Split maker, or the one output of a Merge maker or of an Exit maker
+		/// whose payment is its whole coin.
+		/// </summary>
 		Whole,
 		Payment,
 		Change
@@ -298,13 +313,13 @@ public static class CoinjoinPlanner
 			{
 				var maker = _makers[k];
 				var kind = maker.Kind!.Value;
-				var contributed = Settlement.ContributedPoints(maker.Inputs);
+				var contributed = Settlement.PricedContributedPoints(maker.Inputs);
 
 				// Besides the prices, the fee rate a maker posted decides what it is owed where it pays a part of
 				// the mining fee itself or is paid a penalty.
 				var ownFeeRate = Settlement.IsSettledAtOwnFeeRate(kind) ? maker.OfferFeeRate!.FeePerK.Satoshi : 0;
 
-				if (kind == OfferKind.Exit)
+				if (kind == OfferKind.Exit && !maker.IsWholeCoinExit)
 				{
 					// A payment has its exact amount whoever makes it.
 					var payment = maker.Payment!.Satoshi;
@@ -524,6 +539,7 @@ public static class CoinjoinPlanner
 				switch (_makers[k].Kind!.Value)
 				{
 					case OfferKind.Merge:
+					case OfferKind.Exit when _makers[k].IsWholeCoinExit:
 						if (owed < _minOutput)
 						{
 							return false;
@@ -756,8 +772,13 @@ public static class CoinjoinPlanner
 		private decimal EstimateJoin(long amount, Dictionary<long, List<int>> ownersByAmount, List<Unit> units)
 		{
 			var owners = ownersByAmount[amount];
-			var before = Math.Min(_maximumScore, AnonymityPoints.GroupScore(owners.Count));
-			var after = Math.Min(_maximumScore, AnonymityPoints.GroupScore(owners.Count + 1));
+
+			// What the outputs of an amount count when they are paid for: each further match counts less.
+			decimal Priced(int outputsOfTheAmount) =>
+				Settlement.PricedPoints(Math.Min(_maximumScore, AnonymityPoints.GroupScore(outputsOfTheAmount)));
+
+			var before = Priced(owners.Count);
+			var after = Priced(owners.Count + 1);
 			decimal gain = 0;
 
 			foreach (var k in owners)
@@ -765,8 +786,8 @@ public static class CoinjoinPlanner
 				var maker = _makers[k];
 				var own = units.Where(x => x.Owner == k).ToArray();
 				var total = own.Sum(x => x.Amount);
-				var received = own.Sum(x => x.Amount * Math.Min(_maximumScore, AnonymityPoints.GroupScore(ownersByAmount[x.Amount].Count))) / total;
-				var contributed = Settlement.ContributedPoints(maker.Inputs);
+				var received = own.Sum(x => x.Amount * Priced(ownersByAmount[x.Amount].Count)) / total;
+				var contributed = Settlement.PricedContributedPoints(maker.Inputs);
 
 				// A maker that is still below where it came from is paid less for every point more, if it is paid at all.
 				// One that is above pays more.
@@ -780,7 +801,7 @@ public static class CoinjoinPlanner
 					// The only change output of the maker becomes private: the maker pays its part of the mining fee,
 					// or the taker pays no penalty.
 					var kind = maker.Kind!.Value;
-					gain += Settlement.MakerFee(kind, allPrivate: true, maker.OfferFeeRate!).Satoshi
+					gain += Settlement.MakerFee(kind, own.Length, allPrivate: true, maker.OfferFeeRate!).Satoshi
 						+ Settlement.Penalty(kind, allPrivate: false, maker.OfferFeeRate!).Satoshi;
 				}
 			}
@@ -809,8 +830,9 @@ public static class CoinjoinPlanner
 				var outputs = described[k];
 
 				// What every maker checks before it signs.
-				if (outputs.Length < Settlement.MinOutputCount(kind)
+				if (outputs.Length < 1
 					|| outputs.Length > Settlement.MaxOutputCount(kind)
+					|| (kind == OfferKind.Exit && outputs.Length != Settlement.ExitOutputCount(maker.InputSum, maker.Payment!))
 					|| !outputs.Any(x => x.IsPrivate)
 					|| (kind == OfferKind.Merge && !outputs.All(x => x.IsPrivate))
 					|| makerOutputs[k].Sum() < owed[k])
@@ -826,7 +848,12 @@ public static class CoinjoinPlanner
 					Money.Satoshis(owed[k]),
 					contributed,
 					received,
-					Settlement.PointsPayment(kind, contributed, received, maker.BuyPrice, maker.SellPrice)));
+					Settlement.PointsPayment(
+						kind,
+						Settlement.PricedContributedPoints(maker.Inputs),
+						Settlement.PricedReceivedPoints(outputs),
+						maker.BuyPrice,
+						maker.SellPrice)));
 			}
 
 			var own = Settlement.DescribeOutputs([.. takerOutputs.Select(Money.Satoshis)], all, _maximumScore);
@@ -834,12 +861,15 @@ public static class CoinjoinPlanner
 			var ownReceived = Settlement.ReceivedPoints(own);
 			var balance = takerOutputs.Sum() - _takerIn;
 
-			// The points of the taker itself are worth to it what its wallet pays and asks for a point in sats. A change output
-			// of its own has to enter the pool again, which costs the mining fee of an input.
+			// The points of the taker itself are worth to it what its wallet pays and asks for points in sats, on the same
+			// scale as for a maker. A change output of its own has to enter the pool again, which costs the mining fee
+			// of an input.
+			var ownPricedContributed = Settlement.PricedContributedPoints(_taker.Inputs);
+			var ownPricedReceived = Settlement.PricedReceivedPoints(own);
 			var objective = balance
-				+ (ownReceived >= ownContributed
-					? (ownReceived - ownContributed) * _taker.BuyPrice
-					: -(ownContributed - ownReceived) * _taker.SellPrice)
+				+ (ownPricedReceived >= ownPricedContributed
+					? (ownPricedReceived - ownPricedContributed) * _taker.BuyPrice
+					: -(ownPricedContributed - ownPricedReceived) * _taker.SellPrice)
 				- (own.All(x => x.IsPrivate) ? 0 : Settlement.Fee(Settlement.InputVBytes, _feeRate).Satoshi);
 
 			plans.Insert(0, new ParticipantPlan(_taker, own, Money.Satoshis(takerOutputs.Sum()), ownContributed, ownReceived, Money.Zero));

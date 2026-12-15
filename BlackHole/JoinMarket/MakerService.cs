@@ -177,13 +177,14 @@ public class MakerService : PeriodicRunner
 			return;
 		}
 
+		// A payment that takes the whole coin has no exact amount: what the wallet owed was taken from it.
 		var script = MakerLiquidity.TryGetPaymentScript(payment, _network);
-		var isMade = spender.Outputs.Any(x => x.ScriptPubKey == script && x.Value == payment.Amount);
-		wallet.ReplacePayment(payment, isMade ? null : payment with { Coin = null });
+		var paid = spender.Outputs.FirstOrDefault(x => x.ScriptPubKey == script && (payment.IsWholeCoin || x.Value == payment.Amount));
+		wallet.ReplacePayment(payment, paid is null ? payment with { Coin = null, IsWholeCoin = false } : null);
 
-		if (isMade)
+		if (paid is not null)
 		{
-			Logger.LogInfo($"The payment of {payment.Amount.Satoshi} sats of the Exit offer was made in the transaction {spender.GetHash()}.");
+			Logger.LogInfo($"The payment of {paid.Value.Satoshi} sats of the Exit offer was made in the transaction {spender.GetHash()}.");
 		}
 	}
 
@@ -336,8 +337,10 @@ public class MakerService : PeriodicRunner
 				payment = new TxOut(paymentRequest.Amount, paymentScript);
 			}
 
-			// The taker makes up to 2 outputs of an Entry or Split offer. The others have one output for the wallet.
-			var scripts = wallet.GetOutputScripts(Settlement.IsFlexible(kind) ? 2 : 1);
+			// The taker makes up to 2 outputs of an Entry or Split offer. The others have one output for the wallet,
+			// but for an Exit offer that pays out its whole coin: that one has the payment and nothing else.
+			var isWholeCoin = payment is not null && Settlement.ExitOutputCount(offer.Coins.Sum(x => x.Amount), payment.Value) == 1;
+			var scripts = isWholeCoin ? [] : wallet.GetOutputScripts(Settlement.IsFlexible(kind) ? 2 : 1);
 
 			var session = new Session(
 				Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
@@ -432,7 +435,8 @@ public class MakerService : PeriodicRunner
 			// with this coin, so that whatever else is signed for it cannot be valid together with this coinjoin.
 			if (session.PaymentRequest is { } paid)
 			{
-				wallet.ReplacePayment(paid, paid with { Coin = session.Coins[0].Outpoint });
+				var isWholeCoin = session.Payment is { } payment && Settlement.ExitOutputCount(session.Coins.Sum(x => x.Amount), payment.Value) == 1;
+				wallet.ReplacePayment(paid, paid with { Coin = session.Coins[0].Outpoint, IsWholeCoin = isWholeCoin });
 			}
 
 			// What was signed away is not offered any more.

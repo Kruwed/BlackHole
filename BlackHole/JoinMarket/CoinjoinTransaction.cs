@@ -55,10 +55,13 @@ public static class CoinjoinTransaction
 	/// <param name="kind">The kind of the offer the taker took.</param>
 	/// <param name="ownInputs">The coins of the offer.</param>
 	/// <param name="ownScripts">The output scripts the maker gave to the taker.</param>
-	/// <param name="payment">Exit: where the payment goes and its exact amount.</param>
+	/// <param name="payment">
+	/// Exit: where the payment goes and its exact amount. An amount that is exactly the amount of the coin means the whole
+	/// coin: the payment is then the one output of the maker, and it is what the maker is owed.
+	/// </param>
 	/// <param name="isOwnScript">Whether any script belongs to the wallet of the maker.</param>
-	/// <param name="buyPrice">Sats the maker pays for a point gained: the buying rate of its offer at the fee rate of its offer.</param>
-	/// <param name="sellPrice">Sats the maker asks for a point lost: the selling rate of its offer at the fee rate of its offer.</param>
+	/// <param name="buyPrice">Sats the maker pays for the first point a coin gains: the buying rate of its offer at the fee rate of its offer.</param>
+	/// <param name="sellPrice">Sats the maker asks for the first point of a coin that loses points: the selling rate of its offer at the fee rate of its offer.</param>
 	/// <param name="offerFeeRate">
 	/// The mining fee rate the maker posted with its offer: it joins no coinjoin that pays less, it pays this rate
 	/// for its own part of the mining fee, and it is paid the penalty for a change output at this rate.
@@ -142,19 +145,36 @@ public static class CoinjoinTransaction
 			}
 
 			var paymentOutputs = transaction.Outputs.Where(x => x.ScriptPubKey == payment.ScriptPubKey).ToArray();
-			if (paymentOutputs.Length != 1 || paymentOutputs[0].Value != payment.Value)
+			Money coin = ownInputs.Sum(x => x.Amount);
+			if (Settlement.ExitOutputCount(coin, payment.Value) == 1)
 			{
-				throw new InvalidOperationException("The payment is not made exactly once with its exact amount.");
-			}
+				// The whole coin is paid out. What arrives is what the maker is owed, which is checked below.
+				if (paymentOutputs.Length != 1)
+				{
+					throw new InvalidOperationException("The payment is not made exactly once.");
+				}
 
-			if (ownOutputs.Count != 1)
+				if (ownOutputs.Count != 0)
+				{
+					throw new InvalidOperationException("An Exit offer that pays out its whole coin has the payment and no other output.");
+				}
+			}
+			else
 			{
-				throw new InvalidOperationException("An Exit offer has the payment and one output for the change.");
+				if (paymentOutputs.Length != 1 || paymentOutputs[0].Value != payment.Value)
+				{
+					throw new InvalidOperationException("The payment is not made exactly once with its exact amount.");
+				}
+
+				if (ownOutputs.Count != 1)
+				{
+					throw new InvalidOperationException("An Exit offer has the payment and one output for the change.");
+				}
 			}
 
 			ownOutputs.Insert(0, paymentOutputs[0]);
 		}
-		else if (ownOutputs.Count < Settlement.MinOutputCount(kind) || ownOutputs.Count > Settlement.MaxOutputCount(kind))
+		else if (ownOutputs.Count < 1 || ownOutputs.Count > Settlement.MaxOutputCount(kind))
 		{
 			throw new InvalidOperationException(kind == OfferKind.Merge
 				? "A Merge offer has exactly one output."

@@ -2,22 +2,28 @@ namespace BlackHole.JoinMarket;
 
 /// <summary>A payment the owner of a wallet wants to make inside a coinjoin of a taker: an Exit offer.</summary>
 /// <param name="Address">Where the payment goes. A Taproot address, like every output of these coinjoins.</param>
+/// <param name="Amount">
+/// What is paid, to the sat. If a matched coin of the wallet has exactly this amount, the whole coin goes to the address
+/// as its one output: there is no change then, so what the wallet pays of the mining fee and for points is taken
+/// from the payment.
+/// </param>
 /// <param name="Coin">
 /// The coin the payment is made from, once the wallet signed a coinjoin that makes it. From then on only this coin is
 /// offered for the payment: whatever is signed spends the same coin, so the payment cannot be made twice. A coinjoin that
 /// is signed may still never be broadcast, so the payment is asked for until the coin is spent.
 /// </param>
-public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null);
+/// <param name="IsWholeCoin">The coinjoin that the wallet signed pays the whole coin to the address, less what the wallet owes.</param>
+public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null, bool IsWholeCoin = false);
 
 /// <summary>What the owner of a wallet decided about making offers.</summary>
 /// <param name="Enabled">The wallet lists its offers while it is open.</param>
 /// <param name="BuyRate">
-/// What the wallet pays for every anonymity point gained, in virtual bytes of mining fee at the fee rate it posts:
-/// 0.061 at 2 sat/vB are 0.122 sats for a point.
+/// What the wallet pays for the first anonymity point that a coin gains, in virtual bytes of mining fee at the fee rate
+/// it posts: 7 at 2 sat/vB are 14 sats. Each further point of the coin costs less, see <see cref="Settlement.PricedPoints(decimal)"/>.
 /// </param>
 /// <param name="SellRate">
-/// What the wallet asks for every anonymity point lost, in the offers that have a selling rate (Merge and Split),
-/// in virtual bytes of mining fee at the fee rate it posts.
+/// What the wallet asks for the first anonymity point of a coin when it loses points, in the offers that have a selling
+/// rate (Merge and Split), in virtual bytes of mining fee at the fee rate it posts. The scale is the same.
 /// </param>
 /// <param name="FeeRate">
 /// The mining fee rate the wallet posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin that
@@ -53,30 +59,31 @@ public record MakerSettings(
 	public const decimal HighestFeeRate = 10_000m;
 
 	/// <summary>
-	/// What a wallet pays for a point unless its owner says otherwise, in virtual bytes. The cheapest thing a taker can
-	/// add to a coinjoin to make a point out of nothing is an output of its own, 43 virtual bytes, and every maker with
-	/// that amount pays for the point. At this rate even 695 makers together pay less than that, so no number of makers
-	/// makes a point worth faking. A maker then pays less than the mining fee of one output for all the points
-	/// a coinjoin can give.
+	/// What a wallet pays for the first point of a coin unless its owner says otherwise, in virtual bytes: half of what
+	/// it asks. All the points a coinjoin can give then cost a coin 50 virtual bytes, so a coin that enters the pool pays
+	/// about what its own input and output cost, with the 43 of its output. It is far below the 43 virtual bytes
+	/// that an output of its own costs a taker, so no number of makers makes it worth a taker's while to give itself
+	/// a second output of an amount.
 	/// </summary>
-	public const decimal DefaultBuyRate = 0.061m;
+	public const decimal DefaultBuyRate = 7m;
 
 	/// <summary>
-	/// What a wallet asks for a point it loses unless its owner says otherwise, in virtual bytes: twice what it pays for one.
-	/// That is still less than a point costs whoever makes it alone: about 144 virtual bytes for a coin, so at best
-	/// 0.206 for a point when the coin gets all the 696 points. A point that was made alone is not worth selling.
+	/// What a wallet asks for the first point of a coin that loses points unless its owner says otherwise, in virtual
+	/// bytes. All the points a coin can carry then sell for 99.7 virtual bytes at the most. Giving a matched coin its points
+	/// again alone costs an input and an output, 100.5, so points that were made alone are not worth selling;
+	/// at 15 they would be.
 	/// </summary>
-	public const decimal DefaultSellRate = 0.122m;
+	public const decimal DefaultSellRate = 14m;
 
 	/// <summary>No rate is higher: a point never costs that many virtual bytes to make.</summary>
 	public const decimal HighestRate = 10_000m;
 
 	public static readonly MakerSettings Default = new(Enabled: false, BuyRate: DefaultBuyRate, SellRate: DefaultSellRate);
 
-	/// <summary>Sats the wallet pays for a point gained: its buying rate at the fee rate it posts.</summary>
+	/// <summary>Sats the wallet pays for the first point that a coin gains: its buying rate at the fee rate it posts.</summary>
 	public decimal BuyPrice => Settlement.PointPrice(BuyRate, new FeeRate(FeeRate));
 
-	/// <summary>Sats the wallet asks for a point lost: its selling rate at the fee rate it posts.</summary>
+	/// <summary>Sats the wallet asks for the first point of a coin that loses points: its selling rate at the fee rate it posts.</summary>
 	public decimal SellPrice => Settlement.PointPrice(SellRate, new FeeRate(FeeRate));
 
 	/// <summary>
@@ -87,7 +94,7 @@ public record MakerSettings(
 		feeRate is >= LowestFeeRate and <= HighestFeeRate && decimal.Truncate(feeRate * 1000) == feeRate * 1000;
 
 	/// <summary>
-	/// A price for points that an offer can name: virtual bytes for a point, from 0 up, with up to 3 decimals,
+	/// A price for points that an offer can name: virtual bytes for the first point of a coin, from 0 up, with up to 3 decimals,
 	/// so that everyone who reads the number computes with the same price.
 	/// </summary>
 	public static bool IsValidRate(decimal rate) =>

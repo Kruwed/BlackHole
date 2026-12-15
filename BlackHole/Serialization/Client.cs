@@ -90,8 +90,8 @@ public static partial class Encode
 	public static JsonNode MakerSettings(JoinMarket.MakerSettings settings) =>
 		Object([
 			("Enabled", Bool(settings.Enabled)),
-			("BuyRateVBytes", Decimal(settings.BuyRate)),
-			("SellRateVBytes", Decimal(settings.SellRate)),
+			("BuyRateVBytesFirstPoint", Decimal(settings.BuyRate)),
+			("SellRateVBytesFirstPoint", Decimal(settings.SellRate)),
 			("FeeRate", Decimal(settings.FeeRate)),
 			("OfferEntry", Bool(settings.OfferEntry)),
 			("OfferSplit", Bool(settings.OfferSplit)),
@@ -103,7 +103,8 @@ public static partial class Encode
 		Object([
 			("Address", String(payment.Address)),
 			("Amount", MoneySatoshis(payment.Amount)),
-			("Coin", Optional(payment.Coin, Outpoint))
+			("Coin", Optional(payment.Coin, Outpoint)),
+			("IsWholeCoin", Bool(payment.IsWholeCoin))
 		]);
 
 	public static JsonNode ClientPrison(IEnumerable<PrisonedCoinRecord> p) =>
@@ -177,10 +178,11 @@ public static partial class Decode
 	public static Decoder<JoinMarket.MakerSettings> MakerSettings =>
 		Object(get => new JoinMarket.MakerSettings(
 			get.Required("Enabled", Bool),
-			// A wallet that was saved when the two prices were sats for a point starts again from what a wallet pays
-			// and asks unless its owner says otherwise: the old numbers were in another unit.
-			ValidRate(get.Optional("BuyRateVBytes", Decimal, JoinMarket.MakerSettings.DefaultBuyRate), JoinMarket.MakerSettings.DefaultBuyRate),
-			ValidRate(get.Optional("SellRateVBytes", Decimal, JoinMarket.MakerSettings.DefaultSellRate), JoinMarket.MakerSettings.DefaultSellRate),
+			// A wallet that was saved when the two prices meant something else (sats for a point, then virtual bytes for
+			// every point alike) starts again from what a wallet pays and asks unless its owner says otherwise:
+			// the old numbers are no prices for the first point of a coin.
+			ValidRate(get.Optional("BuyRateVBytesFirstPoint", Decimal, JoinMarket.MakerSettings.DefaultBuyRate), JoinMarket.MakerSettings.DefaultBuyRate),
+			ValidRate(get.Optional("SellRateVBytesFirstPoint", Decimal, JoinMarket.MakerSettings.DefaultSellRate), JoinMarket.MakerSettings.DefaultSellRate),
 			// A wallet that was saved when makers named a lowest and a highest fee rate keeps its lowest rate.
 			get.Optional("FeeRate", Decimal, get.Optional("MinFeeRate", Decimal, JoinMarket.MakerSettings.DefaultFeeRate)),
 			get.Optional("OfferEntry", Bool, true),
@@ -197,6 +199,7 @@ public static partial class Decode
 		Object(get => new JoinMarket.ExitPayment(
 			get.Required("Address", String),
 			get.Required("Amount", MoneySatoshis),
-			get.Optional("Coin", OutPoint)
+			get.Optional("Coin", OutPoint),
+			get.Optional("IsWholeCoin", Bool, false)
 		));
 }

@@ -32,10 +32,10 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 	/// <summary>The wallet lists its offers.</summary>
 	[AutoNotify] private bool _isMakerEnabled;
 
-	/// <summary>Virtual bytes of mining fee the wallet pays for a point it gains, as typed.</summary>
+	/// <summary>Virtual bytes of mining fee the wallet pays for the first point a coin gains, as typed.</summary>
 	[AutoNotify] private string _buyRate;
 
-	/// <summary>Virtual bytes of mining fee the wallet asks for a point it loses, as typed.</summary>
+	/// <summary>Virtual bytes of mining fee the wallet asks for the first point of a coin that loses points, as typed.</summary>
 	[AutoNotify] private string _sellRate;
 
 	/// <summary>The mining fee rate the wallet posts with its offers, in sats for a virtual byte, as typed.</summary>
@@ -380,11 +380,16 @@ public partial class MarketViewModel : ViewModelBase, IDisposable
 
 		// A payment is gone from the settings when a coinjoin that makes it spent its coin.
 		HasPayment = settings.Payment is not null;
+		var offers = MakerLiquidity.SelectOffers(_wallet.Coins, settings, _wallet.Network);
+
+		// A payment of exactly the amount of a matched coin takes the whole coin.
 		PaymentStatus = settings.Payment is { } payment
-			? $"Pays {payment.Amount.ToFormattedString()} BTC to {payment.Address[..12]}…{payment.Address[^6..]}{(payment.Coin is null ? "" : " (signed)")}"
+			? (payment.IsWholeCoin || offers.Any(x => x.Kind == OfferKind.Exit && x.Coins[0].Amount == payment.Amount)
+					? "Pays out the whole coin of "
+					: "Pays ")
+				+ $"{payment.Amount.ToFormattedString()} BTC to {payment.Address[..12]}…{payment.Address[^6..]}{(payment.Coin is null ? "" : " (signed)")}"
 			: "";
 
-		var offers = MakerLiquidity.SelectOffers(_wallet.Coins, settings, _wallet.Network);
 		var offered = string.Join("  ·  ", offers.Select(x => $"{x.Kind} {x.Value.ToFormattedString()} BTC"));
 
 		MakerStatus = status.State switch

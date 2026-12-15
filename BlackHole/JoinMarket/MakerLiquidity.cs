@@ -14,9 +14,13 @@ public static class MakerLiquidity
 	/// <summary>
 	/// The offers of a wallet, at most one of every kind, so that a listing links only a few coins of the wallet to each other:
 	/// <list type="bullet">
-	/// <item>Exit, if the owner asked for a payment: the smallest matched coin that pays for it, or the coin the payment is tied to.</item>
+	/// <item>
+	/// Exit, if the owner asked for a payment: a matched coin of exactly its amount, which leaves as a whole, else the smallest
+	/// matched coin that pays for it and keeps a change, or the coin the payment is tied to. Listed for the larger of
+	/// its two outputs.
+	/// </item>
 	/// <item>Split: the largest matched coin that is left.</item>
-	/// <item>Merge: the two smallest matched coins that are left.</item>
+	/// <item>Merge: the two smallest matched coins that are left. Listed for the larger of the two.</item>
 	/// <item>Entry: the largest coin without a match.</item>
 	/// </list>
 	/// </summary>
@@ -33,12 +37,14 @@ public static class MakerLiquidity
 
 		if (settings.Payment is { } payment && TryGetPaymentScript(payment, network) is not null && payment.Amount >= Settlement.MinOutput)
 		{
-			// The change must stay an output after the mining fee and the payment for points are taken from it.
+			// A coin of exactly the amount leaves as a whole: the payment is its one output. From any other coin the change
+			// must stay an output after the mining fee and the payment for points are taken from it.
 			// A payment that was signed into a coinjoin once is made from the coin of that coinjoin and no other.
 			var needed = payment.Amount + minimum;
+			bool Pays(SmartCoin coin) => coin.Amount == payment.Amount || coin.Amount >= needed;
 			var chosen = payment.Coin is { } bound
-				? matched.FirstOrDefault(coin => coin.Outpoint == bound && coin.Amount >= needed)
-				: matched.LastOrDefault(coin => coin.Amount >= needed);
+				? matched.FirstOrDefault(coin => coin.Outpoint == bound && Pays(coin))
+				: matched.LastOrDefault(coin => coin.Amount == payment.Amount) ?? matched.LastOrDefault(Pays);
 			if (chosen is { } coin)
 			{
 				matched.Remove(coin);
@@ -55,9 +61,10 @@ public static class MakerLiquidity
 
 		if (settings.OfferMerge && matched.Count >= 2)
 		{
+			// The offer is listed for the larger of the two coins.
 			SmartCoin[] pair = [matched[^1], matched[^2]];
 			matched.RemoveRange(matched.Count - 2, 2);
-			offers.Add(new OwnOffer("merge", OfferKind.Merge, pair, pair.Sum(x => x.Amount)));
+			offers.Add(new OwnOffer("merge", OfferKind.Merge, pair, pair.Max(x => x.Amount)!));
 		}
 
 		if (settings.OfferEntry && offerable.FirstOrDefault(coin => !IsMatched(coin)) is { } unmatched)
@@ -84,13 +91,14 @@ public static class MakerLiquidity
 		AnonymityPoints.OutputScore(coin.Transaction.Transaction, coin.Index) > 0;
 
 	/// <summary>
-	/// A smaller coin is not offered: what the maker may have to pay from it, its part of the mining fee at the fee rate
-	/// it posts and the most points it can gain at its buying price, could leave no output.
+	/// A smaller coin is not offered: what the maker may have to pay from it, the most it pays of the mining fee (two
+	/// outputs, as an Exit maker) at the fee rate it posts and the most points it can gain at its buying price, could
+	/// leave no output.
 	/// </summary>
 	public static Money MinCoinValue(MakerSettings settings) =>
 		Settlement.MinOutput
-		+ Settlement.Fee(Settlement.InputVBytes, new FeeRate(settings.FeeRate))
-		+ Settlement.PointsValue(AnonymityPoints.MaxScore, settings.BuyPrice);
+		+ Settlement.Fee(2 * Settlement.OutputVBytes, new FeeRate(settings.FeeRate))
+		+ Settlement.PointsValue(Settlement.PricedPoints(AnonymityPoints.MaxScore), settings.BuyPrice);
 
 	/// <summary>The script a payment goes to, <c>null</c> if the address is not a Taproot address of the network.</summary>
 	public static Script? TryGetPaymentScript(ExitPayment payment, Network network)

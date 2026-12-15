@@ -557,11 +557,12 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 	}
 
 	/// <summary>
-	/// Turns the offers of the wallet on or off and sets its two prices, in virtual bytes of mining fee for one anonymity
-	/// point, and the mining fee rate it posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin
-	/// that pays the miners less. In a coinjoin that pays more it still pays this rate for its own part of the mining fee
-	/// (Entry and Exit offers), and the taker pays the difference. The two prices are counted at this rate as well:
-	/// a buying rate of 0.061 at a fee rate of 2 is 0.122 sats for a point.
+	/// Turns the offers of the wallet on or off and sets its two prices, in virtual bytes of mining fee for the first
+	/// anonymity point of a coin, and the mining fee rate it posts with every offer, in sats for a virtual byte. The wallet
+	/// joins no coinjoin that pays the miners less. In a coinjoin that pays more it still pays this rate for its own part
+	/// of the mining fee (Entry and Exit offers), and the taker pays the difference. The two prices are counted at this
+	/// rate as well: a buying rate of 7 at a fee rate of 2 is 14 sats for the first point a coin gains. Each further point
+	/// of the coin costs less: the k-th a k-th of that.
 	/// </summary>
 	[JsonRpcMethod("setmakersettings")]
 	public async Task<JsonRpcResult> SetMakerSettingsAsync(
@@ -602,7 +603,7 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 
 	/// <summary>
 	/// Which kinds of offers the wallet lists by itself: Entry (its largest coin without a match), Split (its largest
-	/// matched coin) and Merge (its two smallest matched coins).
+	/// matched coin) and Merge (its two smallest matched coins, listed for the larger of the two).
 	/// </summary>
 	[JsonRpcMethod("setmakeroffers")]
 	public async Task<JsonRpcResult> SetMakerOffersAsync(bool entry, bool split, bool merge)
@@ -618,7 +619,10 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 	/// The payment of an Exit offer: the wallet lists a matched coin that pays the amount to the address inside the coinjoin
 	/// of a taker. An empty address or an amount of 0 takes the payment back.
 	/// </summary>
-	/// <param name="amount">In sats.</param>
+	/// <param name="amount">
+	/// In sats. If it is exactly the amount of a matched coin, the whole coin is paid out as one output, and what
+	/// the wallet pays of the mining fee and for points is taken from the payment.
+	/// </param>
 	[JsonRpcMethod("setmakerpayment")]
 	public async Task<JsonRpcResult> SetMakerPaymentAsync(string address = "", long amount = 0)
 	{
