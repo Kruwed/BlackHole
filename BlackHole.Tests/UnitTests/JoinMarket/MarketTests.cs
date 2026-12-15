@@ -58,7 +58,7 @@ public class MarketTests
 		// The prices are virtual bytes of mining fee for the first point of a coin, at the fee rate next to them.
 		Assert.Equal(["exit", "exit", "70000000", "7.5", "0", "2.5"], offerTags[1].Data);
 		Assert.Equal(["split", "split", "100000000", "7.5", "14.25", "12.345"], offerTags[3].Data);
-		Assert.Equal("joinmarket-ap-4", signed.Tags.Single(x => x.TagIdentifier == "type").Data[0]);
+		Assert.Equal("joinmarket-ap-5", signed.Tags.Single(x => x.TagIdentifier == "type").Data[0]);
 		Assert.Equal((18.75m, 0m), (read[1].BuyPrice, read[1].SellPrice));
 		Assert.Equal((92.5875m, 175.91625m), (read[3].BuyPrice, read[3].SellPrice));
 		Assert.DoesNotContain(signed.Tags, x => x.TagIdentifier is "minfeerate" or "maxfeerate");
@@ -122,7 +122,7 @@ public class MarketTests
 
 		// A listing under earlier rules of this protocol is no listing here: one that named its prices in sats for a point,
 		// and one whose makers paid one price for every point and other shares of the mining fee.
-		foreach (var earlier in new[] { "joinmarket-ap-2", "joinmarket-ap-3" })
+		foreach (var earlier in new[] { "joinmarket-ap-2", "joinmarket-ap-3", "joinmarket-ap-4" })
 		{
 			var underEarlierRules = MakerOffer.ToNostrEvent([split]);
 			underEarlierRules.Tags.First(x => x.TagIdentifier == "type").Data[0] = earlier;

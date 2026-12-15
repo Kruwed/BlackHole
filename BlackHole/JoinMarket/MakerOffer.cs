@@ -52,7 +52,7 @@ public record MakerOffer(
 	/// rules of this one (prices in sats; one price for every point; other shares of the mining fee): a wallet reads
 	/// only the offers whose rules it applies.
 	/// </summary>
-	public const string OfferType = "joinmarket-ap-4";
+	public const string OfferType = "joinmarket-ap-5";
 
 	public const int MaxOffersPerMaker = 16;
 

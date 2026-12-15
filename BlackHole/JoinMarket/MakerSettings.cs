@@ -60,10 +60,9 @@ public record MakerSettings(
 
 	/// <summary>
 	/// What a wallet pays for the first point of a coin unless its owner says otherwise, in virtual bytes: half of what
-	/// it asks. All the points a coinjoin can give then cost a coin 50 virtual bytes, so a coin that enters the pool pays
-	/// about what its own input and output cost, with the 43 of its output. It is far below the 43 virtual bytes
-	/// that an output of its own costs a taker, so no number of makers makes it worth a taker's while to give itself
-	/// a second output of an amount.
+	/// it asks. All the points a coinjoin can give then cost a coin 50 virtual bytes, half of what its own input and
+	/// output cost. It is far below the 43 virtual bytes that an output of its own costs a taker, so no number of makers
+	/// makes it worth a taker's while to give itself a second output of an amount.
 	/// </summary>
 	public const decimal DefaultBuyRate = 7m;
 

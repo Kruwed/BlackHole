@@ -146,7 +146,7 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 	}
 
 	[Fact]
-	public void MakerThatPostedLessThanTheCoinjoinPaysIsWorthLessToMatch()
+	public void ExitMakerGetsAMatchForItsPaymentAndForItsChangeOrIsNotServed()
 	{
 		// The Exit offer with a payment and a change, posted at 0.5 sat/vB where the coinjoin pays 2.
 		var coins = new TestCoins();
@@ -158,20 +158,31 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 		Print(plan);
 		coins.AssertEveryMakerSigns(plan, FeeRate);
 
-		// An output of the taker that matches the payment costs the taker 86 sats of mining fee. A maker that posted 2 sat/vB
-		// pays 172 sats for its two outputs when both are private. This one would pay 43 sats, so the taker matches the
-		// change only: the payment is not private, and then the maker pays no mining fee at all.
+		// A maker of an Exit offer signs only if both its outputs are private. So the taker matches both, though the second
+		// match costs it 86 sats of mining fee and this maker pays only 43 sats for its two outputs.
 		var maker = Assert.Single(plan.Makers);
-		Assert.Equal([Money.Coins(0.2m), Money.Coins(0.3m)], maker.Outputs.Select(x => x.Amount));
-		Assert.Equal([false, true], maker.Outputs.Select(x => x.IsPrivate));
-		Assert.Equal(Money.Zero, CoinjoinPlanner.MakerFee(maker));
-		Assert.Equal(Money.Coins(0.5m), maker.Entitlement);
-		Assert.Equal(2, plan.Taker.Outputs.Count);
-		Assert.Equal(Money.Satoshis(-596), plan.TakerBalance);
+		Assert.Equal([Money.Coins(0.2m), Money.Coins(0.3m) - Money.Satoshis(43)], maker.Outputs.Select(x => x.Amount));
+		Assert.All(maker.Outputs, x => Assert.True(x.IsPrivate));
+		Assert.Equal(Money.Satoshis(43), CoinjoinPlanner.MakerFee(maker));
+		Assert.Equal(3, plan.Taker.Outputs.Count);
+		Assert.Equal(Money.Satoshis(-(682 - 43)), plan.TakerBalance);
+
+		// A taker that can match the payment and not the change as well cannot be served by this maker at all.
+		var small = coins.Taker(coins.Input(0.25m, matched: false, points: 0));
+		Assert.Null(CoinjoinPlanner.Plan([small, exit], FeeRate));
+		Assert.Null(CoinjoinPlanner.PlanBest([small, exit], FeeRate, dropCostly: false, out _));
+
+		// With an Entry maker whose coin gives the change its match, it can.
+		var entry = coins.Maker("entry", OfferKind.Entry, buy: 40, sell: 0, coins.Input(0.3m, false, 0));
+		var together = CoinjoinPlanner.Plan([small, exit, entry], FeeRate);
+		Assert.NotNull(together);
+		Print(together);
+		coins.AssertEveryMakerSigns(together, FeeRate);
+		Assert.All(together.Makers.Single(x => x.Participant.Id == "exit").Outputs, x => Assert.True(x.IsPrivate));
 	}
 
 	[Fact]
-	public void EntryMakersPayForAnOutputAndForTheirPoints()
+	public void EntryMakersPayForTheirInputAndForTheirPoints()
 	{
 		// The taker brings the only matched input: no output can carry more than 1 point.
 		var coins = new TestCoins();
@@ -187,16 +198,16 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 		Assert.Equal(1m, plan.MaximumScore);
 
 		// The coins are of the same value, so both makers get the same amount, the taker too: one output each,
-		// all private. Each maker pays the 43 vB of one output (86 sats) and its own price for the 1 point.
+		// all private. Each maker pays the 57.5 vB of its input (115 sats) and its own price for the 1 point.
 		Assert.All(plan.Makers, x => Assert.True(Assert.Single(x.Outputs).IsPrivate));
 		Assert.Single(plan.Makers.Select(x => x.Outputs[0].Amount).Distinct());
 		Assert.Equal(Money.Satoshis(-40), plan.Makers.Single(x => x.Participant.Id == "entry1").PointsPayment);
 		Assert.Equal(Money.Satoshis(-60), plan.Makers.Single(x => x.Participant.Id == "entry2").PointsPayment);
-		Assert.Equal(Money.Coins(0.3m) - Money.Satoshis(86 + 40), plan.Makers.Single(x => x.Participant.Id == "entry1").Entitlement);
-		Assert.All(plan.Makers, x => Assert.Equal(Money.Satoshis(86), CoinjoinPlanner.MakerFee(x)));
+		Assert.Equal(Money.Coins(0.3m) - Money.Satoshis(115 + 40), plan.Makers.Single(x => x.Participant.Id == "entry1").Entitlement);
+		Assert.All(plan.Makers, x => Assert.Equal(Money.Satoshis(115), CoinjoinPlanner.MakerFee(x)));
 
-		// The taker pays the 57.5 vB of the input of each of them.
-		Assert.All(plan.Makers, x => Assert.Equal(Settlement.Fee(57.5m, FeeRate) + x.PointsPayment, CoinjoinPlanner.DirectCost(x, FeeRate)));
+		// The taker pays the 43 vB of the output of each of them.
+		Assert.All(plan.Makers, x => Assert.Equal(Settlement.Fee(43m, FeeRate) + x.PointsPayment, CoinjoinPlanner.DirectCost(x, FeeRate)));
 	}
 
 	[Fact]
@@ -303,9 +314,9 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 	}
 
 	[Theory]
-	[InlineData(1, 43)] // 43 vB at 1 sat/vB.
-	[InlineData(3, 129)]
-	[InlineData(5, 215)]
+	[InlineData(1, 57)] // 57.5 vB at 1 sat/vB, and no part of a sat more.
+	[InlineData(3, 172)]
+	[InlineData(5, 287)]
 	public void MakerPaysTheFeeRateItPostedWhenTheCoinjoinPaysMore(int postedFeeRate, long ownFee)
 	{
 		// An Entry maker posted 1, 3 or 5 sat/vB. The coinjoin pays 5.
@@ -319,7 +330,7 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 		Print(plan);
 		coins.AssertEveryMakerSigns(plan, feeRate);
 
-		// The maker gets one output that the taker matches: a pair, worth 1 point at 40 sats. For the 43 vB of that output
+		// The maker gets one output that the taker matches: a pair, worth 1 point at 40 sats. For the 57.5 vB of its input
 		// it pays the rate it posted.
 		var maker = Assert.Single(plan.Makers);
 		Assert.True(Assert.Single(maker.Outputs).IsPrivate);
@@ -455,20 +466,18 @@ public class CoinjoinPlannerTests(ITestOutputHelper output)
 			Print(plan);
 			coins.AssertEveryMakerSigns(plan, feeRate);
 
-			// Both pay 75 sats for 2 points, which count 1.5. The maker that posted 30 sat/vB owes 1,290 sats for its output,
-			// the other 43: they are owed 1,247 sats apart. That is less than a change output would cost the taker,
-			// so both get the amount of the one that is owed more, and the taker adds the difference.
+			// The maker that posted 30 sat/vB pays for its input in full (1,725 sats) and 75 sats for 2 points, which count 1.5:
+			// it gets one output. The other one gets an output of that amount and the rest as a change output, so it pays
+			// no mining fee, and 74 sats for the 2 points on nearly all of its coin.
 			var lowPlan = plan.Makers.Single(x => x.Participant.Id == lowId);
 			var highPlan = plan.Makers.Single(x => x.Participant.Id == highId);
-			Assert.Equal(Money.Satoshis(1290), CoinjoinPlanner.MakerFee(highPlan));
-			Assert.Equal(Money.Satoshis(43), CoinjoinPlanner.MakerFee(lowPlan));
+			Assert.Equal([Money.Satoshis(39_998_200)], highPlan.Outputs.Select(x => x.Amount));
+			Assert.Equal([Money.Satoshis(39_998_200), Money.Satoshis(1_726)], lowPlan.Outputs.Select(x => x.Amount));
+			Assert.Equal(Money.Satoshis(1725), CoinjoinPlanner.MakerFee(highPlan));
+			Assert.Equal(Money.Zero, CoinjoinPlanner.MakerFee(lowPlan));
 			Assert.Equal(Money.Satoshis(-75), highPlan.PointsPayment);
-			Assert.Equal(Money.Satoshis(-75), lowPlan.PointsPayment);
-			Assert.Equal(Money.Coins(0.4m) - Money.Satoshis(1290 + 75), highPlan.Entitlement);
-			Assert.Equal(Money.Coins(0.4m) - Money.Satoshis(43 + 75), lowPlan.Entitlement);
-			Assert.Equal([lowPlan.Entitlement], highPlan.Outputs.Select(x => x.Amount));
-			Assert.Equal([lowPlan.Entitlement], lowPlan.Outputs.Select(x => x.Amount));
-			Assert.Equal(Money.Satoshis(-12_390 + 118 + 118), plan.TakerBalance);
+			Assert.Equal(Money.Satoshis(-74), lowPlan.PointsPayment);
+			Assert.Equal(Money.Satoshis(-13_680 + 1725 + 75 + 74), plan.TakerBalance);
 		}
 	}
 

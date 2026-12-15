@@ -92,6 +92,7 @@ public record CoinjoinPlan(
 /// with them: a Merge maker and an Exit maker whose payment is its whole coin have one output, which is what they are owed.
 /// Amounts that are close enough are made equal: the taker adds the difference. The taker then gives itself
 /// outputs of the amounts that still need a match, and of other amounts where that pays, and keeps the rest.
+/// An Entry or Split maker needs a match for one of its outputs, a Merge or Exit maker for every output it has.
 /// Which participants are anchors is tried out. What everyone is owed depends on the matches, and the matches depend on the
 /// amounts, so every try is made with a guess and made again with what came out, until nothing changes.
 /// </para>
@@ -694,11 +695,35 @@ public static class CoinjoinPlanner
 				joinedSum += amount;
 			}
 
-			// The makers that have no private output without the taker.
+			// The makers that have no private output without the taker. A Merge or Exit maker needs a match for every
+			// output it has: an Exit maker for its payment and for its change.
 			for (var k = 0; k < _makers.Length; k++)
 			{
 				var own = units.Where(x => x.Owner == k).ToArray();
-				if (own.Any(x => x.OfTakerLevel || joined.Contains(x.Amount) || ownersByAmount[x.Amount].Any(owner => owner != k)))
+				bool HasMatch(Unit unit) =>
+					unit.OfTakerLevel || joined.Contains(unit.Amount) || ownersByAmount[unit.Amount].Any(owner => owner != k);
+
+				if (Settlement.NeedsEveryOutputPrivate(_makers[k].Kind!.Value))
+				{
+					foreach (var unit in own.OrderByDescending(x => x.Amount))
+					{
+						if (HasMatch(unit))
+						{
+							continue;
+						}
+
+						if (!CanJoin(unit.Amount))
+						{
+							return false;
+						}
+
+						Join(unit.Amount);
+					}
+
+					continue;
+				}
+
+				if (own.Any(HasMatch))
 				{
 					continue;
 				}
@@ -798,10 +823,11 @@ public static class CoinjoinPlanner
 
 				if (owners.Count == 1 && own.All(x => x.Amount == amount || ownersByAmount[x.Amount].Count > 1))
 				{
-					// The only change output of the maker becomes private: the maker pays its part of the mining fee,
-					// or the taker pays no penalty.
+					// The only change output of the maker becomes private: an Entry maker then pays its part of the mining
+					// fee, and for a Split maker the taker pays no penalty.
 					var kind = maker.Kind!.Value;
-					gain += Settlement.MakerFee(kind, own.Length, allPrivate: true, maker.OfferFeeRate!).Satoshi
+					gain += (Settlement.MakerFee(kind, own.Length, allPrivate: true, maker.OfferFeeRate!)
+							- Settlement.MakerFee(kind, own.Length, allPrivate: false, maker.OfferFeeRate!)).Satoshi
 						+ Settlement.Penalty(kind, allPrivate: false, maker.OfferFeeRate!).Satoshi;
 				}
 			}
@@ -834,7 +860,7 @@ public static class CoinjoinPlanner
 					|| outputs.Length > Settlement.MaxOutputCount(kind)
 					|| (kind == OfferKind.Exit && outputs.Length != Settlement.ExitOutputCount(maker.InputSum, maker.Payment!))
 					|| !outputs.Any(x => x.IsPrivate)
-					|| (kind == OfferKind.Merge && !outputs.All(x => x.IsPrivate))
+					|| (Settlement.NeedsEveryOutputPrivate(kind) && !outputs.All(x => x.IsPrivate))
 					|| makerOutputs[k].Sum() < owed[k])
 				{
 					return null;

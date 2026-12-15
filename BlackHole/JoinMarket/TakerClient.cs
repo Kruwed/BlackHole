@@ -193,7 +193,7 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 		{
 			leftOut[key] = isCostly
 				? "The coinjoin is worth more to this wallet without the offer."
-				: "No output of the maker could be given a match with the coins of this coinjoin.";
+				: "The maker could not be given the matches its offer needs with the coins of this coinjoin.";
 			Release(answers.Single(x => x.Offer.Key == key));
 		}
 
@@ -205,7 +205,7 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 				Release(answer);
 			}
 
-			throw new InvalidOperationException("The coins of the taker and the offers of the makers do not make a coinjoin at this fee rate: no output of the taker or of a maker could be given a match.");
+			throw new InvalidOperationException("The coins of the taker and the offers of the makers do not make a coinjoin at this fee rate: the taker or a maker could not be given the matches it needs.");
 		}
 
 		try

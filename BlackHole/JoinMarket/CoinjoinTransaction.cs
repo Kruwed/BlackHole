@@ -191,9 +191,14 @@ public static class CoinjoinTransaction
 		var maximumScore = AnonymityPoints.MaximumScore(transaction, origins);
 		var outputs = Settlement.DescribeOutputs(ownAmounts, transaction.Outputs.Select(x => x.Value).ToArray(), maximumScore);
 
-		if (!outputs.Any(x => x.IsPrivate) || (kind == OfferKind.Merge && !outputs.All(x => x.IsPrivate)))
+		if (!outputs.Any(x => x.IsPrivate))
 		{
 			throw new InvalidOperationException("The maker would receive no private output: none of its outputs has a match.");
+		}
+
+		if (Settlement.NeedsEveryOutputPrivate(kind) && !outputs.All(x => x.IsPrivate))
+		{
+			throw new InvalidOperationException("An output of the maker has no match: the payment and the change of an Exit offer must both be private.");
 		}
 
 		var entitlement = Settlement.MakerEntitlement(kind, ownInputs, outputs, buyPrice, sellPrice, offerFeeRate);

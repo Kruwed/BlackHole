@@ -118,21 +118,24 @@ public class TakerMakerCoinjoinTests
 				Assert.Contains(own, value => transaction.Outputs.Count(x => x.Value == value) > 1);
 			}
 
-			// The Entry maker paid the mining fee of one output at the 1.5 sat/vB it posted (64 sats of the 86 that
-			// an output costs in this coinjoin) and for the points it gained.
+			// The Entry maker paid the mining fee of its input at the 1.5 sat/vB it posted (86 sats of the 115 that
+			// the input costs in this coinjoin) and for the points it gained.
 			var entryPlan = result.Plan.Makers.Single(x => x.Participant.Kind == OfferKind.Entry);
 			Money entryReceived = transaction.Outputs.Where(x => entryWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value);
 			Assert.True(entryPlan.Outputs.All(x => x.IsPrivate));
-			Assert.Equal(Money.Satoshis(64), CoinjoinPlanner.MakerFee(entryPlan));
-			Assert.Equal(Money.Coins(0.25m) - Money.Satoshis(64) + entryPlan.PointsPayment, entryPlan.Entitlement);
+			Assert.Equal(Money.Satoshis(86), CoinjoinPlanner.MakerFee(entryPlan));
+			Assert.Equal(Money.Coins(0.25m) - Money.Satoshis(86) + entryPlan.PointsPayment, entryPlan.Entitlement);
 			Assert.True(entryPlan.PointsPayment < Money.Zero);
 			Assert.True(entryReceived >= entryPlan.Entitlement);
 
-			// The Exit maker posted what the coinjoin pays: it paid the mining fee of its two outputs in full (172 sats),
-			// unless one of them is not private. The Merge and Split makers pay no mining fee.
+			// The payment and the change of the Exit maker both have a match: it would not have signed otherwise.
+			// It posted what the coinjoin pays and paid the mining fee of its two outputs in full (172 sats).
+			// The Merge and Split makers pay no mining fee.
 			var exitPlan = result.Plan.Makers.Single(x => x.Participant.Kind == OfferKind.Exit);
 			Money exitReceived = transaction.Outputs.Where(x => exitWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value) + paid.Value;
-			Assert.Equal(Money.Satoshis(exitPlan.Outputs.All(x => x.IsPrivate) ? 172 : 0), CoinjoinPlanner.MakerFee(exitPlan));
+			Assert.All(exitPlan.Outputs, x => Assert.True(x.IsPrivate));
+			Assert.All(exitPlan.Outputs, x => Assert.True(transaction.Outputs.Count(o => o.Value == x.Amount) >= 2));
+			Assert.Equal(Money.Satoshis(172), CoinjoinPlanner.MakerFee(exitPlan));
 			Assert.Equal(Money.Coins(0.4m) - CoinjoinPlanner.MakerFee(exitPlan) + exitPlan.PointsPayment, exitPlan.Entitlement);
 			Assert.True(exitReceived >= exitPlan.Entitlement);
 			Assert.All(result.Plan.Makers.Where(x => Settlement.HasSellRate(x.Participant.Kind!.Value)), x => Assert.Equal(Money.Zero, CoinjoinPlanner.MakerFee(x)));
@@ -335,14 +338,14 @@ public class TakerMakerCoinjoinTests
 			Assert.Equal(result.Plan.MiningFee, totalIn - transaction.TotalOut);
 			Assert.True(result.Plan.MiningFee >= Settlement.TransactionFee(5, transaction.Outputs.Count, feeRate));
 
-			// Each maker paid the rate it posted for its own part: the Entry maker 43 vB at 1 sat/vB, the Exit maker
-			// the 86 vB of its two outputs at 3, unless it was left with an output that is not private. The Split maker
-			// pays no mining fee.
+			// Each maker paid the rate it posted for its own part: the Entry maker 57.5 vB at 1 sat/vB, unless it was left
+			// with a change output, the Exit maker the 86 vB of its two outputs at 3. The Split maker pays no mining fee.
 			var entryPlan = result.Plan.Makers.Single(x => x.Participant.Kind == OfferKind.Entry);
 			var exitPlan = result.Plan.Makers.Single(x => x.Participant.Kind == OfferKind.Exit);
 			var splitPlan = result.Plan.Makers.Single(x => x.Participant.Kind == OfferKind.Split);
-			Assert.Equal(Money.Satoshis(entryPlan.Outputs.All(x => x.IsPrivate) ? 43 : 0), CoinjoinPlanner.MakerFee(entryPlan));
-			Assert.Equal(Money.Satoshis(exitPlan.Outputs.All(x => x.IsPrivate) ? 258 : 0), CoinjoinPlanner.MakerFee(exitPlan));
+			Assert.Equal(Money.Satoshis(entryPlan.Outputs.All(x => x.IsPrivate) ? 57 : 0), CoinjoinPlanner.MakerFee(entryPlan));
+			Assert.All(exitPlan.Outputs, x => Assert.True(x.IsPrivate));
+			Assert.Equal(Money.Satoshis(258), CoinjoinPlanner.MakerFee(exitPlan));
 			Assert.Equal(Money.Zero, CoinjoinPlanner.MakerFee(splitPlan));
 
 			// What the outputs of each maker add up to in the signed transaction: its coin, less that mining fee,
@@ -431,10 +434,10 @@ public class TakerMakerCoinjoinTests
 			Assert.Equal(Money.Satoshis(26), result.Plan.MiningFee);
 			Assert.Equal(Money.Coins(3m + 0.25m) - transaction.TotalOut, result.Plan.MiningFee);
 
-			// The maker pays the 43 vB of one output at the rate it posted: 4.3 sats, of which the part of a sat is not paid.
+			// The maker pays the 57.5 vB of its input at the rate it posted: 5.75 sats, of which the part of a sat is not paid.
 			Assert.True(entryPlan.Outputs.All(x => x.IsPrivate));
-			Assert.Equal(Money.Satoshis(4), CoinjoinPlanner.MakerFee(entryPlan));
-			Assert.Equal(Money.Coins(0.25m) - Money.Satoshis(4) + entryPlan.PointsPayment, entryPlan.Entitlement);
+			Assert.Equal(Money.Satoshis(5), CoinjoinPlanner.MakerFee(entryPlan));
+			Assert.Equal(Money.Coins(0.25m) - Money.Satoshis(5) + entryPlan.PointsPayment, entryPlan.Entitlement);
 			Money entryReceived = transaction.Outputs.Where(x => entryWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value);
 			Assert.Equal(entryPlan.Entitlement, entryReceived);
 		}
@@ -678,32 +681,32 @@ public class TakerMakerCoinjoinTests
 		var check = new MakerCheck(maker, OfferKind.Entry, [coin], scriptCount: 2);
 
 		// The coin of the maker has no match, so the other input is the only matched one: an output carries 1 point at most.
-		// The maker pays the 43 vB of one output (86 sats) and 40 sats for the point.
-		Assert.Equal(Money.Satoshis(4_999_874), check.Verify([4_999_874], others: [4_999_874]));
-		Assert.Contains("owed", check.Refusal([4_999_873], others: [4_999_873]));
+		// The maker pays the 57.5 vB of its input (115 sats) and 40 sats for the point.
+		Assert.Equal(Money.Satoshis(4_999_845), check.Verify([4_999_845], others: [4_999_845]));
+		Assert.Contains("owed", check.Refusal([4_999_844], others: [4_999_844]));
 
-		// With a change output the cost of the output is given back, and 1 point on 0.6 of the balance costs 24 sats.
+		// With a change output the cost of the input is given back, and 1 point on 0.6 of the balance costs 24 sats.
 		Assert.Equal(Money.Satoshis(4_999_976), check.Verify([3_000_000, 1_999_976], others: [3_000_000]));
 		Assert.Contains("owed", check.Refusal([3_000_000, 1_999_975], others: [3_000_000]));
 
 		Assert.Contains("no private output", check.Refusal([5_000_000], others: [4_000_000]));
 		Assert.Contains("same value", check.Refusal([2_500_000, 2_500_000], others: [2_500_000]));
 
-		// A coinjoin that pays 10 sat/vB, or 500: the maker posted 2 and still pays 86 sats for its output.
-		Assert.Equal(Money.Satoshis(4_999_874), check.Verify([4_999_874], others: [4_999_874], feeRate: new FeeRate(10m)));
-		Assert.Equal(Money.Satoshis(4_999_874), check.Verify([4_999_874], others: [4_999_874], feeRate: new FeeRate(500m)));
-		Assert.Contains("owed", check.Refusal([4_999_873], others: [4_999_873], feeRate: new FeeRate(10m)));
+		// A coinjoin that pays 10 sat/vB, or 500: the maker posted 2 and still pays 115 sats for its input.
+		Assert.Equal(Money.Satoshis(4_999_845), check.Verify([4_999_845], others: [4_999_845], feeRate: new FeeRate(10m)));
+		Assert.Equal(Money.Satoshis(4_999_845), check.Verify([4_999_845], others: [4_999_845], feeRate: new FeeRate(500m)));
+		Assert.Contains("owed", check.Refusal([4_999_844], others: [4_999_844], feeRate: new FeeRate(10m)));
 
 		// A coinjoin that pays less than the maker posted is none it signs, whatever it is given.
 		Assert.Contains("lower fee rate", check.Refusal([5_000_000], others: [5_000_000], feeRate: new FeeRate(1.999m)));
 
-		// A maker that posted 3 sat/vB pays 129 sats for its 43 vB.
+		// A maker that posted 3 sat/vB pays 172 sats for its 57.5 vB: the half sat is not paid.
 		var other = new KeyWallet(Settings);
 		var posted3 = new MakerCheck(other, OfferKind.Entry, [other.AddCoin(0.05m, matches: 0, points: 0)], scriptCount: 2, offerFeeRate: new FeeRate(3m));
-		Assert.Equal(Money.Satoshis(4_999_831), posted3.Verify([4_999_831], others: [4_999_831], feeRate: new FeeRate(3m)));
-		Assert.Equal(Money.Satoshis(4_999_831), posted3.Verify([4_999_831], others: [4_999_831], feeRate: new FeeRate(40m)));
-		Assert.Contains("owed", posted3.Refusal([4_999_830], others: [4_999_830], feeRate: new FeeRate(3m)));
-		Assert.Contains("lower fee rate", posted3.Refusal([4_999_831], others: [4_999_831]));
+		Assert.Equal(Money.Satoshis(4_999_788), posted3.Verify([4_999_788], others: [4_999_788], feeRate: new FeeRate(3m)));
+		Assert.Equal(Money.Satoshis(4_999_788), posted3.Verify([4_999_788], others: [4_999_788], feeRate: new FeeRate(40m)));
+		Assert.Contains("owed", posted3.Refusal([4_999_787], others: [4_999_787], feeRate: new FeeRate(3m)));
+		Assert.Contains("lower fee rate", posted3.Refusal([4_999_788], others: [4_999_788]));
 	}
 
 	[Fact]
@@ -744,12 +747,11 @@ public class TakerMakerCoinjoinTests
 		Assert.Equal(Money.Satoshis(4_999_828), check.Verify([2_999_828], others: [2_000_000, 2_999_828], paid: 2_000_000));
 		Assert.Contains("owed", check.Refusal([2_999_827], others: [2_000_000, 2_999_827], paid: 2_000_000));
 
-		// Only the payment has a match: the cost of the outputs is given back.
-		Assert.Equal(Money.Satoshis(5_000_000), check.Verify([3_000_000], others: [2_000_000], paid: 2_000_000));
-		Assert.Contains("owed", check.Refusal([2_999_999], others: [2_000_000], paid: 2_000_000));
-
-		// Only the change has a match.
-		Assert.Equal(Money.Satoshis(5_000_000), check.Verify([3_000_000], others: [3_000_000], paid: 2_000_000));
+		// Only the payment has a match, or only the change: the maker does not sign, whatever it is paid.
+		// The taker must provide a match for both.
+		Assert.Contains("must both be private", check.Refusal([3_000_000], others: [2_000_000], paid: 2_000_000));
+		Assert.Contains("must both be private", check.Refusal([3_000_000], others: [3_000_000], paid: 2_000_000));
+		Assert.Contains("must both be private", check.Refusal([2_999_828], others: [2_999_828], paid: 2_000_000));
 
 		// A coinjoin that pays 10 sat/vB: the maker posted 2 and still pays 172 sats for its outputs.
 		Assert.Equal(Money.Satoshis(4_999_828), check.Verify([2_999_828], others: [2_000_000, 2_999_828], paid: 2_000_000, feeRate: new FeeRate(10m)));

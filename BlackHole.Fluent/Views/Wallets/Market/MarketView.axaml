@@ -54,7 +54,7 @@
 
         <StackPanel Orientation="Horizontal" Spacing="22">
           <CheckBox IsChecked="{Binding OfferEntry}" Content="Entry" VerticalAlignment="Center"
-                    ToolTip.Tip="Offer the largest coin that has no match yet. This wallet pays the mining fee of one output (43 vB) at its fee rate and for the points the coin gains." />
+                    ToolTip.Tip="Offer the largest coin that has no match yet. This wallet pays the mining fee of its input (57.5 vB) at its fee rate and for the points the coin gains." />
           <CheckBox IsChecked="{Binding OfferSplit}" Content="Split" VerticalAlignment="Center"
                     ToolTip.Tip="Offer the largest matched coin. It comes back as one or two outputs. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost. If one of two outputs has no match, the taker pays this wallet 57.5 vB at its fee rate." />
           <CheckBox IsChecked="{Binding OfferMerge}" Content="Merge" VerticalAlignment="Center"
@@ -64,7 +64,7 @@
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !HasPayment}">
             <TextBlock Text="Exit: pay" VerticalAlignment="Center" Opacity="0.8" />
             <TextBox Text="{Binding PaymentAddress}" Width="250" VerticalAlignment="Center" Watermark="Taproot address"
-                     ToolTip.Tip="Offer a matched coin that pays this address inside a taker's coinjoin. This wallet pays the mining fee of its outputs, the payment and the change (86 vB), at its fee rate and for the points they gain." />
+                     ToolTip.Tip="Offer a matched coin that pays this address inside a taker's coinjoin. This wallet signs only if the payment and the change both have a match. It pays the mining fee of the two (86 vB) at its fee rate and for the points they gain." />
             <TextBox Text="{Binding PaymentAmount}" Width="96" VerticalAlignment="Center" TextAlignment="Right" Watermark="BTC"
                      ToolTip.Tip="The exact amount of the payment. If it is exactly the amount of a matched coin, the whole coin is paid out as one output: this wallet then pays the mining fee of that output (43 vB) and for its points out of the payment, so a little less arrives." />
             <Button Content="Offer" Command="{Binding OfferPaymentCommand}" Padding="10 5" VerticalAlignment="Center" />

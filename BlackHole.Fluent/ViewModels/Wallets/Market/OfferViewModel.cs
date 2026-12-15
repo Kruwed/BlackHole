@@ -19,8 +19,8 @@ public partial class OfferViewModel : ReactiveObject
 		Kind = offer.Kind.ToString();
 		KindToolTip = offer.Kind switch
 		{
-			OfferKind.Entry => "Entry: a coin without a match. The maker pays the mining fee of one output at its own fee rate and takes up to 2 outputs that the taker makes.",
-			OfferKind.Exit => "Exit: a matched coin that leaves as a payment and its change, or as a whole. The value is the larger of its outputs. The maker pays the mining fee of its outputs at its own fee rate.",
+			OfferKind.Entry => "Entry: a coin without a match. The maker pays the mining fee of its input at its own fee rate and takes up to 2 outputs that the taker makes.",
+			OfferKind.Exit => "Exit: a matched coin that leaves as a payment and its change, or as a whole. The value is the larger of its outputs. Every output needs a match. The maker pays the mining fee of its outputs at its own fee rate.",
 			OfferKind.Merge => "Merge: two matched coins that become one output. The value is the larger of the two coins. The taker pays the mining fees.",
 			_ => "Split: a matched coin. The maker takes up to 2 outputs that the taker makes. The taker pays the mining fees, and 57.5 vB at the maker's fee rate if one of two outputs has no match."
 		};

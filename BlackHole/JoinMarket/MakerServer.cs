@@ -20,7 +20,7 @@ public class MakerServer : BackgroundService
 	/// <summary>
 	/// The version of the requests and answers, the same number as in <see cref="MakerOffer.OfferType"/>.
 	/// </summary>
-	public const int ProtocolVersion = 4;
+	public const int ProtocolVersion = 5;
 
 	/// <summary>A request carries the coinjoin and the transactions that created its inputs, which can be large coinjoins themselves.</summary>
 	private const int MaxRequestSize = 16_000_000;

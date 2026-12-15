@@ -4,14 +4,15 @@ namespace BlackHole.JoinMarket;
 public enum OfferKind
 {
 	/// <summary>
-	/// One coin that has no match yet enters the pool. The maker pays the mining fee of one output and accepts up to
+	/// One coin that has no match yet enters the pool. The maker pays the mining fee of its input and accepts up to
 	/// 2 outputs that the taker makes. It pays for the points it gains.
 	/// </summary>
 	Entry,
 
 	/// <summary>
 	/// One matched coin leaves the pool as a payment and its change, or as a payment that is the whole coin. The maker
-	/// decides the payment and pays the mining fee of its outputs. It pays for the points it gains.
+	/// decides the payment and pays the mining fee of its outputs, every one of which must be private. It pays for
+	/// the points it gains.
 	/// </summary>
 	Exit,
 
@@ -48,11 +49,10 @@ public record CoinjoinOutput(Money Amount, decimal Points, bool IsPrivate);
 /// <remarks>
 /// The mining fee the taker pays for a maker, in virtual bytes (a Taproot input has 57.5, an output 43):
 /// <list type="bullet">
-/// <item>Entry: 57.5 for one private output, 100.5 for two, 143.5 for a private output and a change output. The maker pays the 43 of one output, and gets them back when it is left with a change output.</item>
+/// <item>Entry: 43 for one private output, 86 for two, 143.5 for a private output and a change output. The maker pays the 57.5 of its input, and gets them back when it is left with a change output.</item>
 /// <item>
-/// Exit: 57.5, the input, when all the outputs of the maker are private. The maker pays its outputs: the 86 of a payment and
-/// a change, or the 43 of a payment that is its whole coin. When the payment or the change is not private the maker gets
-/// its 86 back and the taker pays 143.5.
+/// Exit: 57.5, the input. The maker pays its outputs: the 86 of a payment and a change, or the 43 of a payment that is
+/// its whole coin. Every output of an Exit maker must be private: there is no price for one that is not.
 /// </item>
 /// <item>Merge: 158 for the two inputs and the one output, which must be private.</item>
 /// <item>Split: 100.5 for one private output, 143.5 for two, 201 for a private output and a change output: 57.5 of that are a penalty that goes to the maker.</item>
@@ -124,6 +124,12 @@ public static class Settlement
 	public static int MaxOutputCount(OfferKind kind) => kind == OfferKind.Merge ? 1 : 2;
 
 	/// <summary>
+	/// A maker of this kind signs only if every one of its outputs is private: the taker must provide a match for
+	/// each of them. An Entry or Split maker signs with one private output and a change output.
+	/// </summary>
+	public static bool NeedsEveryOutputPrivate(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Exit;
+
+	/// <summary>
 	/// The outputs of an Exit maker: the payment and the change, or the payment alone when it takes the whole coin.
 	/// That is told by the amount the owner asked for: it is exactly the amount of the coin.
 	/// </summary>
@@ -133,16 +139,17 @@ public static class Settlement
 	public static bool IsFlexible(OfferKind kind) => kind is OfferKind.Entry or OfferKind.Split;
 
 	/// <summary>
-	/// The virtual bytes of mining fee that the maker pays itself: an Entry maker one output, an Exit maker its outputs.
-	/// A maker that is left with an output that is not private pays nothing.
+	/// The virtual bytes of mining fee that the maker pays itself: an Entry maker its input, an Exit maker its outputs.
+	/// An Entry maker that is left with a change output pays nothing. An Exit maker has no change output without
+	/// a match: it does not sign then.
 	/// </summary>
 	/// <param name="outputCount">The outputs of the maker.</param>
 	/// <param name="allPrivate">Every output of the maker is private.</param>
 	public static decimal MakerVBytes(OfferKind kind, int outputCount, bool allPrivate) =>
-		(kind, allPrivate) switch
+		kind switch
 		{
-			(OfferKind.Entry, true) => OutputVBytes,
-			(OfferKind.Exit, true) => outputCount * OutputVBytes,
+			OfferKind.Entry when allPrivate => InputVBytes,
+			OfferKind.Exit => outputCount * OutputVBytes,
 			_ => 0m
 		};
 
@@ -151,9 +158,9 @@ public static class Settlement
 		kind == OfferKind.Split && !allPrivate ? InputVBytes : 0m;
 
 	/// <summary>
-	/// The sats that the taker pays to a Split maker for leaving it with a change output: 57.5 virtual bytes, the size
-	/// of the input that the change output becomes when it is spent to get a match after all, at the fee rate that
-	/// the maker posted with its offer. It does not depend on anything the taker says about the coinjoin.
+	/// The sats that the taker pays to a Split maker for leaving it with a change output: 57.5 virtual bytes at the fee rate
+	/// that the maker posted with its offer. That is what it costs the maker to bring the change output into the pool again
+	/// as an Entry offer, and it does not depend on anything the taker says about the coinjoin.
 	/// </summary>
 	/// <param name="offerFeeRate">The fee rate of the offer.</param>
 	public static Money Penalty(OfferKind kind, bool allPrivate, FeeRate offerFeeRate) =>
