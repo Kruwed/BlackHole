@@ -17,6 +17,7 @@ public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null);
 /// The mining fee rate the wallet posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin that
 /// pays the miners less: its coins wait with the transaction until it confirms. Where the wallet pays a part of the mining
 /// fee itself (Entry and Exit), it pays this rate for it: when a coinjoin pays more, the taker pays the difference.
+/// And the penalty that a taker pays for the change output of a Split offer is 57.5 virtual bytes at this rate.
 /// </param>
 /// <param name="OfferEntry">List an Entry offer: a coin without a match.</param>
 /// <param name="OfferSplit">List a Split offer: a matched coin.</param>

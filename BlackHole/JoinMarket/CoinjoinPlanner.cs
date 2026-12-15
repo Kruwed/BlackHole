@@ -68,7 +68,8 @@ public record CoinjoinPlan(
 /// </para>
 /// <para>
 /// The taker decides the mining fee rate of the coinjoin. Every maker in it posted that rate or a lower one, and pays
-/// the rate it posted for its own part of the mining fee: the taker pays what is missing.
+/// the rate it posted for its own part of the mining fee: the taker pays what is missing. The penalty for the change
+/// output of a Split maker is counted at the rate that maker posted too.
 /// </para>
 /// <para>
 /// How the amounts are found. Entry and Split makers take what the taker gives them: either their whole amount as one output,
@@ -184,6 +185,12 @@ public static class CoinjoinPlanner
 			? Settlement.TakerFee(kind, maker.Outputs.Count, maker.Outputs.All(x => x.IsPrivate), offerFeeRate, feeRate)
 			: Money.Zero;
 
+	/// <summary>The penalty that the taker pays to a maker in a plan for leaving it with a change output, at the fee rate the maker posted.</summary>
+	public static Money Penalty(ParticipantPlan maker) =>
+		maker.Participant is { Kind: { } kind, OfferFeeRate: { } offerFeeRate }
+			? Settlement.Penalty(kind, maker.Outputs.All(x => x.IsPrivate), offerFeeRate)
+			: Money.Zero;
+
 	/// <summary>The mining fee that a maker pays itself in a plan: its own part at the fee rate it posted.</summary>
 	public static Money MakerFee(ParticipantPlan maker) =>
 		maker.Participant is { Kind: { } kind, OfferFeeRate: { } offerFeeRate }
@@ -275,7 +282,8 @@ public static class CoinjoinPlanner
 			_maximumScore = AnonymityPoints.MaximumScore(participants.SelectMany(x => x.Inputs).Select(x => x.Score));
 			_makerIn = [.. _makers.Select(x => x.InputSum.Satoshi)];
 
-			// Adding sats to an output is worth it up to what the alternative costs the taker: a change output and its penalty.
+			// Adding sats to an output is worth it up to what the alternative can cost the taker: a change output and its
+			// penalty. The penalty is counted here at the fee rate of the coinjoin, which no maker's own rate is above.
 			_tolerance = Math.Max(_minOutput, Settlement.Fee(Settlement.InputVBytes + Settlement.OutputVBytes, feeRate).Satoshi);
 
 			// Makers that are alike in everything that decides what they are owed stand for the same amount:
@@ -288,8 +296,9 @@ public static class CoinjoinPlanner
 				var kind = maker.Kind!.Value;
 				var contributed = Settlement.ContributedPoints(maker.Inputs);
 
-				// The fee rate a maker posted decides what it is owed where it pays a part of the mining fee itself.
-				var ownFeeRate = Settlement.PaysMiningFee(kind) ? maker.OfferFeeRate!.FeePerK.Satoshi : 0;
+				// The fee rate a maker posted decides what it is owed where it pays a part of the mining fee itself
+				// or is paid a penalty.
+				var ownFeeRate = Settlement.IsSettledAtOwnFeeRate(kind) ? maker.OfferFeeRate!.FeePerK.Satoshi : 0;
 
 				if (kind == OfferKind.Exit)
 				{
@@ -434,7 +443,7 @@ public static class CoinjoinPlanner
 				{
 					var maker = _makers[k];
 					described[k] = Settlement.DescribeOutputs([.. makerOutputs[k].Select(Money.Satoshis)], all, _maximumScore);
-					owed[k] = Settlement.MakerEntitlement(maker.Kind!.Value, maker.Inputs, described[k], maker.BuyRate, maker.SellRate, maker.OfferFeeRate!, _feeRate).Satoshi;
+					owed[k] = Settlement.MakerEntitlement(maker.Kind!.Value, maker.Inputs, described[k], maker.BuyRate, maker.SellRate, maker.OfferFeeRate!).Satoshi;
 				}
 
 				var isLevelSettled = !usesTakerLevel || takerRest == takerLevel;
@@ -768,7 +777,7 @@ public static class CoinjoinPlanner
 					// or the taker pays no penalty.
 					var kind = maker.Kind!.Value;
 					gain += Settlement.MakerFee(kind, allPrivate: true, maker.OfferFeeRate!).Satoshi
-						+ Settlement.Fee(Settlement.PenaltyVBytes(kind, allPrivate: false), _feeRate).Satoshi;
+						+ Settlement.Penalty(kind, allPrivate: false, maker.OfferFeeRate!).Satoshi;
 				}
 			}
 

@@ -21,6 +21,7 @@ namespace BlackHole.JoinMarket;
 /// <param name="FeeRate">
 /// The mining fee rate of the offer. The maker joins no coinjoin that pays the miners less. Where the maker pays a part
 /// of the mining fee itself (Entry and Exit), it pays this rate for it, whatever higher rate the coinjoin pays.
+/// A Split maker is paid the penalty for a change output at this rate.
 /// </param>
 /// <param name="FidelityBond">Reserved for the proof of a fidelity bond, which makes names costly. Not used yet.</param>
 public record MakerOffer(

@@ -48,7 +48,7 @@
 
           <TextBlock Text="Fee rate" VerticalAlignment="Center" Margin="20 0 0 0" Opacity="0.8" />
           <TextBox Text="{Binding MakerFeeRate}" Width="62" VerticalAlignment="Center" TextAlignment="Right"
-                   ToolTip.Tip="The mining fee rate this wallet posts with every offer. It joins no coinjoin that pays the miners less for a virtual byte. In a coinjoin that pays more it still pays this rate for its own part of the mining fee (Entry and Exit offers), and the taker pays the difference." />
+                   ToolTip.Tip="The mining fee rate this wallet posts with every offer. It joins no coinjoin that pays the miners less for a virtual byte. In a coinjoin that pays more it still pays this rate for its own part of the mining fee (Entry and Exit offers), and the taker pays the difference. It is also the rate of the penalty that a taker pays this wallet for a change output of a Split offer: 57.5 vB at this rate." />
           <TextBlock Text="sat/vB" VerticalAlignment="Center" Opacity="0.6" />
         </StackPanel>
 
@@ -56,7 +56,7 @@
           <CheckBox IsChecked="{Binding OfferEntry}" Content="Entry" VerticalAlignment="Center"
                     ToolTip.Tip="Offer the largest coin that has no match yet. This wallet pays the mining fee of its input (57.5 vB) at its fee rate and for the points the coin gains." />
           <CheckBox IsChecked="{Binding OfferSplit}" Content="Split" VerticalAlignment="Center"
-                    ToolTip.Tip="Offer the largest matched coin. It comes back as one or two outputs. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost." />
+                    ToolTip.Tip="Offer the largest matched coin. It comes back as one or two outputs. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost. If one of two outputs has no match, the taker pays this wallet 57.5 vB at its fee rate." />
           <CheckBox IsChecked="{Binding OfferMerge}" Content="Merge" VerticalAlignment="Center"
                     ToolTip.Tip="Offer the two smallest matched coins. They come back as one output. The taker pays the mining fees. This wallet pays for points gained and is paid for points lost." />
 
@@ -102,7 +102,7 @@
       <TextBlock Grid.Column="4" Classes="columnHeader" Text="Pays for a point gained" />
       <TextBlock Grid.Column="5" Classes="columnHeader" Text="Asks for a point lost" />
       <TextBlock Grid.Column="6" Classes="columnHeader" Text="Fee rate"
-                 ToolTip.Tip="The mining fee rate of the offer. Its maker joins no coinjoin that pays the miners less. In a coinjoin that pays more, an Entry or Exit maker still pays this rate for its own part of the mining fee." />
+                 ToolTip.Tip="The mining fee rate of the offer. Its maker joins no coinjoin that pays the miners less. In a coinjoin that pays more, an Entry or Exit maker still pays this rate for its own part of the mining fee. A Split maker that is left with a change output is paid 57.5 vB at this rate." />
       <TextBlock Grid.Column="7" Classes="columnHeader" Text="Listed" />
     </Grid>
 

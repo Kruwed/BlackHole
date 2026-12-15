@@ -334,11 +334,13 @@ public class TakerMakerCoinjoinTests
 			Assert.Equal(Money.Zero, CoinjoinPlanner.MakerFee(splitPlan));
 
 			// What the outputs of each maker add up to in the signed transaction: its coin, less that mining fee,
-			// with its payment for points, and for the Split maker the penalty for a change output at 8 sat/vB.
+			// with its payment for points, and for the Split maker the penalty for a change output, which is 57.5 vB
+			// at the 4 sat/vB it posted and not at the 8 that the coinjoin pays.
 			Money entryReceived = transaction.Outputs.Where(x => entryWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value);
 			Money exitReceived = transaction.Outputs.Where(x => exitWallet.OwnsScript(x.ScriptPubKey) || x.ScriptPubKey == payee.ScriptPubKey).Sum(x => x.Value);
 			Money splitReceived = transaction.Outputs.Where(x => splitWallet.OwnsScript(x.ScriptPubKey)).Sum(x => x.Value);
-			var splitPenalty = splitPlan.Outputs.All(x => x.IsPrivate) ? Money.Zero : Money.Satoshis(460);
+			var splitPenalty = splitPlan.Outputs.All(x => x.IsPrivate) ? Money.Zero : Money.Satoshis(230);
+			Assert.Equal(splitPenalty, CoinjoinPlanner.Penalty(splitPlan));
 			Assert.Equal(Money.Coins(0.25m) - CoinjoinPlanner.MakerFee(entryPlan) + entryPlan.PointsPayment, entryPlan.Entitlement);
 			Assert.Equal(Money.Coins(0.4m) - CoinjoinPlanner.MakerFee(exitPlan) + exitPlan.PointsPayment, exitPlan.Entitlement);
 			Assert.Equal(Money.Coins(0.9m) + splitPenalty + splitPlan.PointsPayment, splitPlan.Entitlement);
@@ -466,11 +468,21 @@ public class TakerMakerCoinjoinTests
 		Assert.Contains("mining fee", check.Refusal([5_000_270], others: [5_000_270], takerChange: 14_999_500));
 
 		// A coinjoin that pays 10 sat/vB where the maker posted 2: a Split maker pays no mining fee at any rate, and the
-		// penalty for its change output is 57.5 vB at what the coinjoin pays (575 sats).
+		// penalty for its change output stays 57.5 vB at the rate it posted (115 sats). What the maker is owed does not
+		// depend on the fee rate that the taker names.
 		var higher = new FeeRate(10m);
 		Assert.Equal(Money.Satoshis(5_000_270), check.Verify([5_000_270], others: [5_000_270], feeRate: higher));
-		Assert.Equal(Money.Satoshis(5_000_881), check.Verify([3_000_000, 2_000_881], others: [3_000_000], feeRate: higher));
-		Assert.Contains("owed", check.Refusal([3_000_000, 2_000_880], others: [3_000_000], feeRate: higher));
+		Assert.Equal(Money.Satoshis(5_000_421), check.Verify([3_000_000, 2_000_421], others: [3_000_000], feeRate: higher));
+		Assert.Contains("owed", check.Refusal([3_000_000, 2_000_420], others: [3_000_000], feeRate: higher));
+		Assert.Equal(Money.Satoshis(5_000_421), check.Verify([3_000_000, 2_000_421], others: [3_000_000], feeRate: new FeeRate(500m)));
+
+		// A maker that posted 5 sat/vB is paid 288 sats for its change output (287.5, rounded up), also in a coinjoin
+		// that pays more.
+		var other = new KeyWallet(MakerSettings.Default);
+		var posted5 = new MakerCheck(other, OfferKind.Split, [other.AddCoin(0.05m, matches: 2, points: 4)], scriptCount: 3, offerFeeRate: new FeeRate(5m));
+		Assert.Equal(Money.Satoshis(5_000_594), posted5.Verify([3_000_000, 2_000_594], others: [3_000_000], feeRate: new FeeRate(5m)));
+		Assert.Equal(Money.Satoshis(5_000_594), posted5.Verify([3_000_000, 2_000_594], others: [3_000_000], feeRate: new FeeRate(9m)));
+		Assert.Contains("owed", posted5.Refusal([3_000_000, 2_000_593], others: [3_000_000], feeRate: new FeeRate(9m)));
 
 		// Another coin of the wallet that was not offered.
 		var extra = maker.AddCoin(0.01m, matches: 2, points: 1);

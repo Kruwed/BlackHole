@@ -58,10 +58,13 @@ public static class CoinjoinTransaction
 	/// <param name="payment">Exit: where the payment goes and its exact amount.</param>
 	/// <param name="isOwnScript">Whether any script belongs to the wallet of the maker.</param>
 	/// <param name="offerFeeRate">
-	/// The mining fee rate the maker posted with its offer: it joins no coinjoin that pays less, and it pays this rate
-	/// for its own part of the mining fee.
+	/// The mining fee rate the maker posted with its offer: it joins no coinjoin that pays less, it pays this rate
+	/// for its own part of the mining fee, and it is paid the penalty for a change output at this rate.
 	/// </param>
-	/// <param name="feeRate">The mining fee rate of the coinjoin, as the taker named it.</param>
+	/// <param name="feeRate">
+	/// The mining fee rate of the coinjoin, as the taker named it. The transaction must pay it. What the maker is owed
+	/// does not depend on it, so a taker gains nothing by naming another rate than it pays.
+	/// </param>
 	/// <returns>What the maker is owed.</returns>
 	/// <exception cref="InvalidOperationException">The transaction is not acceptable. The message tells why.</exception>
 	public static Money VerifyAsMaker(
@@ -171,7 +174,7 @@ public static class CoinjoinTransaction
 			throw new InvalidOperationException("The maker would receive no private output: none of its outputs has a match.");
 		}
 
-		var entitlement = Settlement.MakerEntitlement(kind, ownInputs, outputs, buyRate, sellRate, offerFeeRate, feeRate);
+		var entitlement = Settlement.MakerEntitlement(kind, ownInputs, outputs, buyRate, sellRate, offerFeeRate);
 		Money received = ownAmounts.Sum();
 
 		if (received < entitlement)

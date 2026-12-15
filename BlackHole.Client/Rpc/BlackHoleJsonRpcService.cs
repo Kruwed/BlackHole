@@ -739,7 +739,8 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 				["pointsPayment"] = x.PointsPayment.Satoshi,
 				["feeRate"] = x.Participant.OfferFeeRate!.SatoshiPerByte,
 				["miningFeePaidByMaker"] = CoinjoinPlanner.MakerFee(x).Satoshi,
-				["miningFeePaidByTaker"] = CoinjoinPlanner.TakerFee(x, effectiveFeeRate).Satoshi,
+				["miningFeePaidByTaker"] = (CoinjoinPlanner.TakerFee(x, effectiveFeeRate) - CoinjoinPlanner.Penalty(x)).Satoshi,
+				["penaltyPaidByTaker"] = CoinjoinPlanner.Penalty(x).Satoshi,
 				["outputs"] = OutputsToJson(x)
 			}).ToImmutableArray(),
 			["leftOut"] = result.LeftOut
