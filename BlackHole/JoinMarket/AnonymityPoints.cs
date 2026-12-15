@@ -7,7 +7,8 @@ namespace BlackHole.JoinMarket;
 /// </summary>
 /// <remarks>
 /// A coin carries as many points as its amount has matches in its transaction. Two things limit that:
-/// the number of inputs of the transaction that were matched where they come from, and <see cref="MaxScore"/>.
+/// what the inputs of the transaction weigh together, and <see cref="MaxScore"/>. The weight of an input is the number of
+/// matches it had where it comes from, by the same calculation: an input that was one of 50 equal outputs weighs 50.
 /// So two coins of one transaction can carry different points: one of 10 equal outputs carries 10, one of 50 carries 50.
 /// </remarks>
 public static class AnonymityPoints
@@ -16,7 +17,7 @@ public static class AnonymityPoints
 	/// Counts up when the rules of scoring change. Point values that a wallet file keeps from older rules are thrown away
 	/// and asked from the node again.
 	/// </summary>
-	public const int RulesVersion = 3;
+	public const int RulesVersion = 4;
 
 	/// <summary>An output is fully matched when at least this many outputs of its transaction have exactly its value.</summary>
 	public const int FullMatchCount = 3;
@@ -75,19 +76,27 @@ public static class AnonymityPoints
 	}
 
 	/// <summary>
-	/// What an output counts when it is spent as an input of a later transaction: a full point if it had any match
-	/// in its origin transaction, also as one of a pair, and 0 if it had none. The half point of a pair applies
-	/// only on the output side of the transaction that creates the pair.
+	/// What an output weighs when it is spent as an input of a later transaction: the matches it had in its origin transaction,
+	/// by the same calculation as for the points of an output, see <see cref="GroupScore"/>. One of 3 or more equal outputs
+	/// weighs their number, one of a pair 1, and an output that had no match 0.
 	/// </summary>
-	public static decimal InputScore(Transaction originTransaction, uint index) =>
-		OutputScore(originTransaction, index) > 0 ? 1m : 0m;
+	/// <remarks>
+	/// It is the number of matches and not the points that the coin carries: what the inputs of the origin transaction weighed
+	/// limits the points, not the weight. Every coin starts without points, so if a coin weighed what it carries,
+	/// no transaction could ever give the first point.
+	/// </remarks>
+	public static decimal InputWeight(Transaction originTransaction, uint index)
+	{
+		var value = originTransaction.Outputs[index].Value;
+		return GroupScore(originTransaction.Outputs.Count(x => x.Value == value));
+	}
 
 	/// <summary>
-	/// The most a coin of a transaction can carry: what the inputs of the transaction count together, by their origin
-	/// transactions, and never more than <see cref="MaxScore"/>.
+	/// The most a coin of a transaction can carry: what the inputs of the transaction weigh together, see
+	/// <see cref="InputWeight"/>, and never more than <see cref="MaxScore"/>.
 	/// </summary>
-	public static decimal MaximumScore(IEnumerable<decimal> inputScores) =>
-		Math.Min(inputScores.Sum(), MaxScore);
+	public static decimal MaximumScore(IEnumerable<decimal> inputWeights) =>
+		Math.Min(inputWeights.Sum(), MaxScore);
 
 	/// <param name="originTransactions">The transactions that created the outputs the transaction spends, by id.</param>
 	/// <exception cref="KeyNotFoundException">An origin transaction is missing.</exception>
@@ -95,7 +104,7 @@ public static class AnonymityPoints
 		// Newly mined coins have no origin transaction, so they bring no points.
 		transaction.IsCoinBase
 			? 0
-			: MaximumScore(transaction.Inputs.Select(input => InputScore(originTransactions[input.PrevOut.Hash], input.PrevOut.N)));
+			: MaximumScore(transaction.Inputs.Select(input => InputWeight(originTransactions[input.PrevOut.Hash], input.PrevOut.N)));
 
 	/// <summary>
 	/// The points every output of a transaction carries: the matches of its own value, within the limit of the transaction.

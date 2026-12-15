@@ -4,7 +4,7 @@ using BlackHole.Blockchain.Transactions;
 namespace BlackHole.JoinMarket;
 
 /// <summary>
-/// Finds the most a coin of a transaction can carry: what its inputs count together. The scores of the inputs come from
+/// Finds the most a coin of a transaction can carry: what its inputs weigh together. The weights of the inputs come from
 /// the transactions that created them, which mostly belong to other people, so they are asked from the Bitcoin full node.
 /// </summary>
 public class TransactionPointsResolver(IRPCClient rpcClient, ITransactionStore transactionStore)

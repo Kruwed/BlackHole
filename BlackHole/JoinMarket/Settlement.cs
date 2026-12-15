@@ -11,7 +11,7 @@ public enum OfferKind
 
 	/// <summary>
 	/// One matched coin leaves the pool as a payment and its change. The maker decides the payment and pays the mining
-	/// fee of the two outputs, which must both be private. It pays for the points it gains.
+	/// fee of the two outputs, which must both be private. It pays for points it gains and is paid for points it loses.
 	/// </summary>
 	Exit,
 
@@ -36,11 +36,11 @@ public enum OfferKind
 }
 
 /// <summary>An input of a coinjoin as the taker and its owner see it.</summary>
-/// <param name="Score">What the input counts in the coinjoin: 1 if it had a match in its origin transaction, also as one of a pair, else 0.</param>
+/// <param name="Weight">What the input adds to the points that an output of the coinjoin can carry: the matches it had in its origin transaction, see <see cref="AnonymityPoints.InputWeight"/>.</param>
 /// <param name="Points">The anonymity points the coin carries from its origin transaction.</param>
-public record CoinjoinInput(OutPoint Outpoint, Money Amount, decimal Score, decimal Points)
+public record CoinjoinInput(OutPoint Outpoint, Money Amount, decimal Weight, decimal Points)
 {
-	public bool IsMatched => Score > 0;
+	public bool IsMatched => Weight > 0;
 }
 
 /// <summary>An output of a coinjoin as its owner sees it.</summary>
@@ -119,8 +119,11 @@ public static class Settlement
 	/// <param name="offerFeeRate">The fee rate of the offer.</param>
 	public static decimal PointPrice(decimal rate, FeeRate offerFeeRate) => rate * offerFeeRate.SatoshiPerByte;
 
-	/// <summary>A maker of this kind asks a price for the points it loses. The others only pay for the points they gain.</summary>
-	public static bool HasSellRate(OfferKind kind) => kind is OfferKind.Merge or OfferKind.Split or OfferKind.Clone;
+	/// <summary>
+	/// A maker of this kind asks a price for the points it loses. Only an Entry maker does not: its coin has no match yet,
+	/// so it has no points to lose.
+	/// </summary>
+	public static bool HasSellRate(OfferKind kind) => kind is not OfferKind.Entry;
 
 	public static int InputCount(OfferKind kind) => kind == OfferKind.Merge ? 2 : 1;
 

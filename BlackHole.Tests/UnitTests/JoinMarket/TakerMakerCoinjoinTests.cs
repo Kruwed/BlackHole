@@ -95,9 +95,11 @@ public class TakerMakerCoinjoinTests
 			Assert.Empty(result.LeftOut);
 			Assert.Equal(5, result.Plan.Makers.Count());
 
-			// The taker checked every signature. Here the sums: 8 inputs, 6 of them matched.
+			// The taker checked every signature. Here the sums: 8 inputs, 6 of them matched. Those weigh the matches they had:
+			// that of the taker 1, that of the Exit maker 3, those of the Merge maker 1 and 6, that of the Split maker 8
+			// and that of the Clone maker 4.
 			Assert.Equal(8, transaction.Inputs.Count);
-			Assert.Equal(6m, result.Plan.MaximumScore);
+			Assert.Equal(23m, result.Plan.MaximumScore);
 			var totalIn = Money.Coins(3m + 0.7m + 0.25m + 0.4m + 0.2m + 0.3m + 0.9m + 0.6m);
 			Assert.Equal(result.Plan.MiningFee, totalIn - transaction.TotalOut);
 			Assert.True(result.Plan.MiningFee >= Settlement.TransactionFee(8, transaction.Outputs.Count, FeeRate));
@@ -152,7 +154,7 @@ public class TakerMakerCoinjoinTests
 			Assert.Equal(Money.Satoshis(172), CoinjoinPlanner.MakerFee(exitPlan));
 			Assert.Equal(Money.Coins(0.4m) - CoinjoinPlanner.MakerFee(exitPlan) + exitPlan.PointsPayment, exitPlan.Entitlement);
 			Assert.True(exitReceived >= exitPlan.Entitlement);
-			Assert.All(result.Plan.Makers.Where(x => Settlement.HasSellRate(x.Participant.Kind!.Value)), x => Assert.Equal(Money.Zero, CoinjoinPlanner.MakerFee(x)));
+			Assert.All(result.Plan.Makers.Where(x => x.Participant.Kind is OfferKind.Merge or OfferKind.Split or OfferKind.Clone), x => Assert.Equal(Money.Zero, CoinjoinPlanner.MakerFee(x)));
 
 			// The coins of the makers are kept for this coinjoin: a second taker is turned away.
 			Assert.All(makerWallets.SelectMany(x => x.Coins), x => Assert.True(x.CoinJoinInProgress));
@@ -190,7 +192,7 @@ public class TakerMakerCoinjoinTests
 		var cheapWallet = new KeyWallet(onlySplit);
 		cheapWallet.AddCoin(1m, matches: 2, points: 1);
 		var dearWallet = new KeyWallet(onlySplit with { SellRate = MakerSettings.HighestRate });
-		dearWallet.AddCoin(1m, matches: 2, points: 600);
+		dearWallet.AddCoin(1m, matches: 599, points: 600);
 		var highWallet = new KeyWallet(onlySplit with { FeeRate = 5m });
 		highWallet.AddCoin(0.5m, matches: 2, points: 1);
 
@@ -479,7 +481,7 @@ public class TakerMakerCoinjoinTests
 
 		// Matched coins of 0.9 BTC with 6 points and of 0.4 BTC with 3 points. The wallet posts 2 sat/vB.
 		var cloneWallet = new KeyWallet(Settings with { Enabled = true, OfferEntry = false, OfferSplit = false, OfferClone = true, FeeRate = 2m });
-		cloneWallet.AddCoin(0.9m, matches: 2, points: 6);
+		cloneWallet.AddCoin(0.9m, matches: 5, points: 6);
 		var cloneCoin = cloneWallet.AddCoin(0.4m, matches: 2, points: 3);
 
 		var takerWallet = new KeyWallet(Settings);
@@ -585,11 +587,11 @@ public class TakerMakerCoinjoinTests
 			var verifier = new KnownCoinsVerifier(makerWallets.SelectMany(x => x.Coins));
 			var taker = new TakerClient(new HttpMakerTransport(() => new HttpClient()), verifier, Network.RegTest, RandomnessProviders.Secure);
 
-			// A coinjoin that pays 3 sat/vB. Three matched coins make three equal outputs: 3 points for each.
+			// A coinjoin that pays 3 sat/vB. Three matched coins, which weigh 3 each, make three equal outputs: 3 points for each.
 			var result = await taker.CreateCoinjoinAsync(takerWallet, takerCoins, book.Offers, new FeeRate(3m), dropCostly: false, cts.Token);
 			var transaction = result.Transaction;
 			Assert.Empty(result.LeftOut);
-			Assert.Equal(3m, result.Plan.MaximumScore);
+			Assert.Equal(9m, result.Plan.MaximumScore);
 			var low = result.Plan.Makers.Single(x => x.Participant.OfferFeeRate == new FeeRate(1m));
 			var high = result.Plan.Makers.Single(x => x.Participant.OfferFeeRate == new FeeRate(3m));
 			Assert.Equal((1m, 3m), (low.ContributedPoints, low.ReceivedPoints));
@@ -624,7 +626,7 @@ public class TakerMakerCoinjoinTests
 	{
 		// A matched coin of 0.05 BTC with 4 points, and somebody else with a matched coin of 0.2 BTC.
 		var maker = new KeyWallet(Settings);
-		var coin = maker.AddCoin(0.05m, matches: 2, points: 4);
+		var coin = maker.AddCoin(0.05m, matches: 3, points: 4);
 		var check = new MakerCheck(maker, OfferKind.Split, [coin], scriptCount: 3);
 
 		// One output that somebody else matches: the two are a pair, worth 1 point. The maker lost its second, third
@@ -661,7 +663,7 @@ public class TakerMakerCoinjoinTests
 		// A maker that posted 5 sat/vB is paid 288 sats for its change output (287.5, rounded up), also in a coinjoin
 		// that pays more.
 		var other = new KeyWallet(Settings);
-		var posted5 = new MakerCheck(other, OfferKind.Split, [other.AddCoin(0.05m, matches: 2, points: 4)], scriptCount: 3, offerFeeRate: new FeeRate(5m));
+		var posted5 = new MakerCheck(other, OfferKind.Split, [other.AddCoin(0.05m, matches: 3, points: 4)], scriptCount: 3, offerFeeRate: new FeeRate(5m));
 		Assert.Equal(Money.Satoshis(5_000_421), posted5.Verify([3_000_000, 2_000_421], others: [3_000_000], feeRate: new FeeRate(5m)));
 		Assert.Equal(Money.Satoshis(5_000_421), posted5.Verify([3_000_000, 2_000_421], others: [3_000_000], feeRate: new FeeRate(9m)));
 		Assert.Contains("owed", posted5.Refusal([3_000_000, 2_000_420], others: [3_000_000], feeRate: new FeeRate(9m)));
@@ -681,10 +683,16 @@ public class TakerMakerCoinjoinTests
 		var coin = maker.AddCoin(0.05m, matches: 0, points: 0);
 		var check = new MakerCheck(maker, OfferKind.Entry, [coin], scriptCount: 2);
 
-		// The coin of the maker has no match, so the other input is the only matched one: an output carries 1 point at most.
+		// The output and its match are a pair, worth 1 point.
 		// The maker pays the 57.5 vB of its input (115 sats) and 40 sats for the point.
 		Assert.Equal(Money.Satoshis(4_999_845), check.Verify([4_999_845], others: [4_999_845]));
 		Assert.Contains("owed", check.Refusal([4_999_844], others: [4_999_844]));
+
+		// The coin of the maker has no match, so the other input is the only one that weighs something: it was one of 3 equal
+		// outputs. With 3 others of its amount, the output of the maker has 4 matches and carries 3 points, which count 1.833:
+		// the maker pays 73 sats for them, and not the 83 that 4 points would cost it.
+		Assert.Equal(Money.Satoshis(4_999_812), check.Verify([4_999_812], others: [4_999_812, 4_999_812, 4_999_812]));
+		Assert.Contains("owed", check.Refusal([4_999_811], others: [4_999_811, 4_999_811, 4_999_811]));
 
 		// With a change output the cost of the input is given back, and 1 point on 0.6 of the balance costs 24 sats.
 		Assert.Equal(Money.Satoshis(4_999_976), check.Verify([3_000_000, 1_999_976], others: [3_000_000]));
@@ -715,16 +723,17 @@ public class TakerMakerCoinjoinTests
 	{
 		// 0.03 BTC with 10 points and 0.02 BTC with 50 points: 26 points across the balance, which count 3.557.
 		var maker = new KeyWallet(Settings);
-		var coins = new[] { maker.AddCoin(0.03m, matches: 2, points: 10), maker.AddCoin(0.02m, matches: 2, points: 50) };
+		var coins = new[] { maker.AddCoin(0.03m, matches: 9, points: 10), maker.AddCoin(0.02m, matches: 49, points: 50) };
 		var check = new MakerCheck(maker, OfferKind.Merge, coins, scriptCount: 2);
 
 		// The one output and its match are a pair, worth 1 point: 2.557 lost at 90 sats.
 		Assert.Equal(Money.Satoshis(5_000_230), check.Verify([5_000_230], others: [5_000_230]));
 		Assert.Contains("owed", check.Refusal([5_000_229], others: [5_000_229]));
 
-		// With two more outputs of its value the output carries 3 points, as many as there are matched inputs.
-		// They count 1.833: 1.724 lost.
-		Assert.Equal(Money.Satoshis(5_000_155), check.Verify([5_000_155], others: [5_000_155, 5_000_155, 5_000_155]));
+		// With two more outputs of its value the output carries 4 points: the inputs weigh far more than that.
+		// They count 2.083: 1.474 lost.
+		Assert.Equal(Money.Satoshis(5_000_132), check.Verify([5_000_132], others: [5_000_132, 5_000_132, 5_000_132]));
+		Assert.Contains("owed", check.Refusal([5_000_131], others: [5_000_131, 5_000_131, 5_000_131]));
 
 		Assert.Contains("no private output", check.Refusal([5_002_500], others: [4_000_000]));
 		Assert.Contains("exactly one output", check.Refusal([3_000_000, 2_000_230], others: [3_000_000, 2_000_230]));
@@ -738,25 +747,37 @@ public class TakerMakerCoinjoinTests
 	{
 		// A matched coin of 0.05 BTC with 4 points pays 0.02 BTC.
 		var maker = new KeyWallet(Settings);
-		var coin = maker.AddCoin(0.05m, matches: 2, points: 4);
+		var coin = maker.AddCoin(0.05m, matches: 3, points: 4);
 		using var payeeKey = new Key();
 		var payment = new TxOut(Money.Coins(0.02m), payeeKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86));
 		var check = new MakerCheck(maker, OfferKind.Exit, [coin], scriptCount: 2, payment);
 
 		// The payment and the change both have a match: the maker pays the 86 vB of its two outputs (172 sats).
-		// It leaves with 1 point where it came with 4, and an Exit offer has no price for that.
-		Assert.Equal(Money.Satoshis(4_999_828), check.Verify([2_999_828], others: [2_000_000, 2_999_828], paid: 2_000_000));
-		Assert.Contains("owed", check.Refusal([2_999_827], others: [2_000_000, 2_999_827], paid: 2_000_000));
+		// It leaves with 1 point where it came with 4. The points lost count 1.083, which at 90 sats is 97.5 sats
+		// that the maker is paid.
+		Assert.Equal(Money.Satoshis(4_999_925), check.Verify([2_999_925], others: [2_000_000, 2_999_925], paid: 2_000_000));
+		Assert.Contains("owed", check.Refusal([2_999_924], others: [2_000_000, 2_999_924], paid: 2_000_000));
+
+		// The points of both outputs count, by their value: two more outputs of the amount of the payment make 4 points on 0.4
+		// of the coin. Across the coin that counts 1.433, so 0.65 are lost (58 sats).
+		Assert.Equal(Money.Satoshis(4_999_886), check.Verify([2_999_886], others: [2_000_000, 2_000_000, 2_000_000, 2_999_886], paid: 2_000_000));
+		Assert.Contains("owed", check.Refusal([2_999_885], others: [2_000_000, 2_000_000, 2_000_000, 2_999_885], paid: 2_000_000));
+
+		// A coin with 1 point that leaves with 1 has nothing to sell.
+		var plain = new KeyWallet(Settings);
+		var nothingLost = new MakerCheck(plain, OfferKind.Exit, [plain.AddCoin(0.05m, matches: 1, points: 1)], scriptCount: 2, payment);
+		Assert.Equal(Money.Satoshis(4_999_828), nothingLost.Verify([2_999_828], others: [2_000_000, 2_999_828], paid: 2_000_000));
+		Assert.Contains("owed", nothingLost.Refusal([2_999_827], others: [2_000_000, 2_999_827], paid: 2_000_000));
 
 		// Only the payment has a match, or only the change: the maker does not sign, whatever it is paid.
 		// The taker must provide a match for both.
 		Assert.Contains("must both be private", check.Refusal([3_000_000], others: [2_000_000], paid: 2_000_000));
 		Assert.Contains("must both be private", check.Refusal([3_000_000], others: [3_000_000], paid: 2_000_000));
-		Assert.Contains("must both be private", check.Refusal([2_999_828], others: [2_999_828], paid: 2_000_000));
+		Assert.Contains("must both be private", check.Refusal([2_999_925], others: [2_999_925], paid: 2_000_000));
 
 		// A coinjoin that pays 10 sat/vB: the maker posted 2 and still pays 172 sats for its outputs.
-		Assert.Equal(Money.Satoshis(4_999_828), check.Verify([2_999_828], others: [2_000_000, 2_999_828], paid: 2_000_000, feeRate: new FeeRate(10m)));
-		Assert.Contains("owed", check.Refusal([2_999_827], others: [2_000_000, 2_999_827], paid: 2_000_000, feeRate: new FeeRate(10m)));
+		Assert.Equal(Money.Satoshis(4_999_925), check.Verify([2_999_925], others: [2_000_000, 2_999_925], paid: 2_000_000, feeRate: new FeeRate(10m)));
+		Assert.Contains("owed", check.Refusal([2_999_924], others: [2_000_000, 2_999_924], paid: 2_000_000, feeRate: new FeeRate(10m)));
 
 		// Neither has one.
 		Assert.Contains("no private output", check.Refusal([3_000_000], others: [1_000_000], paid: 2_000_000));
@@ -777,7 +798,7 @@ public class TakerMakerCoinjoinTests
 	{
 		// A matched coin of 0.05 BTC with 4 points that comes back as one output.
 		var maker = new KeyWallet(Settings);
-		var coin = maker.AddCoin(0.05m, matches: 2, points: 4);
+		var coin = maker.AddCoin(0.05m, matches: 3, points: 4);
 		var check = new MakerCheck(maker, OfferKind.Clone, [coin], scriptCount: 1);
 
 		// The output and its match are a pair, worth 1 point where the coin had 4: the points lost count 1.083,
@@ -802,20 +823,20 @@ public class TakerMakerCoinjoinTests
 		Assert.Equal(Money.Satoshis(5_000_097), check.Verify([5_000_097], others: [5_000_097], feeRate: new FeeRate(10m)));
 		Assert.Contains("lower fee rate", check.Refusal([5_000_097], others: [5_000_097], feeRate: new FeeRate(1.999m)));
 		var other = new KeyWallet(Settings);
-		var posted3 = new MakerCheck(other, OfferKind.Clone, [other.AddCoin(0.05m, matches: 2, points: 4)], scriptCount: 1, offerFeeRate: new FeeRate(3m));
+		var posted3 = new MakerCheck(other, OfferKind.Clone, [other.AddCoin(0.05m, matches: 3, points: 4)], scriptCount: 1, offerFeeRate: new FeeRate(3m));
 		Assert.Equal(Money.Satoshis(5_000_097), posted3.Verify([5_000_097], others: [5_000_097], feeRate: new FeeRate(3m)));
 		Assert.Contains("owed", posted3.Refusal([5_000_096], others: [5_000_096], feeRate: new FeeRate(3m)));
 
-		// A coin without points that comes back in a group of three: the other input is matched too, so the output
-		// carries 2 points, which count 1.5. At 40 sats the maker pays 60 sats for them.
+		// A coin without points, from a pair, that comes back in a group of three: the two inputs weigh 1 and 3, so the output
+		// carries 3 points, which count 1.833. At 40 sats the maker pays 73 sats for them.
 		var fresh = new KeyWallet(Settings);
-		var gains = new MakerCheck(fresh, OfferKind.Clone, [fresh.AddCoin(0.05m, matches: 2, points: 0)], scriptCount: 1);
-		Assert.Equal(Money.Satoshis(4_999_940), gains.Verify([4_999_940], others: [4_999_940, 4_999_940]));
-		Assert.Contains("owed", gains.Refusal([4_999_939], others: [4_999_939, 4_999_939]));
+		var gains = new MakerCheck(fresh, OfferKind.Clone, [fresh.AddCoin(0.05m, matches: 1, points: 0)], scriptCount: 1);
+		Assert.Equal(Money.Satoshis(4_999_927), gains.Verify([4_999_927], others: [4_999_927, 4_999_927]));
+		Assert.Contains("owed", gains.Refusal([4_999_926], others: [4_999_926, 4_999_926]));
 
 		// A coin that comes back with the points it had is owed its amount, to the sat.
 		var same = new KeyWallet(Settings);
-		var keeps = new MakerCheck(same, OfferKind.Clone, [same.AddCoin(0.05m, matches: 2, points: 2)], scriptCount: 1);
+		var keeps = new MakerCheck(same, OfferKind.Clone, [same.AddCoin(0.05m, matches: 2, points: 3)], scriptCount: 1);
 		Assert.Equal(Money.Coins(0.05m), keeps.Verify([5_000_000], others: [5_000_000, 5_000_000]));
 		Assert.Contains("owed", keeps.Refusal([4_999_999], others: [4_999_999, 4_999_999]));
 	}
@@ -833,7 +854,7 @@ public class TakerMakerCoinjoinTests
 
 	/// <summary>
 	/// A coinjoin as a maker sees it when it is asked to sign: its own coins and outputs, and those of somebody else
-	/// who has a matched coin of 0.2 BTC.
+	/// who has a coin of 0.2 BTC that was one of 3 equal outputs.
 	/// </summary>
 	private sealed class MakerCheck
 	{
@@ -904,7 +925,7 @@ public class TakerMakerCoinjoinTests
 			tx.Outputs.Add(Money.Satoshis(takerChange ?? rest), _otherScripts[^1]);
 
 			var origins = CoinjoinTransaction.IndexOrigins(inputs.Where(x => withOrigins || x != _otherCoin).Select(x => x.Transaction.Transaction));
-			CoinjoinInput[] ownInputs = [.. _coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputScore(x.Transaction.Transaction, x.Index), x.AnonymityPoints!.Value))];
+			CoinjoinInput[] ownInputs = [.. _coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputWeight(x.Transaction.Transaction, x.Index), x.AnonymityPoints!.Value))];
 
 			return CoinjoinTransaction.VerifyAsMaker(
 				tx, origins, _kind, ownInputs, _scripts.ToHashSet(), _payment, _maker.OwnsScript,
@@ -1001,7 +1022,7 @@ public class TakerMakerCoinjoinTests
 
 		public Task<CoinjoinInput?> VerifyAsync(OutPoint outpoint, Transaction origin, CancellationToken cancellationToken) =>
 			Task.FromResult(_coins.TryGetValue(outpoint, out var coin)
-				? new CoinjoinInput(outpoint, coin.Amount, AnonymityPoints.InputScore(origin, outpoint.N), coin.AnonymityPoints!.Value)
+				? new CoinjoinInput(outpoint, coin.Amount, AnonymityPoints.InputWeight(origin, outpoint.N), coin.AnonymityPoints!.Value)
 				: null);
 	}
 

@@ -343,7 +343,7 @@ public class MakerService : PeriodicRunner
 				Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
 				kind,
 				offer.Coins,
-				[.. offer.Coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputScore(x.Transaction.Transaction, x.Index), x.AnonymityPoints!.Value))],
+				[.. offer.Coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputWeight(x.Transaction.Transaction, x.Index), x.AnonymityPoints!.Value))],
 				[.. scripts],
 				offer.Payment,
 				payment,

@@ -34,7 +34,7 @@ public class AnonymityPointsTests
 		// With enough matched inputs every coin carries what its own amount is worth: the pair two halves, which is 1.
 		Assert.Equal([4m, 4m, 4m, 4m, 1m, 1m, 0m, 0m], AnonymityPoints.OutputPoints(values, maximumScore: 10));
 
-		// The matched inputs of the transaction are the limit for every coin of it.
+		// What the inputs of the transaction weigh together is the limit for every coin of it.
 		Assert.Equal([2m, 2m, 2m, 2m, 1m, 1m, 0m, 0m], AnonymityPoints.OutputPoints(values, maximumScore: 2));
 		Assert.Equal([0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m], AnonymityPoints.OutputPoints(values, maximumScore: 0));
 	}
@@ -52,6 +52,44 @@ public class AnonymityPointsTests
 		Assert.Equal(26m, Settlement.WeightedPoints([(values[0], points[0]), (values[^1], points[^1])]));
 	}
 
+	/// <summary>
+	/// An input is measured like an output: by the number of outputs that had its amount in the transaction it comes from.
+	/// </summary>
+	[Fact]
+	public void AnInputWeighsTheMatchesItHadAsAnOutput()
+	{
+		// One output without a match, a pair, and 3, 10, 50 and 800 equal outputs.
+		foreach (var (equalOutputs, expected) in new[] { (1, 0m), (2, 1m), (3, 3m), (10, 10m), (50, 50m), (800, 800m) })
+		{
+			var origin = TxSats([], [.. Enumerable.Repeat(700_000L, equalOutputs), 123_456]);
+			Assert.Equal(expected, AnonymityPoints.InputWeight(origin, 0));
+			Assert.Equal(AnonymityPoints.GroupScore(equalOutputs), AnonymityPoints.InputWeight(origin, 0));
+			Assert.Equal(0m, AnonymityPoints.InputWeight(origin, (uint)equalOutputs));
+
+			// It is what the output carries as points when the inputs of its own transaction weigh enough.
+			Money[] values = [.. origin.Outputs.Select(x => x.Value)];
+			Assert.Equal(System.Math.Min(expected, AnonymityPoints.MaxScore), AnonymityPoints.OutputPoints(values, AnonymityPoints.MaxScore)[0]);
+		}
+
+		// Two coins of one transaction weigh what their own amounts had as matches: 10 and 50, which is 60 together.
+		var coinjoin = TxSats([], [.. Enumerable.Repeat(600_000L, 10), .. Enumerable.Repeat(400_000L, 50)]);
+		var origins = new Dictionary<uint256, Transaction> { [coinjoin.GetHash()] = coinjoin };
+		Assert.Equal((10m, 50m), (AnonymityPoints.InputWeight(coinjoin, 0), AnonymityPoints.InputWeight(coinjoin, 10)));
+		var both = TxSats([new(coinjoin, 0), new(coinjoin, 10)], 300_000, 300_000, 300_000);
+		Assert.Equal(60m, AnonymityPoints.MaximumScore(both, origins));
+
+		// One coin with many matches is enough for a group of many outputs. One from a pair gives each of them 1 point.
+		var payment = TxSats([], 5_000_000);
+		origins[payment.GetHash()] = payment;
+		var pair = TxSats([], 400_000, 400_000);
+		origins[pair.GetHash()] = pair;
+		long[] seven = [.. Enumerable.Repeat(700_000L, 7)];
+		var heavy = TxSats([new(payment, 0), new(coinjoin, 10)], seven);
+		Assert.Equal(7m, AnonymityPoints.CoinPoints(AnonymityPoints.MaximumScore(heavy, origins), heavy, 0));
+		var light = TxSats([new(payment, 0), new(pair, 0)], seven);
+		Assert.Equal(1m, AnonymityPoints.CoinPoints(AnonymityPoints.MaximumScore(light, origins), light, 0));
+	}
+
 	[Fact]
 	public void NoCoinCarriesMoreThanTheLargestRelayedTransactionCanGive()
 	{
@@ -63,9 +101,14 @@ public class AnonymityPointsTests
 		Assert.Equal(696m, AnonymityPoints.MaximumScore(Enumerable.Repeat(1m, 5000)));
 		Assert.Equal(695m, AnonymityPoints.MaximumScore(Enumerable.Repeat(1m, 695)));
 
-		// A transaction that only a miner can make, with 800 equal outputs from 800 matched inputs.
+		// A transaction that only a miner can make, with 800 equal outputs from 800 inputs that weigh 1 each.
 		var values = Enumerable.Repeat(Money.Coins(1), 800).ToArray();
 		Assert.All(AnonymityPoints.OutputPoints(values, AnonymityPoints.MaximumScore(Enumerable.Repeat(1m, 800))), x => Assert.Equal(696m, x));
+
+		// A few inputs with many matches are over the limit as well.
+		Assert.Equal(696m, AnonymityPoints.MaximumScore([400m, 400m]));
+		Assert.Equal(696m, AnonymityPoints.MaximumScore([800m]));
+		Assert.Equal(695m, AnonymityPoints.MaximumScore([400m, 295m]));
 	}
 
 	/// <summary>The coinjoin of a taker and two makers that the scoring was first defined with.</summary>
@@ -92,9 +135,10 @@ public class AnonymityPointsTests
 			new(withChange, 3)
 		];
 
-		// On the input side a coin that had any match counts a full point, also the one that comes from a pair.
-		var inputScores = inputs.Select(x => AnonymityPoints.InputScore(origins[x.Hash], x.N)).ToArray();
-		Assert.Equal([0m, 1m, 1m, 0m], inputScores);
+		// On the input side a coin weighs the matches it had: 5 for one of 5 equal outputs, 1 for one of a pair,
+		// and nothing for the ordinary payment and the change output.
+		var inputWeights = inputs.Select(x => AnonymityPoints.InputWeight(origins[x.Hash], x.N)).ToArray();
+		Assert.Equal([0m, 5m, 1m, 0m], inputWeights);
 
 		// Three times 0.05, twice 0.021 and the change of the taker. The mining fee is 1,500 sats.
 		var coinjoin = TxSats(inputs, 5_000_000, 5_000_000, 5_000_000, 2_100_000, 2_100_000, 2_998_500);
@@ -103,18 +147,24 @@ public class AnonymityPointsTests
 		// On the output side of the coinjoin that creates it, an output of a pair adds half a point.
 		var outputScores = AnonymityPoints.OutputScores(coinjoin);
 		Assert.Equal([1m, 1m, 1m, 0.5m, 0.5m, 0m], outputScores);
-		Assert.Equal(2m, inputScores.Sum());
 		Assert.Equal(4m, outputScores.Sum());
 
-		// The two matched inputs are the limit of every coin of the coinjoin.
+		// The two matched inputs weigh 6 together, which is more than any amount of the coinjoin has matches.
 		var maximumScore = AnonymityPoints.MaximumScore(coinjoin, origins);
-		Assert.Equal(2m, maximumScore);
+		Assert.Equal(6m, maximumScore);
 
-		// The three equal outputs have 3 matches and carry 2, the limit. The outputs of the pair are worth 1 together
-		// and carry that. The change carries nothing.
-		Assert.Equal(2m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 0));
+		// So the three equal outputs carry their 3 matches. The outputs of the pair are worth 1 together and carry that.
+		// The change carries nothing.
+		Assert.Equal(3m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 0));
 		Assert.Equal(1m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 3));
 		Assert.Equal(0m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 5));
+
+		// Were the coin of Maker 1 from a pair too, the inputs would weigh 2, and the three equal outputs would carry 2.
+		origins[coinjoinOfFive.GetHash()] = TxSats([], 911_000, 7_100_000, 7_100_000);
+		maximumScore = AnonymityPoints.MaximumScore(coinjoin, origins);
+		Assert.Equal(2m, maximumScore);
+		Assert.Equal(2m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 0));
+		Assert.Equal(1m, AnonymityPoints.CoinPoints(maximumScore, coinjoin, 3));
 	}
 
 	[Fact]
@@ -128,10 +178,10 @@ public class AnonymityPointsTests
 		Assert.Equal(0m, AnonymityPoints.MaximumScore(pair, origins));
 		Assert.Equal(0m, AnonymityPoints.CoinPoints(0m, pair, 0));
 
-		// Remixed, each coin of the pair is a full point on the input side.
+		// Remixed, each coin of the pair weighs a full point on the input side: what the two halves make together.
 		origins[pair.GetHash()] = pair;
 		var remix = Tx([new(pair, 0), new(pair, 1)], 0.9m, 0.9m, 0.9m);
-		Assert.Equal(1m, AnonymityPoints.InputScore(pair, 0));
+		Assert.Equal(1m, AnonymityPoints.InputWeight(pair, 0));
 		Assert.Equal(2m, AnonymityPoints.MaximumScore(remix, origins));
 		Assert.Equal(2m, AnonymityPoints.CoinPoints(2m, remix, 0));
 	}
@@ -146,10 +196,18 @@ public class AnonymityPointsTests
 		Assert.Equal(0m, AnonymityPoints.MaximumScore(first, origins));
 		Assert.Equal(0m, AnonymityPoints.CoinPoints(0m, first, 0));
 
+		// The coins carry nothing yet, but each had 3 matches, and that is what it weighs: all three together 9.
 		origins[first.GetHash()] = first;
 		var second = Tx([new(first, 0), new(first, 1), new(first, 2)], 0.5m, 0.5m, 0.5m, 0.5m, 0.5m);
-		Assert.Equal(3m, AnonymityPoints.MaximumScore(second, origins));
-		Assert.Equal(3m, AnonymityPoints.CoinPoints(3m, second, 0));
+		Assert.Equal(3m, AnonymityPoints.InputWeight(first, 0));
+		Assert.Equal(9m, AnonymityPoints.MaximumScore(second, origins));
+		Assert.Equal(5m, AnonymityPoints.CoinPoints(9m, second, 0));
+
+		// One of them alone weighs 3, which is then the most that the five equal outputs carry.
+		origins[payment.GetHash()] = payment;
+		var withOne = Tx([new(first, 0), new(payment, 2)], 0.5m, 0.5m, 0.5m, 0.5m, 0.5m);
+		Assert.Equal(3m, AnonymityPoints.MaximumScore(withOne, origins));
+		Assert.Equal(3m, AnonymityPoints.CoinPoints(3m, withOne, 0));
 	}
 
 	[Fact]
@@ -188,8 +246,9 @@ public class AnonymityPointsTests
 		};
 		var resolver = new TransactionPointsResolver(rpc, store);
 
+		// The foreign coin was one of 3 equal outputs and weighs 3, the own one was one of a pair and weighs 1.
 		var confirmed = new SmartTransaction(coinjoin, new Height.ChainHeight(101), blockHash);
-		Assert.Equal(2m, await resolver.TryGetMaximumScoreAsync(confirmed, CancellationToken.None));
+		Assert.Equal(4m, await resolver.TryGetMaximumScoreAsync(confirmed, CancellationToken.None));
 
 		// No coin of a transaction without matched outputs carries points, and the node is not asked.
 		var plain = new SmartTransaction(Tx([new(foreign, 0)], 0.4m, 0.5m), Height.Mempool);
@@ -206,7 +265,7 @@ public class AnonymityPointsTests
 
 		// From the mempool the origin is found by its id alone.
 		var mempoolRpc = new MockRpcClient { OnGetRawTransactionAsync = (_, _) => Task.FromResult(foreign) };
-		Assert.Equal(2m, await new TransactionPointsResolver(mempoolRpc, store).TryGetMaximumScoreAsync(unconfirmed, CancellationToken.None));
+		Assert.Equal(4m, await new TransactionPointsResolver(mempoolRpc, store).TryGetMaximumScoreAsync(unconfirmed, CancellationToken.None));
 	}
 
 	private static Transaction Tx(OutPoint[] inputs, params decimal[] outputsBtc) =>

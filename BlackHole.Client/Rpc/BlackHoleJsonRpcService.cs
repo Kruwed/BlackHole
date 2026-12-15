@@ -728,7 +728,8 @@ public class BlackHoleJsonRpcService : IJsonRpcService
 		{
 			["txid"] = result.Transaction.GetHash().ToString(),
 			["makers"] = result.Plan.Participants.Count - 1,
-			["matchingInputs"] = result.Plan.MaximumScore,
+			["matchingInputs"] = result.Plan.Participants.Sum(x => x.Participant.Inputs.Count(input => input.IsMatched)),
+			["matchingInputsWeight"] = result.Plan.MaximumScore,
 			["feeRate"] = effectiveFeeRate.SatoshiPerByte,
 			["miningFee"] = result.Plan.MiningFee.Satoshi,
 			["balance"] = result.Plan.TakerBalance.Satoshi,

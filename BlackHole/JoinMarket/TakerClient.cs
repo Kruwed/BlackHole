@@ -75,7 +75,7 @@ public class RpcMakerInputVerifier(IRPCClient rpcClient, ITransactionStore trans
 		return new CoinjoinInput(
 			outpoint,
 			claimed.Value,
-			AnonymityPoints.InputScore(origin, outpoint.N),
+			AnonymityPoints.InputWeight(origin, outpoint.N),
 			AnonymityPoints.CoinPoints(maximumScore.Value, origin, outpoint.N));
 	}
 }
@@ -183,7 +183,7 @@ public class TakerClient(IMakerTransport transport, IMakerInputVerifier inputVer
 		var taker = new CoinjoinParticipant(
 			TakerId,
 			Kind: null,
-			[.. coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputScore(x.Transaction.Transaction, x.Index), x.AnonymityPoints ?? 0))],
+			[.. coins.Select(x => new CoinjoinInput(x.Outpoint, x.Amount, AnonymityPoints.InputWeight(x.Transaction.Transaction, x.Index), x.AnonymityPoints ?? 0))],
 			takerRates.BuyPrice,
 			takerRates.SellPrice);
 		var makers = answers.Select(x => new CoinjoinParticipant(x.Offer.Key, x.Offer.Kind, x.Inputs, x.Offer.BuyPrice, x.Offer.SellPrice, x.Payment, x.Offer.FeeRate));

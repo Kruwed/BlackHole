@@ -39,7 +39,7 @@ public record ParticipantPlan(
 	decimal ReceivedPoints,
 	Money PointsPayment);
 
-/// <param name="MaximumScore">The most an output of the coinjoin can carry: what its inputs count, see <see cref="AnonymityPoints"/>.</param>
+/// <param name="MaximumScore">The most an output of the coinjoin can carry: what its inputs weigh together, see <see cref="AnonymityPoints"/>.</param>
 /// <param name="TakerBalance">What the taker ends with compared to what it brought: its income from points less everything it pays.</param>
 /// <param name="IsTakerPrivate">An output of the taker has a match.</param>
 /// <param name="Objective">What the plan is worth to the taker in sats, see <see cref="CoinjoinPlanner"/>.</param>
@@ -289,7 +289,7 @@ public static class CoinjoinPlanner
 			_totalIn = participants.Sum(x => x.InputSum.Satoshi);
 			_takerIn = _taker.InputSum.Satoshi;
 			_inputCount = participants.Sum(x => x.Inputs.Count);
-			_maximumScore = AnonymityPoints.MaximumScore(participants.SelectMany(x => x.Inputs).Select(x => x.Score));
+			_maximumScore = AnonymityPoints.MaximumScore(participants.SelectMany(x => x.Inputs).Select(x => x.Weight));
 			_makerIn = [.. _makers.Select(x => x.InputSum.Satoshi)];
 
 			// Adding sats to an output is worth it up to what the alternative can cost the taker: a change output and its
@@ -319,7 +319,7 @@ public static class CoinjoinPlanner
 						anchors.Add(new Anchor(k, AnchorRole.Payment));
 					}
 
-					if (alike.Add((AnchorRole.Change, _makerIn[k] - payment, kind, maker.BuyPrice, 0, contributed, ownFeeRate)))
+					if (alike.Add((AnchorRole.Change, _makerIn[k] - payment, kind, maker.BuyPrice, maker.SellPrice, contributed, ownFeeRate)))
 					{
 						anchors.Add(new Anchor(k, AnchorRole.Change));
 					}

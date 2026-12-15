@@ -18,7 +18,7 @@ public record ExitPayment(string Address, Money Amount, OutPoint? Coin = null);
 /// </param>
 /// <param name="SellRate">
 /// What the wallet asks for the first anonymity point of a coin when it loses points, in the offers that have a selling
-/// rate (Merge, Split and Clone), in virtual bytes of mining fee at the fee rate it posts. The scale is the same.
+/// rate (all but Entry), in virtual bytes of mining fee at the fee rate it posts. The scale is the same.
 /// </param>
 /// <param name="FeeRate">
 /// The mining fee rate the wallet posts with every offer, in sats for a virtual byte. The wallet joins no coinjoin that
@@ -57,19 +57,19 @@ public record MakerSettings(
 
 	/// <summary>
 	/// What a wallet pays for the first point of a coin unless its owner says otherwise, in virtual bytes: half of what
-	/// it asks. All the points a coinjoin can give then cost a coin 50 virtual bytes, half of what its own input and
-	/// output cost. It is far below the 43 virtual bytes that an output of its own costs a taker, so no number of makers
-	/// makes it worth a taker's while to give itself a second output of an amount.
+	/// it asks. All the points a coinjoin can give then cost a coin 21 virtual bytes, half of what its output costs.
+	/// It is far below the 43 virtual bytes that an output of its own costs a taker, so no number of makers makes it worth
+	/// a taker's while to give itself a second output of an amount.
 	/// </summary>
-	public const decimal DefaultBuyRate = 7m;
+	public const decimal DefaultBuyRate = 3m;
 
 	/// <summary>
 	/// What a wallet asks for the first point of a coin that loses points unless its owner says otherwise, in virtual
-	/// bytes. All the points a coin can carry then sell for 99.7 virtual bytes at the most. Giving a matched coin its points
-	/// again alone costs an input and an output, 100.5, so points that were made alone are not worth selling;
-	/// at 15 they would be.
+	/// bytes. All the points a coin can carry then sell for 42.7 virtual bytes at the most. An input weighs the matches it had,
+	/// so whoever has one coin with many matches can cut a larger coin into as many coins alone, all of them with that many
+	/// points, and each costs one output, 43. So points that were made alone are not worth selling; at 7 they could be.
 	/// </summary>
-	public const decimal DefaultSellRate = 14m;
+	public const decimal DefaultSellRate = 6m;
 
 	/// <summary>No rate is higher: a point never costs that many virtual bytes to make.</summary>
 	public const decimal HighestRate = 10_000m;

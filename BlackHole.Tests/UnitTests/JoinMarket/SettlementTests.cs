@@ -256,9 +256,9 @@ public class SettlementTests
 		Assert.Equal((1, 1, 1), (Settlement.InputCount(OfferKind.Clone), Settlement.MinOutputCount(OfferKind.Clone), Settlement.MaxOutputCount(OfferKind.Clone)));
 		Assert.Equal((2, 1, 1), (Settlement.InputCount(OfferKind.Merge), Settlement.MinOutputCount(OfferKind.Merge), Settlement.MaxOutputCount(OfferKind.Merge)));
 
-		// Merge, Split and Clone makers ask a price for the points they lose.
+		// Every maker but an Entry maker asks a price for the points it loses. The coin of an Entry maker has none to lose.
 		Assert.Equal(
-			[OfferKind.Merge, OfferKind.Split, OfferKind.Clone],
+			[OfferKind.Exit, OfferKind.Merge, OfferKind.Split, OfferKind.Clone],
 			System.Enum.GetValues<OfferKind>().Where(Settlement.HasSellRate));
 
 		// Only a Split maker is paid a penalty.
@@ -351,15 +351,15 @@ public class SettlementTests
 			Assert.Equal(Money.Zero, Settlement.PointsPayment(kind, 5m, 5m, Buy, Sell));
 		}
 
-		// A maker that loses points is paid its selling price in a Merge, Split or Clone offer: from 4 points to 1
-		// is 1.083, which at 90 sats is 97.5 sats. Entry and Exit offers have no selling price.
+		// A maker that loses points is paid its selling price, in every kind of offer but Entry: from 4 points to 1
+		// is 1.083, which at 90 sats is 97.5 sats.
 		var four = Settlement.PricedPoints(4);
+		Assert.Equal(Money.Satoshis(97), Settlement.PointsPayment(OfferKind.Exit, four, one, Buy, Sell));
 		Assert.Equal(Money.Satoshis(97), Settlement.PointsPayment(OfferKind.Merge, four, one, Buy, Sell));
 		Assert.Equal(Money.Satoshis(97), Settlement.PointsPayment(OfferKind.Split, four, one, Buy, Sell));
 		Assert.Equal(Money.Satoshis(97), Settlement.PointsPayment(OfferKind.Clone, four, one, Buy, Sell));
 		Assert.Equal(Money.Satoshis(234), Settlement.PointsPayment(OfferKind.Split, pricedContributed: 7.6m, pricedReceived: 5m, Buy, Sell));
 		Assert.Equal(Money.Zero, Settlement.PointsPayment(OfferKind.Entry, four, one, Buy, Sell));
-		Assert.Equal(Money.Zero, Settlement.PointsPayment(OfferKind.Exit, four, one, Buy, Sell));
 
 		// Parts of a sat are not paid.
 		Assert.Equal(Money.Satoshis(-13), Settlement.PointsPayment(OfferKind.Split, 0m, 1m / 3, Buy, Sell));
@@ -423,16 +423,21 @@ public class SettlementTests
 	public void DefaultRates()
 	{
 		var allPoints = Settlement.PricedPoints(AnonymityPoints.MaxScore);
-		var inputAndOutput = Settlement.InputVBytes + Settlement.OutputVBytes;
 
-		// Selling: giving a matched coin its points again alone costs an input and an output. All the points a coin
-		// can carry sell for a little less than that, so points that were made alone are not worth selling.
-		Assert.True(allPoints * MakerSettings.DefaultSellRate < inputAndOutput);
-		Assert.False(allPoints * (MakerSettings.DefaultSellRate + 1) < inputAndOutput);
+		// What points cost that somebody makes alone: an input weighs the matches it had, so one coin with 696 matches is
+		// enough to give 696 equal outputs all their points. Each of them then costs little more than its 43 vB.
+		Assert.Equal(AnonymityPoints.MaxScore, AnonymityPoints.MaximumScore([AnonymityPoints.MaxScore]));
+		var madeAlone = Settlement.TransactionVBytes(2, AnonymityPoints.MaxScore) / AnonymityPoints.MaxScore;
+		Assert.InRange(madeAlone, Settlement.OutputVBytes, Settlement.OutputVBytes + 0.2m);
 
-		// Buying: half of that. All the points a coin can carry cost it half of what its own input and output cost.
+		// Selling: all the points a coin can carry sell for a little less than that, so points that were made alone
+		// are not worth selling.
+		Assert.True(allPoints * MakerSettings.DefaultSellRate < Settlement.OutputVBytes);
+		Assert.False(allPoints * (MakerSettings.DefaultSellRate + 1) < madeAlone);
+
+		// Buying: half of that. All the points a coin can carry cost it half of what its output costs.
 		Assert.Equal(2 * MakerSettings.DefaultBuyRate, MakerSettings.DefaultSellRate);
-		Assert.True(allPoints * MakerSettings.DefaultBuyRate < inputAndOutput / 2);
+		Assert.True(allPoints * MakerSettings.DefaultBuyRate < Settlement.OutputVBytes / 2);
 
 		// A second output of the taker's own with an amount is never worth its 43 vB, however many makers have the amount:
 		// the makers of the group pay less than one price for it together.
@@ -451,8 +456,8 @@ public class SettlementTests
 		Assert.True(MakerSettings.IsValidRate(MakerSettings.DefaultSellRate));
 
 		// In sats: at the fee rate the wallet posts.
-		Assert.Equal(7m, MakerSettings.Default.BuyPrice);
-		Assert.Equal(35m, (MakerSettings.Default with { FeeRate = 2.5m }).SellPrice);
+		Assert.Equal(3m, MakerSettings.Default.BuyPrice);
+		Assert.Equal(15m, (MakerSettings.Default with { FeeRate = 2.5m }).SellPrice);
 	}
 
 	/// <summary>A price for points is a number of virtual bytes from 0 up, with up to 3 decimals.</summary>
@@ -518,10 +523,18 @@ public class SettlementTests
 			Money.Coins(1m) - Money.Satoshis(172 + 17),
 			Settlement.MakerEntitlement(OfferKind.Exit, coin, [Output(0.3m, 8), Output(0.7m, 8)], Buy, Sell, offerFeeRate: FeeRate));
 
-		// Fewer points on the two than the coin had: the maker lost points, and an Exit offer has no price for that.
+		// Fewer points on the two than the coin had: the 5 points of the coin count 2.283, and 3 points on 0.3 of it
+		// with 1 point on the rest count 1.25. The 1.033 lost are paid to the maker at 90 sats.
 		Assert.Equal(
-			Money.Coins(1m) - Money.Satoshis(172),
+			Money.Coins(1m) - Money.Satoshis(172) + Money.Satoshis(93),
 			Settlement.MakerEntitlement(OfferKind.Exit, coin, [Output(0.3m, 3), Output(0.7m, 1)], Buy, Sell, offerFeeRate: FeeRate));
+
+		// Points that a coin gathered pay for its way out: with a coin of 696 points that leaves in two pairs, the maker sells
+		// 6.123 times its price for the first point. At 14 vB that is 85.7 vB, and the two outputs cost it 86.
+		var sellAt14 = Settlement.PointPrice(14m, FeeRate);
+		Assert.Equal(
+			Money.Coins(1m) - Money.Satoshis(172) + Money.Satoshis(171),
+			Settlement.MakerEntitlement(OfferKind.Exit, [Input(1m, 696)], [Output(0.3m, 1), Output(0.7m, 1)], Buy, sellAt14, offerFeeRate: FeeRate));
 	}
 
 	[Fact]
@@ -606,7 +619,7 @@ public class SettlementTests
 		Assert.Equal([3m, 1m, 1m, 1m], own.Select(x => x.Points));
 		Assert.Equal([true, true, false, false], own.Select(x => x.IsPrivate));
 
-		// The matched inputs of the coinjoin limit what an output carries. It stays private.
+		// What the inputs of the coinjoin weigh together limits what an output carries. It stays private.
 		var limited = Settlement.DescribeOutputs([Money.Coins(5m)], all, maximumScore: 2);
 		Assert.Equal(2m, limited[0].Points);
 		Assert.True(limited[0].IsPrivate);

@@ -56,13 +56,13 @@ public class MarketTests
 		// The fee rate is a part of the offer like its prices: name, kind, value, the two prices, the fee rate.
 		var offerTags = signed.Tags.Where(x => x.TagIdentifier == "offer").ToArray();
 		// The prices are virtual bytes of mining fee for the first point of a coin, at the fee rate next to them.
-		Assert.Equal(["exit", "exit", "70000000", "7.5", "0", "2.5"], offerTags[1].Data);
+		// Every kind of offer but Entry has a price for the points that its maker loses.
+		Assert.Equal(["entry", "entry", "40000000", "7.5", "0", "2"], offerTags[0].Data);
+		Assert.Equal(["exit", "exit", "70000000", "7.5", "14.25", "2.5"], offerTags[1].Data);
 		Assert.Equal(["split", "split", "100000000", "7.5", "14.25", "12.345"], offerTags[3].Data);
-
-		// A Clone offer has a price for the points it loses, like Merge and Split offers.
 		Assert.Equal(["clone", "clone", "60000000", "7.5", "14.25", "2"], offerTags[4].Data);
-		Assert.Equal("joinmarket-ap-6", signed.Tags.Single(x => x.TagIdentifier == "type").Data[0]);
-		Assert.Equal((18.75m, 0m), (read[1].BuyPrice, read[1].SellPrice));
+		Assert.Equal("joinmarket-ap-7", signed.Tags.Single(x => x.TagIdentifier == "type").Data[0]);
+		Assert.Equal((18.75m, 35.625m), (read[1].BuyPrice, read[1].SellPrice));
 		Assert.Equal((92.5875m, 175.91625m), (read[3].BuyPrice, read[3].SellPrice));
 		Assert.DoesNotContain(signed.Tags, x => x.TagIdentifier is "minfeerate" or "maxfeerate");
 
@@ -124,9 +124,10 @@ public class MarketTests
 		Assert.False(await IsAcceptedAsync([split with { BuyRate = -1m }]));
 
 		// A listing under earlier rules of this protocol is no listing here: one that named its prices in sats for a point,
-		// one whose makers paid one price for every point and other shares of the mining fee, and one whose Exit offers
-		// could pay out a whole coin as one output, which is a Clone offer now.
-		foreach (var earlier in new[] { "joinmarket-ap-2", "joinmarket-ap-3", "joinmarket-ap-4", "joinmarket-ap-5" })
+		// one whose makers paid one price for every point and other shares of the mining fee, one whose Exit offers
+		// could pay out a whole coin as one output, which is a Clone offer now, and one whose Exit offers had no price for
+		// points lost and whose matched inputs all weighed the same.
+		foreach (var earlier in new[] { "joinmarket-ap-2", "joinmarket-ap-3", "joinmarket-ap-4", "joinmarket-ap-5", "joinmarket-ap-6" })
 		{
 			var underEarlierRules = MakerOffer.ToNostrEvent([split]);
 			underEarlierRules.Tags.First(x => x.TagIdentifier == "type").Data[0] = earlier;
@@ -221,9 +222,9 @@ public class MarketTests
 
 		// The smallest coin that is offered leaves an output after the most a maker pays of the mining fee at the fee rate
 		// the wallet posts (two outputs, 86 vB at 1 sat/vB) and the most points at its buying rate (all 696 count 7.123,
-		// which at 7 vB is 49.86 vB). Both follow the fee rate the wallet posts.
-		Assert.Equal(Money.Satoshis(330 + 86 + 49), MakerLiquidity.MinCoinValue(settings));
-		Assert.Equal(Money.Satoshis(330 + 8600 + 4986), MakerLiquidity.MinCoinValue(settings with { FeeRate = 100m }));
+		// which at 3 vB is 21.37 vB). Both follow the fee rate the wallet posts.
+		Assert.Equal(Money.Satoshis(330 + 86 + 21), MakerLiquidity.MinCoinValue(settings));
+		Assert.Equal(Money.Satoshis(330 + 8600 + 2136), MakerLiquidity.MinCoinValue(settings with { FeeRate = 100m }));
 		Assert.Equal(Money.Satoshis(330 + 86 + 356), MakerLiquidity.MinCoinValue(settings with { BuyRate = 50m }));
 		Assert.Equal(Money.Satoshis(330 + 9 + 35), MakerLiquidity.MinCoinValue(settings with { BuyRate = 50m, FeeRate = 0.1m }));
 

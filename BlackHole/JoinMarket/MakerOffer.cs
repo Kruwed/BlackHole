@@ -22,7 +22,7 @@ namespace BlackHole.JoinMarket;
 /// </param>
 /// <param name="SellRate">
 /// What the maker asks for the first point of a coin that loses points, in virtual bytes of mining fee at the fee rate
-/// of the offer, on the same scale. Merge, Split and Clone offers have it.
+/// of the offer, on the same scale. Every kind of offer but Entry has it.
 /// </param>
 /// <param name="FeeRate">
 /// The mining fee rate of the offer. The maker joins no coinjoin that pays the miners less. Where the maker pays a part
@@ -50,10 +50,10 @@ public record MakerOffer(
 	/// <summary>
 	/// Tells these listings from the ones of the first protocol, which had one kind of offer, and from those of earlier
 	/// rules of this one (prices in sats; one price for every point; other shares of the mining fee; Exit offers that
-	/// could pay out a whole coin as one output, where there are Clone offers now): a wallet reads only the offers
-	/// whose rules it applies.
+	/// could pay out a whole coin as one output, where there are Clone offers now; Exit offers without a selling rate
+	/// and matched inputs that all weighed the same): a wallet reads only the offers whose rules it applies.
 	/// </summary>
-	public const string OfferType = "joinmarket-ap-6";
+	public const string OfferType = "joinmarket-ap-7";
 
 	public const int MaxOffersPerMaker = 16;
 
