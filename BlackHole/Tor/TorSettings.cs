@@ -15,10 +15,12 @@ public record TorSettings
 	public const string TorBinaryFileName = "tor";
 
 	/// <summary>Default port assigned to Tor SOCKS5 for the Black Hole's bundled Tor.</summary>
-	public const int DefaultSocksPort = 37150;
+	/// <remarks>Differs from Wasabi Wallet's 37150, so that both wallets can run side by side, each with its own Tor.</remarks>
+	public const int DefaultSocksPort = 37160;
 
 	/// <summary>Default port assigned to Tor control for the Black Hole's bundled Tor.</summary>
-	public const int DefaultControlPort = 37151;
+	/// <remarks>Differs from Wasabi Wallet's 37151, so that both wallets can run side by side, each with its own Tor.</remarks>
+	public const int DefaultControlPort = 37161;
 
 	public TorSettings(
 		string dataDir,
@@ -42,8 +44,8 @@ public record TorSettings
 			// Use different ports when user overrides Tor folder to avoid accessing the same control_auth_cookie file.
 			if (IsCustomTorFolder)
 			{
-				socksPort = 37152;
-				controlPort = 37153;
+				socksPort = 37162;
+				controlPort = 37163;
 			}
 			else if (torMode == TorMode.EnabledOnlyRunning)
 			{

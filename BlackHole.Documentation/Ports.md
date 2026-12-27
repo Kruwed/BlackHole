@@ -16,8 +16,14 @@ HiddenWallet's ports (3712x) are chosen within a long range of unassigned IANA p
 | 37129 | Black Hole Local Client TCPListener on MainNet |
 | 37130 | Black Hole Local Client TCPListener on TestNet |
 | 37131 | Black Hole Local Client TCPListener on RegTest |
-| 37150 | Tor socks port used by Black Hole              |
-| 37151 | Tor control port used by Black Hole            |
+| 37150 | Tor socks port used by Wasabi Wallet              |
+| 37151 | Tor control port used by Wasabi Wallet            |
+| 37152 | Wasabi Tor socks port (custom Tor folder)         |
+| 37153 | Wasabi Tor control port (custom Tor folder)       |
+| 37160 | Tor socks port used by Black Hole                 |
+| 37161 | Tor control port used by Black Hole               |
+| 37162 | Black Hole Tor socks port (custom Tor folder)     |
+| 37163 | Black Hole Tor control port (custom Tor folder)   |
 | 9050  | Default Tor socks port                            |
 | 9051  | Default Tor control port                          |
 | 9150  | Tor socks port used by Tor Browser                |
